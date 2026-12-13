@@ -10,7 +10,8 @@
  *   ev = {
  *     libro:      { concepto, lote, obs, desc, via: 'poliza'|'folio'|'monto-fecha', donde }   libro de bancos de Admon
  *     neodata:    { contratos: [..], conceptos: [..] }      el depósito ya aplicado en Neodata (por folio)
- *     referencia: { ref, contratos: [{ contrato, estatus, cancelado }] }   catálogo de clientes por la "Ref:"
+ *     referencia: { ref, contratos: [{ contrato, estatus, cancelado, proyecto }] }   catálogo por la "Ref:"
+ *     lote:       { contratos: [{ contrato, estatus, cancelado, proyecto }] }          catálogo: todos los contratos del lote
  *     casas:      { 'LOTE': 'en_proceso'|'finalizados'|'cancelados' }      CRM Casas, por lote
  *     traspaso:   { tipo: 'reubicacion'|'cliente-otra-cuenta', origen }    solo "INGRESOS TI OTRAS EMPRESAS"
  *     revision:   { producto, tipo, confianza, comentario }               decisión tomada a mano
@@ -25,7 +26,7 @@ var ProductoErp = (function () {
     R2: 'Memorial',
     R3: 'Concepto de Administración que nombra el producto',
     R4: 'Lote de mantenimiento (letra M)',
-    R5: 'Casa o lote: gana la mayoría de las fuentes',
+    R5: 'Casa o lote: manda la referencia pagada',
     R6: 'Letra del lote',
     R7: 'Concepto de Administración de lotes',
     R8: 'Reglas de texto (pestaña REGLAS)',
@@ -59,6 +60,11 @@ var ProductoErp = (function () {
     return m ? m[1] + '|' + m[2].slice(0, 3) + '|' + m[3] : '';
   }
   function esMemorial(x) { return /MMCQRO|MEMORIAL/.test(mayus(x)); }
+  /** Contrato de casa en el catálogo de Neodata: estatus "Casa…" (no "Apartado Casa", que es el lote con la
+   *  casa apartada y sigue pagando lote) o proyecto de casas (-CAS-, -CAL, CASAS). Validado: 95–100% casa. */
+  function esContratoCasa(c) {
+    return (/CASA/.test(mayus(c.estatus)) && !/APARTADO/.test(mayus(c.estatus))) || /-CAS-|-CAL$|CASAS/.test(mayus(c.proyecto));
+  }
 
   /** Lote que mejor representa el pago, en orden de confianza (R6). */
   function loteDe(f, ev) {
@@ -109,34 +115,49 @@ var ProductoErp = (function () {
       // R4 · lote de mantenimiento (M): p. ej. pagos que Admon pasa a GPH
       if (lt && letra(lt.lote) === 'M') return r('R4', 'MANTENIMIENTO', [lt.fuente], 'Lote ' + lt.lote + ' (M = mantenimiento)');
 
-      // R5 · casa o lote: cada fuente vota una vez; gana la mayoría, y en empate manda Admon
-      var casa = [], lotev = [];
-      // Sistema de casas: el CRM Casas manda (en proceso o finalizada = casa viva; cancelada = no); si el lote
-      // no está en el CRM, cuenta el estatus del catálogo de Neodata ("Casa", "Apartado Casa").
-      var vigentes = e.referencia ? e.referencia.contratos.filter(function (c) { return !c.cancelado; }) : [];
-      var crm = estadoCasas(e, lt && lt.lote);
-      var sistemaCasa = crm ? crm !== 'cancelados' : vigentes.some(function (c) { return /CASA/i.test(c.estatus); });
-      if (lib) {
-        // Vota lo que escribe Admon (CONCEPTO u OBSERVACIÓN); el texto del banco lo escribe el cliente y no vota.
-        // Una observación "CASA" junto a un concepto de LOTES solo cuenta si el sistema de casas la confirma.
-        var lotesAdmon = CONCEPTO_LOTES.test(concepto);
-        if (CONCEPTO_CASA.test(concepto) || (OBS_CASA.test(mayus(lib.obs)) && (!lotesAdmon || sistemaCasa))) casa.push('libro');
-        else if (lotesAdmon) lotev.push('libro');
-      }
-      if (e.neodata && e.neodata.conceptos.length) {
-        if (e.neodata.conceptos.some(function (c) { return /\bCASA\b/.test(mayus(c)); })) casa.push('neodata'); else lotev.push('neodata');
-      }
-      if (sistemaCasa) casa.push('casas');
+      // R5 · ¿casa o lote? Validado contra 212 mil pagos aplicados en Neodata (jul–nov 2026,
+      // docs/validacion-casas-lotes.md). Lo que decide es la REFERENCIA con que pagó el cliente: cada
+      // contrato (lote y casa) tiene la suya. La palabra "CASA" de Admon sola no basta (con la casa
+      // cancelada o pagando con la referencia del lote, casi nunca es casa) y "en proceso" en el CRM
+      // tampoco: mientras se construye la casa, el cliente sigue pagando su plan de lote.
       if (mayus(f.rs) === 'MPS') return r('R5', 'CASAS', ['empresa'], 'MPS solo vende casas');
-      var conCasaDirecta = casa.indexOf('libro') >= 0 || casa.indexOf('neodata') >= 0;
-      if (conCasaDirecta && (casa.length > lotev.length || (casa.length === lotev.length && casa.indexOf('libro') >= 0))) {
-        return r('R5', 'CASAS', casa, 'Casa: ' + casa.join(' + ') + (lotev.length ? ' contra lote: ' + lotev.join(' + ') : ''));
+      if (e.neodata && e.neodata.conceptos.length && e.neodata.conceptos.some(function (c) { return /\bCASA\b/.test(mayus(c)); })) {
+        return r('R5', 'CASAS', ['neodata'], 'Neodata lo aplicó a un plan de casa');
       }
+      var vigentes = e.referencia ? e.referencia.contratos.filter(function (c) { return !c.cancelado; }) : [];
+      var casaRef = vigentes.filter(esContratoCasa), loteRef = vigentes.filter(function (c) { return !esContratoCasa(c); });
+      var crm = estadoCasas(e, lt && lt.lote);
+      var admonCasa = !!lib && (CONCEPTO_CASA.test(concepto) || OBS_CASA.test(mayus(lib.obs)));
+      var loteConCasa = casaRef.length > 0 || (e.lote ? e.lote.contratos : []).some(function (c) { return !c.cancelado && esContratoCasa(c); });
+      var neoLote = e.neodata && e.neodata.conceptos.length;
+      if (!neoLote) {
+        if (casaRef.length && !loteRef.length) {
+          return r('R5', 'CASAS', ['referencia'].concat(admonCasa ? ['libro'] : [], crm === 'finalizados' ? ['casas'] : []),
+            'La referencia pagada es del contrato de casa ' + casaRef[0].contrato + ' (' + (casaRef[0].estatus || casaRef[0].proyecto) + ')');
+        }
+        if (casaRef.length && loteRef.length && (crm === 'finalizados' || admonCasa)) {
+          return r('R5', 'CASAS', ['referencia'].concat(admonCasa ? ['libro'] : [], crm === 'finalizados' ? ['casas'] : []),
+            'Lote y casa comparten la referencia; ' + (crm === 'finalizados' ? 'la casa está terminada en el CRM' : 'Admon lo marcó casa'));
+        }
+        // Enganche de una casa que todavía no tiene contrato en Neodata: la referencia suele ser la misma del
+        // lote, así que aquí manda lo que escribe Admon (concepto de casas + "ENGANCHE/APARTADO CASA") con la
+        // casa en proceso en el CRM. Validado: 25 de 26 pagos así terminaron aplicados a un plan de casa.
+        if (CONCEPTO_CASA.test(concepto) && crm === 'en_proceso' && /ENGANCHE CASA|ENG-CASA|APARTADO CASA/.test(mayus(lib.obs))) {
+          return r('R5', 'CASAS', ['libro', 'casas'], 'Enganche de casa: Admon lo marcó casa y "' + (/APARTADO/.test(mayus(lib.obs)) ? 'APARTADO' : 'ENGANCHE') + ' CASA", y la casa está en proceso en el CRM');
+        }
+        if (!loteRef.length && admonCasa && (loteConCasa || crm === 'finalizados')) {
+          return r('R5', 'CASAS', ['libro'].concat(loteConCasa ? ['catalogo'] : [], crm === 'finalizados' ? ['casas'] : []),
+            'Admon lo marcó casa y el lote tiene ' + (loteConCasa ? 'contrato de casa vigente' : 'la casa terminada en el CRM'));
+        }
+      }
+      var lotev = [];
+      if (neoLote) lotev.push('neodata');
+      if (loteRef.length) lotev.push('referencia');
+      if (lib && CONCEPTO_LOTES.test(concepto)) lotev.push('libro');
 
       // R6 · la letra del lote decide (H/C lote, O agua, S seguro)
       if (lt && POR_LETRA[letra(lt.lote)]) {
         var apoyan = [lt.fuente].concat(lotev.filter(function (x) { return x !== lt.fuente; }));
-        if (e.referencia && lt.fuente !== 'referencia' && vigentes.some(function (c) { return llaveLote(c.contrato) === llaveLote(lt.lote); })) apoyan.push('referencia');
         return r('R6', POR_LETRA[letra(lt.lote)], apoyan, 'Lote ' + lt.lote + ' (' + letra(lt.lote) + ')');
       }
 
@@ -163,10 +184,14 @@ var ProductoErp = (function () {
     var n = d.apoyan.length;
     d.confianza = e.revision ? (e.revision.confianza || 'media') : n >= 3 || (fuerte && n >= 2) ? 'alta' : n >= 2 || fuerte ? 'media' : 'baja';
     if (d.producto === 'POR CLASIFICAR') d.confianza = 'baja';
+    // Admon escribió "casa" pero la regla decidió otra cosa: se queda, pero con confianza baja para revisarlo.
+    if (!e.revision && d.producto !== 'CASAS' && lib && (CONCEPTO_CASA.test(concepto) || OBS_CASA.test(mayus(lib.obs)))) {
+      d.confianza = 'baja'; d.motivo += ' · Admon lo marcó casa: confirmar';
+    }
     d.tipo = tipo;
     d.nombre = REGLAS[d.regla];
     return d;
   }
 
-  return { REGLAS: REGLAS, decidir: decidir, llave: llave, letra: letra, llaveLote: llaveLote };
+  return { REGLAS: REGLAS, decidir: decidir, llave: llave, letra: letra, llaveLote: llaveLote, esContratoCasa: esContratoCasa };
 })();

@@ -72,12 +72,13 @@ function depositos(p) {
 function catalogo(p) {
   return una('cat:' + p, () => {
     const c = require(p); const i = (n) => c.columnas.indexOf(n);
-    const porRef = {};
+    const porRef = {}, porLote = {};
     for (const f of c.filas) {
-      const r = sin0(f[i('Referencia')]); if (!r) continue;
-      (porRef[r] = porRef[r] || []).push({ contrato: f[i('Contrato')] || f[i('Vivienda')], estatus: f[i('estatus')] || '', cancelado: f[i('Cancelado')] === 'Sí', empresa: f[i('Empresa')] });
+      const o = { contrato: f[i('Contrato')] || f[i('Vivienda')], estatus: f[i('estatus')] || '', cancelado: f[i('Cancelado')] === 'Sí', empresa: f[i('Empresa')], proyecto: f[i('Proyecto')] || '' };
+      const r = sin0(f[i('Referencia')]); if (r) (porRef[r] = porRef[r] || []).push(o);
+      const kl = llaveLote(o.contrato); if (kl) (porLote[kl] = porLote[kl] || []).push(o);
     }
-    return porRef;
+    return { porRef, porLote };
   });
 }
 
@@ -134,7 +135,7 @@ function construir(hoja1, mes, fuentes) {
     const fol = sin0(f.folio);
     if (N && fol && N[mayus(f.rs) + '|' + fol]) e.neodata = N[mayus(f.rs) + '|' + fol];
     const ref = sin0((String(f.desc_poliza || '').match(/Ref:?\s*(\d+)/i) || [])[1]);
-    if (C && ref && C[ref]) e.referencia = { ref, contratos: C[ref] };
+    if (C && ref && C.porRef[ref]) e.referencia = { ref, contratos: C.porRef[ref] };
     if (R[k]) e.revision = R[k];
   }
   // 2) libro de Admon: primero los empates fuertes de TODAS las pólizas, luego los débiles
@@ -168,7 +169,14 @@ function construir(hoja1, mes, fuentes) {
       }
     }
   }
-  // 3) CRM Casas para los lotes que aparecen en la evidencia
+  // 3) catálogo: todos los contratos del lote (¿tiene contrato de casa vigente?)
+  if (C) {
+    for (const e of Object.values(ev)) {
+      const l = (e.neodata && e.neodata.contratos[0]) || (e.libro && llaveLote(e.libro.lote) && e.libro.lote) || (e.referencia && e.referencia.contratos[0] && e.referencia.contratos[0].contrato);
+      const kl = llaveLote(l); if (kl && C.porLote[kl]) e.lote = { contratos: C.porLote[kl] };
+    }
+  }
+  // 4) CRM Casas para los lotes que aparecen en la evidencia
   if (K) {
     for (const e of Object.values(ev)) {
       const lotes = [].concat(e.neodata ? e.neodata.contratos : [], e.libro ? [e.libro.lote] : [], e.referencia ? e.referencia.contratos.map((c) => c.contrato) : []);

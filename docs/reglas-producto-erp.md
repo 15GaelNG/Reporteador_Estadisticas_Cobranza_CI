@@ -61,26 +61,28 @@ Si el CONCEPTO del libro dice:
 ### R4 · Lote de mantenimiento (letra M)
 Si el lote termina su segundo bloque en **M** (`AAAJAL-XXXM-012`), es Mantenimiento. Suele ser un pago que Admon pasa a GPH.
 
-### R5 · ¿Casa o lote? Votan las fuentes
-Es la regla más delicada, porque **un lote con casa lleva la misma letra H** que un lote solo. Cada fuente vota una vez:
+### R5 · ¿Casa o lote? Manda la referencia con que pagó el cliente
+Es la regla más delicada: un lote con casa lleva la misma letra H que un lote solo. Se rehízo el 13-dic-2026 después de validarla contra **213 mil pagos ya aplicados en Neodata** (ver `docs/validacion-casas-lotes.md`). La idea: **cada contrato (el del lote y el de la casa) tiene su propia referencia bancaria**, y la que usó el cliente dice a qué le pagó.
 
-| Fuente | Vota **casa** si… | Vota **lote** si… |
+En orden:
+1. **MPS** → Casas (solo vende casas).
+2. **Neodata ya lo aplicó** a un plan de casa ("PLAN DE CREDITO CASA 1", "ABONO CAPITAL CASA", "ENGANCHE DIFERIDO CASA"…) → Casas. Si lo aplicó a un plan de lote → Lotes.
+3. **La referencia es de un contrato de casa** en el catálogo de Neodata → Casas, aunque Admon haya escrito "INGRESOS LOTES". Contrato de casa = estatus "Casa", "Casa 1", "Jurídico Casa", "Liquidado Casa", "Rescisión Casa" (95–100% casa) o proyecto `-CAS-` / `-CAL` / "CASAS" (98%).
+   - **"Apartado Casa" NO es contrato de casa**: es el lote con la casa apartada y el cliente sigue pagando su lote (solo 7.8% fue casa).
+4. **Lote y casa comparten la referencia** → Casas si la casa está **terminada** en el CRM Casas o Admon lo marcó casa (98–100%); si no, Lotes (50/50, no alcanza).
+5. **Enganche de una casa que todavía no tiene contrato**: concepto de Admon de casas + observación "ENGANCHE CASA" / "APARTADO CASA" + casa **en proceso** en el CRM → Casas (25 de 26 terminaron en un plan de casa).
+6. **Sin referencia útil**: Admon lo marcó casa **y** el lote tiene contrato de casa vigente o la casa terminada → Casas.
+7. Todo lo demás sigue a la R6 (letra del lote).
+
+Lo que **no** basta (y por qué), medido con los datos:
+| Señal sola | Veces | Fue casa |
 |---|---|---|
-| Libro de Admon | el CONCEPTO dice CASA, o la OBSERVACIÓN dice "CASA" / "ENG-CASA"* | el concepto es de lotes (Ingresos lotes, Predial, Excedente, Cesión, Deslinde, Gastos admin, STP mes anterior) |
-| Neodata | el concepto aplicado dice CASA (p. ej. "ABONO CAPITAL CASA") | el concepto aplicado es otro |
-| Sistema de casas | el CRM Casas tiene la casa **en proceso o finalizada**; si el lote no está en el CRM, el catálogo dice "…Casa" en un contrato vigente | — |
+| Casa **en proceso** en el CRM | 1,761 | 2.8% (mientras se construye, el cliente sigue pagando su lote) |
+| Concepto de Admon "INGRESOS CASAS" con la casa cancelada | 44 | 4.5% |
+| "INGRESOS CASAS" sin observación y casa en proceso | 7 | 43% |
+| Concepto "INGRESOS LOTES" | 198,129 | 1.8% (Admon pone lotes a muchos pagos de casa) |
 
-\* Hay cuidados para no equivocarse:
-- **Solo vota lo que escribe Admon.** El texto del banco lo escribe el cliente, y si pone "Transf. a casa" no cuenta.
-- **"CASAS" pegado a un nombre es apellido, no casa.** Por eso se busca "CASA" en singular, o "CASAS" sola en la observación.
-- **"ENGANCHE CASA" junto a un concepto de lotes** solo vota casa si el CRM Casas confirma que la casa sigue viva. Si está cancelada, el dinero se queda en el lote.
-
-**Quién gana:**
-- Para decir Casas hace falta al menos un voto directo de casa (Admon o Neodata), y además:
-  - más votos de casa que de lote; o
-  - empate, siempre que Admon sea quien vota casa.
-- En empate, manda Admon.
-- MPS siempre es Casas: solo vende casas.
+**Admon escribió "casa" y la regla dice otra cosa** → se queda lo que dice la regla, pero con **confianza baja** y la nota "Admon lo marcó casa: confirmar", para revisarlo con Administración.
 
 ### R6 · La letra del lote
 Si nadie dijo casa, decide la letra del lote:
@@ -129,10 +131,16 @@ Además del producto, se marca si es dinero nuevo o no:
 
 ## Cómo se validó
 
-- Noviembre 2026, 1,419 Encontrados:
-  - Sin usar ninguna decisión a mano, las reglas dan el mismo producto que la revisión manual completa en **1,410**.
-  - De las 9 diferencias, 3 eran errores de la revisión a mano: la regla tenía razón y se corrigieron.
-- Octubre 2026: el neto sigue cuadrando al centavo con el oficial. Las reglas solo reparten el producto; no cambian montos.
+Detalle completo en `docs/validacion-casas-lotes.md`. En corto:
+
+| Llave de respuestas (la "verdad" es dónde aplicó Neodata el dinero) | Casos | Acierto | Casas detectadas |
+|---|---|---|---|
+| **A**: Encontrados jul–nov que Neodata aplicó después (mismo folio y monto) | 398 | **98.5%** | 98 de 100 |
+| **B**: pagos ya aplicados, ligados a su renglón del libro de Admon (lote + monto + fecha ±3 días), decididos **sin** ver a Neodata | 213,136 | **99.7%** | 7,383 de 7,563 (97.6%) |
+
+Antes de rehacer la R5, la misma prueba daba 89.7% (A) y detectaba solo 47% de las casas (B).
+Maderas Flex (97%), Seguros (7 de 7) y OOAM (12 falsos en 200 mil) también se midieron con la llave B.
+Octubre 2026: el neto sigue cuadrando al centavo con el oficial (las reglas solo reparten producto).
 
 ## Cómo revisarlo
 
