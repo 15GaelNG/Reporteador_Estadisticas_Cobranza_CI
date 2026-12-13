@@ -1,0 +1,35 @@
+<script>
+// Cortes y fotos: la línea de tiempo por mes y el botón para congelar el vivo.
+const VistaCortes = (function () {
+  const $ = (id) => document.getElementById(id);
+  const { esc, millones } = Formato;
+
+  function pintar(est) {
+    const cortes = (est.inicio && est.inicio.cortes) || [];
+    const meses = Array.from(new Set(cortes.map((c) => c.mes))).sort().reverse();
+    UI.opciones($('cor-mes'), meses.map((m) => ({ valor: m, texto: Formato.mesCorto(m) })), est.corte ? est.corte.corte.mes : meses[0]);
+    $('cor-lista').innerHTML = meses.map((m) => '<article class="tarjeta"><h3 class="tarjeta-titulo"><i data-lucide="calendar" class="ico"></i> ' + esc(Formato.mesCorto(m)) + '</h3><div class="cortes">' +
+      cortes.filter((c) => c.mes === m).map((c) => '<div class="corte"' + (est.corteId === c.id ? ' aria-current="true"' : '') + '>' +
+        (c.tipo === 'foto' ? '<span class="etiqueta etiqueta--foto"><i data-lucide="camera" class="ico"></i> Foto</span>' : '<span class="etiqueta etiqueta--vivo">En vivo</span>') +
+        '<div><b class="chico">' + esc(Formato.fechaHora(c.fecha)) + '</b><div class="chico suave">' + esc(c.nota || (c.tipo === 'vivo' ? 'Se actualiza al llegar archivos' : '')) + (c.por ? ' · ' + esc(c.por) : '') + '</div></div>' +
+        '<span class="num fuerte">' + millones(c.neto) + '</span>' +
+        '<span class="grupo"><button class="boton boton--secundario" data-ver="' + esc(c.id) + '">Ver</button>' +  '</span></div>').join('') +
+      '</div></article>').join('') || '<div class="vacio">Todavía no hay cortes: sube los archivos de un mes.</div>';
+    $('cor-lista').querySelectorAll('[data-ver]').forEach((b) => b.addEventListener('click', () => App.abrirCorte(b.dataset.ver, { vista: 'resumen' })));
+  }
+
+  function iniciar() {
+    $('cor-tomar').addEventListener('click', async () => {
+      const b = $('cor-tomar');
+      b.disabled = true;
+      try {
+        const id = await Servidor.llamar('apiTomarFoto', $('cor-mes').value, $('cor-nota').value);
+        $('cor-nota').value = '';
+        UI.avisar('Foto tomada: ' + id);
+        await App.recargarInicio();
+      } catch (e) { UI.avisar(e.message, 'error'); } finally { b.disabled = false; }
+    });
+  }
+  return { pintar, iniciar };
+})();
+</script>

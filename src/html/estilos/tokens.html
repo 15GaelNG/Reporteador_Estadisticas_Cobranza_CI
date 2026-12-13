@@ -1,0 +1,190 @@
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,300..800&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/*
+  ESTILOS EN CAPAS (cascade layers): el orden de abajo decide quién gana, no la especificidad.
+    tokens       → variables: primitivas de marca → roles semánticos → roles de componente
+    base         → reset, tipografía, armazón (barra lateral + barra superior)
+    componentes  → piezas reutilizables (tarjeta, kpi, pestañas, tabla del reporte, cajón…)
+    utilidades   → acomodo genérico (pila, grupo, rejilla) y ayudas puntuales
+    vistas       → lo poco que sea propio de una pantalla
+  Regla: un componente NUNCA usa un color o tamaño literal, solo var(--…). Cambiar la marca,
+  el tema o la densidad es cambiar tokens, no componentes.
+  Misma identidad que Inventario (navy #06263A + dorado #B4A169, Poppins).
+*/
+@layer tokens, base, componentes, utilidades, vistas;
+
+@layer tokens {
+  :root {
+    /* 1 · Primitivas de marca (no se usan directo en componentes) */
+    --marca-navy-900: #06263A;
+    --marca-navy-800: #0c3550;
+    --marca-navy-100: #DDEBF7;
+    --marca-oro-500: #B4A169;
+    --marca-oro-600: #9c8a58;
+    --marca-oro-100: #EBE5D1;
+    --gris-50: #F5F6F5;
+    --gris-200: #E7E7E7;
+    --gris-600: #5c6b72;
+    --gris-900: #1c2b33;
+
+    /* 2 · Roles semánticos (lo que usan los componentes) */
+    --color-fondo: #f3f5f7;
+    --color-superficie: #ffffff;
+    --color-superficie-2: #fafbfa;
+    --color-texto: var(--gris-900);
+    --color-texto-suave: var(--gris-600);
+    --color-borde: var(--gris-200);
+    --color-borde-fuerte: #cfd6d9;
+    --color-primario: var(--marca-navy-900);
+    --color-primario-hover: var(--marca-navy-800);
+    --color-primario-suave: var(--marca-navy-100);
+    --color-primario-texto: var(--marca-navy-900);
+    --color-sobre-primario: #ffffff;
+    --color-acento: var(--marca-oro-500);
+    --color-acento-hover: var(--marca-oro-600);
+    --color-acento-suave: var(--marca-oro-100);
+    --color-foco: #2a72a3;
+
+    /* Estados (reservados: nunca se usan como color de serie; siempre con ícono + texto) */
+    --estado-bien: #1e7d4f;
+    --estado-bien-suave: #e5f6ec;
+    --estado-aviso: #8a6d3a;
+    --estado-aviso-suave: #F3ECD6;
+    --estado-error: #b3261e;
+    --estado-error-suave: #fbe9e7;
+    --estado-info: var(--color-primario-texto);
+    --estado-info-suave: var(--color-primario-suave);
+
+    /* Barra lateral: navy fijo de marca en cualquier tema (como Inventario) */
+    --lateral-fondo: var(--marca-navy-900);
+    --lateral-texto: #b7c8d2;
+    --lateral-texto-fuerte: #ffffff;
+    --lateral-hover: rgba(255,255,255,.08);
+    --lateral-activo: rgba(180,161,105,.18);
+
+    /* Escala tipográfica (misma que Inventario) */
+    --fuente: 'Poppins', 'Segoe UI', system-ui, -apple-system, sans-serif;
+    --fuente-numeros: 'Poppins', 'Segoe UI', system-ui, sans-serif;
+    --texto-2xs: 10px;
+    --texto-xs: 11.5px;
+    --texto-s: 12.5px;
+    --texto-m: 14px;
+    --texto-l: 16px;
+    --texto-xl: 20px;
+    --texto-2xl: 24px;
+    --texto-3xl: 32px;
+
+    /* Espacio: escala de 4 px; --densidad (1 = normal, .8 = compacto) la multiplica */
+    --densidad: 1;
+    --esp-1: calc(4px * var(--densidad));
+    --esp-2: calc(8px * var(--densidad));
+    --esp-3: calc(12px * var(--densidad));
+    --esp-4: calc(16px * var(--densidad));
+    --esp-5: calc(20px * var(--densidad));
+    --esp-6: calc(24px * var(--densidad));
+    --esp-8: calc(32px * var(--densidad));
+
+    --radio-s: 6px;
+    --radio-m: 8px;
+    --radio-l: 10px;
+    --radio-xl: 12px;
+    --radio-2xl: 16px;
+    --radio-total: 999px;
+
+    --sombra: 0 1px 2px rgba(6,38,58,.04), 0 6px 20px -10px rgba(6,38,58,.14);
+    --sombra-alta: 0 24px 48px -16px rgba(6,38,58,.35);
+    --transicion: .18s cubic-bezier(.2, 0, 0, 1);
+
+    --ancho-lateral: 248px;
+    --ancho-lateral-recogido: 72px;
+    --alto-superior: 64px;
+    --ancho-contenido: 1360px;
+
+    /*
+      3 · Datos: paleta categórica de PRODUCTOS (orden fijo, validado con dataviz/validate_palette:
+      claro sobre #ffffff y oscuro sobre #15262f, CVD ΔE ≥ 10). El color sigue al producto,
+      nunca a su posición: filtrar no repinta a los demás.
+      En claro 4 colores quedan bajo 3:1 de contraste → siempre van con etiqueta y tabla.
+    */
+    --serie-1: #257de0;
+    --serie-2: #f47230;
+    --serie-3: #00b894;
+    --serie-4: #f2a600;
+    --serie-5: #ee7fac;
+    --serie-6: #008a17;
+    --serie-7: #6a4ce2;
+    --serie-neutra: #9aa5ab;
+
+    --producto-lotes: var(--serie-1);
+    --producto-casas: var(--serie-2);
+    --producto-flex: var(--serie-3);
+    --producto-ooam: var(--serie-4);
+    --producto-memorial: var(--serie-5);
+    --producto-seguros: var(--serie-6);
+    --producto-mantenimiento: var(--serie-7);
+    --producto-pendiente: var(--serie-neutra);
+
+    /* Polaridad (cascada: lo que suma / lo que resta / totales) */
+    --dato-suma: #257de0;
+    --dato-resta: #dc3c3d;
+    --dato-total: var(--marca-navy-900);
+    --dato-rejilla: #eef0f1;
+    --dato-eje: #8a979d;
+  }
+
+  /* Tema oscuro: elegido (no invertido); mismas familias, pasos para la superficie oscura */
+  :root[data-theme="dark"] {
+    --color-fondo: #0a161d;
+    --color-superficie: #15262f;
+    --color-superficie-2: #1a2e38;
+    --color-texto: #f2f5f7;
+    --color-texto-suave: #b3c3cb;
+    --color-borde: #2c4653;
+    --color-borde-fuerte: #56737f;
+    --color-primario: #2a72a3;
+    --color-primario-hover: #3584ba;
+    --color-primario-suave: #173447;
+    --color-primario-texto: #8fcdf3;
+    --color-acento: #d6c590;
+    --color-acento-hover: #e3d4a4;
+    --color-acento-suave: #2e2a1a;
+    --estado-bien: #62d68e;
+    --estado-bien-suave: #143526;
+    --estado-aviso: #e8b86e;
+    --estado-aviso-suave: #3a2c14;
+    --estado-error: #ffa69e;
+    --estado-error-suave: #3d1a17;
+    --sombra: 0 1px 3px rgba(0,0,0,.35), 0 1px 2px rgba(0,0,0,.25);
+    --sombra-alta: 0 24px 48px -16px rgba(0,0,0,.6);
+
+    --serie-1: #338ced;
+    --serie-2: #e76624;
+    --serie-3: #00a888;
+    --serie-4: #d28e05;
+    --serie-5: #e24d8b;
+    --serie-6: #0aac23;
+    --serie-7: #9887ef;
+    --serie-neutra: #6f8590;
+    --dato-suma: #338ced;
+    --dato-resta: #eb6263;
+    --dato-total: #9fb3bf;
+    --dato-rejilla: #213844;
+    --dato-eje: #8da2ac;
+  }
+
+  :root[data-densidad="compacta"] { --densidad: .8; }
+
+  /* Cada producto expone SU color como --producto-color: un componente solo pide var(--producto-color) */
+  [data-producto="LOTES"] { --producto-color: var(--producto-lotes); }
+  [data-producto="CASAS"] { --producto-color: var(--producto-casas); }
+  [data-producto="MADERAS FLEX"] { --producto-color: var(--producto-flex); }
+  [data-producto="OOAM"] { --producto-color: var(--producto-ooam); }
+  [data-producto="MEMORIAL"] { --producto-color: var(--producto-memorial); }
+  [data-producto="SEGUROS"] { --producto-color: var(--producto-seguros); }
+  [data-producto="MANTENIMIENTO"] { --producto-color: var(--producto-mantenimiento); }
+  [data-producto="POR CLASIFICAR"] { --producto-color: var(--producto-pendiente); }
+  [data-producto="TODOS"] { --producto-color: var(--color-acento); }
+}
+</style>

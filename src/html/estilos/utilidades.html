@@ -1,0 +1,29 @@
+<style>
+/*
+  Primitivas de acomodo: con estas cuatro se arma casi cualquier pantalla sin CSS nuevo.
+    .pila      columna con espacio uniforme          (--pila-espacio)
+    .grupo     fila que se envuelve                    (--grupo-espacio)
+    .rejilla   columnas automáticas por ancho mínimo   (--rejilla-min)
+    .lado      contenido principal + panel lateral que baja en pantallas chicas (--lado-ancho)
+*/
+@layer utilidades {
+  .pila { display: flex; flex-direction: column; gap: var(--pila-espacio, var(--esp-5)); }
+  .pila--s { --pila-espacio: var(--esp-2); }
+  .pila--m { --pila-espacio: var(--esp-4); }
+  .grupo { display: flex; flex-wrap: wrap; align-items: center; gap: var(--grupo-espacio, var(--esp-2)); }
+  .grupo--entre { justify-content: space-between; }
+  .grupo--fin { justify-content: flex-end; }
+  .rejilla { display: grid; gap: var(--rejilla-espacio, var(--esp-4)); grid-template-columns: repeat(auto-fit, minmax(min(var(--rejilla-min, 220px), 100%), 1fr)); }
+  .rejilla--kpi { --rejilla-min: 200px; --rejilla-espacio: var(--esp-3); }
+  .rejilla--graficas { --rejilla-min: 420px; }
+  .lado { display: flex; flex-wrap: wrap; gap: var(--esp-4); }
+  .lado > :first-child { flex: 999 1 0; min-width: min(60%, 100%); }
+  .lado > :last-child { flex: 1 1 var(--lado-ancho, 320px); }
+  .suave { color: var(--color-texto-suave); }
+  .chico { font-size: var(--texto-xs); }
+  .fuerte { font-weight: 600; }
+  .derecha { text-align: right; }
+  .ancho-total { width: 100%; }
+  .empuja { margin-left: auto; }
+}
+</style>

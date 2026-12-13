@@ -1,0 +1,47 @@
+<script>
+// Detalle: clic en una cifra → cajón con los movimientos que la forman (folio, póliza, descripción).
+// Solo en cortes en vivo: una foto guarda las cifras, no cada movimiento.
+const Detalle = (function () {
+  const $ = (id) => document.getElementById(id);
+  const { esc, moneda } = Formato;
+  const FUENTE = { comer: 'Comer', hoja1: 'ERP (IC)', bancoCruce: 'Hoja Banco', bancoResumen: 'Conciliación', ajuste: 'Ajuste' };
+
+  async function abrir(f) {
+    const est = Estado.leer();
+    const c = est.corte.corte;
+    const r = Renglones.de(f.renglon);
+    const prod = f.producto && f.producto !== 'TODOS' ? Producto.info(f.producto).nombre : 'Todos los productos';
+    $('cajon-titulo').textContent = r.n + '. ' + r.nombre;
+    $('cajon-sub').textContent = prod + ' · ' + (f.rs && f.rs !== 'TODAS' ? f.rs : 'todas las empresas') + ' · ' + Formato.mesCorto(c.mes);
+    mostrar(true);
+    UI.esqueleto($('cajon-cuerpo'), 8);
+    try {
+      const d = await Servidor.llamar('apiDetalle', { corte: c.id, mes: c.mes, rs: f.rs, producto: f.producto, renglon: f.renglon });
+      const suma = d.filas.reduce((s, x) => s + x.monto, 0);
+      $('cajon-cuerpo').innerHTML =
+        '<p class="chico suave" style="margin-bottom: var(--esp-3)">' + Formato.numero(d.total) + ' movimientos' + (d.total > d.filas.length ? ' (se muestran los ' + d.filas.length + ' más grandes, ' + moneda(suma) + ')' : ' · ' + moneda(suma)) + '</p>' +
+        '<div class="tabla-envoltura"><table class="tabla-reporte tabla-detalle"><thead><tr><th>Referencia</th><th>Descripción</th><th>Empresa</th><th>Fuente</th><th>Monto</th></tr></thead><tbody>' +
+        d.filas.map((x) => '<tr data-producto="' + esc(x.producto) + '"><td class="chico">' + esc(x.referencia) + '<div class="suave">' + esc(x.fecha) + '</div></td><td class="chico">' + esc(x.descripcion) +
+          '<div class="suave">' + esc(x.cuenta) + '</div></td><td>' + esc(x.rs) + '</td><td class="chico">' + esc(FUENTE[x.fuente] || x.fuente) + '</td><td class="num">' + moneda(x.monto) + '</td></tr>').join('') +
+        '</tbody></table></div>';
+    } catch (e) {
+      $('cajon-cuerpo').innerHTML = '<div class="aviso aviso--aviso"><i data-lucide="alert-triangle" class="ico"></i><div>' + esc(e.message) + '</div></div>';
+    }
+    UI.iconos();
+  }
+
+  function mostrar(si) {
+    $('cajon').setAttribute('data-abierto', String(si));
+    $('cajon').setAttribute('aria-hidden', String(!si));
+    $('cajon-fondo').setAttribute('data-abierto', String(si));
+    if (si) $('cajon-cerrar').focus();
+  }
+
+  function iniciar() {
+    $('cajon-cerrar').addEventListener('click', () => mostrar(false));
+    $('cajon-fondo').addEventListener('click', () => mostrar(false));
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') mostrar(false); });
+  }
+  return { abrir, iniciar };
+})();
+</script>

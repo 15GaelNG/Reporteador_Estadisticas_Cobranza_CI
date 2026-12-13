@@ -1,0 +1,19 @@
+{
+  "_nota": "Configuración del job de carga (tools/job/cargar.cjs). Copia este archivo a config.json y pon los ids y rutas reales (config.json no se sube).",
+  "origen": { "carpeta": "<ID de carpeta de Drive>", "nombre": "01. Estadisticas", "solo_lectura": true },
+  "sistema": { "oro": "<ID de carpeta de Drive>", "config": "<ID de carpeta de Drive>", "carpeta_cortes": "cortes", "nombre_raiz": "Reporteador Estadísticas" },
+  "desde": "2026-07",
+  "meses_extra": [],
+  "copia_local": "C:/ruta/a/reporteador-datos/01. Estadisticas",
+  "artefactos_local": "C:/ruta/a/reporteador-datos/cortes",
+  "semillas": ["C:/ruta/a/semilla/01. Estadisticas"],
+  "minutos_estable": 3,
+  "apoyo_erp": {
+    "_nota": "Fuentes para decidir el producto de las pólizas del ERP (tools/job/evidencia-erp.cjs). Copias locales, solo lectura; si falta una, se decide sin ella.",
+    "libros": "C:/ruta/a/reporteador-datos/bancos/2026",
+    "depositos_dir": "C:/ruta/a/reporteador-datos/neo",
+    "catalogo": "C:/ruta/a/reporteador-datos/neo/catalogo-clientes.json",
+    "casas": "C:/ruta/a/reporteador-datos/casas",
+    "revisiones": ["tools/encontrados/revision-manual-*.json"]
+  }
+}

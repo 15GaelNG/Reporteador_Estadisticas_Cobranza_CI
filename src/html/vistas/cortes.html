@@ -1,0 +1,17 @@
+<section class="vista pila" data-vista="cortes" hidden>
+  <div class="encabezado-vista">
+    <div>
+      <p><b>En vivo</b> se recalcula cada vez que llegan archivos. Una <b>foto</b> congela todas las cifras en ese momento (inicio o fin de mes, o cuando haga falta) y nunca cambia.</p>
+    </div>
+  </div>
+  <article class="tarjeta" id="cor-foto">
+    <h3 class="tarjeta-titulo"><i data-lucide="aperture" class="ico"></i> Tomar una foto</h3>
+    <p class="tarjeta-sub">Congela el corte en vivo del mes elegido. Queda registrado quién la tomó y con qué archivos.</p>
+    <div class="grupo" style="align-items: flex-end">
+      <div class="campo"><label for="cor-mes">Mes</label><select id="cor-mes"></select></div>
+      <div class="campo" style="flex: 1; min-width: 220px"><label for="cor-nota">Nota (opcional)</label><input id="cor-nota" maxlength="300" placeholder="Ej. cierre de mes para Dirección"></div>
+      <button class="boton boton--acento" id="cor-tomar"><i data-lucide="camera" class="ico"></i> Tomar foto</button>
+    </div>
+  </article>
+  <div class="pila pila--m" id="cor-lista"></div>
+</section>

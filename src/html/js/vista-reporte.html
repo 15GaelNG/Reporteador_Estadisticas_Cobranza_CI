@@ -1,0 +1,22 @@
+<script>
+// Reporte: los 24 renglones con una columna por producto (el formato de siempre, pivoteado).
+// Total primero para que siempre se vea; luego cada producto en el orden fijo del catálogo.
+const VistaReporte = (function () {
+  const CORTOS = { 'MADERAS FLEX': 'Flex', MANTENIMIENTO: 'GPH', 'POR CLASIFICAR': 'Por clasif.' };
+  function pintar(est) {
+    const hechos = est.corte.hechos;
+    const filtro = { rs: est.rs };
+    const total = Agrega.tabla(hechos, filtro);
+    const productos = UI.productosPresentes(Agrega.filtrar(hechos, filtro));
+    Tabla.reporte(document.getElementById('rep-matriz'), {
+      columnas: [{ titulo: 'Total', datos: total, campo: 'monto' }].concat(productos.map((p) => ({
+        titulo: p.nombre, corto: CORTOS[p.clave], producto: p.clave, datos: Agrega.tabla(hechos, { rs: est.rs, producto: p.clave }), campo: 'monto', parte: true }))),
+      totalPorRenglon: total.filas.map((f) => f.monto),
+      formato: (v) => Formato.moneda(v).replace(/\.\d\d$/, ''),
+      compacta: true,
+      clic: (renglon, j) => Detalle.abrir({ renglon, producto: j === 0 ? 'TODOS' : productos[j - 1].clave, rs: est.rs }),
+    });
+  }
+  return { pintar };
+})();
+</script>

@@ -1,0 +1,23 @@
+<script>
+// Carga: de dónde salen los datos y si el job local está al día (latido, errores por mes).
+const VistaCarga = (function () {
+  const $ = (id) => document.getElementById(id);
+  const { esc } = Formato;
+  const VIEJO_MIN = 60;
+
+  function pintar(est) {
+    const job = (est.inicio && est.inicio.job) || { errores: [] };
+    const latido = job.latido ? new Date(job.latido) : null;
+    const minutos = latido ? (Date.now() - latido.getTime()) / 60000 : Infinity;
+    const viejo = minutos > VIEJO_MIN;
+    $('car-estado').innerHTML =
+      '<div class="grupo"><span class="etiqueta ' + (viejo ? 'etiqueta--aviso' : 'etiqueta--bien') + '"><i data-lucide="' + (viejo ? 'clock-alert' : 'check') + '" class="ico"></i> ' +
+      (latido ? 'Revisado ' + Formato.hace(job.latido) : 'Sin registro de carga') + '</span></div>' +
+      (job.generado ? '<p class="chico suave">Último cambio de datos: ' + Formato.fechaHora(job.generado) + '</p>' : '') +
+      (viejo && latido ? '<div class="aviso aviso--aviso"><i data-lucide="alert-triangle" class="ico"></i><div>La carga no ha corrido en más de una hora. Revisa que la computadora de Control Interno esté encendida.</div></div>' : '') +
+      (job.errores || []).map((e) => '<div class="aviso aviso--aviso"><i data-lucide="alert-triangle" class="ico"></i><div><b>' + esc(Formato.mesCorto(e.mes)) + '</b><br><span class="chico">' + esc(e.error) + '</span></div></div>').join('');
+  }
+
+  return { pintar };
+})();
+</script>

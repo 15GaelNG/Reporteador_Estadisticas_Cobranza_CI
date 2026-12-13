@@ -1,0 +1,30 @@
+node_modules/
+.clasprc.json
+.clasp.json
+# Datos reales de un mes (montos, folios): nunca al repo. Se generan con tools/exportar_*.py
+test/fixtures/
+# Vista previa y capturas (llevan datos reales)
+tools/salida/
+*.log
+~$*
+
+# Bit�coras del job
+tools/job/logs/
+
+# ---- Datos e info interna: NUNCA al repo (el repo es público) ----
+# Config real (ids de Drive y rutas locales); al repo va config.example.json
+tools/job/config.json
+# Trabajo de Encontrados: decisiones por póliza, montos, lotes, cuentas
+tools/encontrados/
+# Transcripciones de juntas y documentos con montos/lotes reales
+docs/transcripcion-*.txt
+docs/encontrados-*.md
+# Secretos y datos sueltos
+.env
+.env.*
+*.xlsx
+*.xls
+*.csv
+*.jsonl
+*.json.gz
+*.pdf

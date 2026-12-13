@@ -1,0 +1,54 @@
+<script>
+// Estado de la pantalla en un solo lugar. Las vistas no se llaman entre sí: cambian el estado
+// y se vuelven a pintar las que escuchan. El estado vive también en la URL (#vista?corte=…)
+// para poder mandar un enlace a una vista exacta.
+const Estado = (function () {
+  const datos = {
+    vista: 'resumen',
+    corteId: '',
+    producto: 'TODOS',
+    rs: 'TODAS',
+    inicio: null,     // catálogos y lista de cortes
+    corte: null,      // corte cargado: { corte, hechos[], calidad[], banco[], oficial[] }
+  };
+  const oyentes = new Set();
+  const cacheCortes = new Map();
+
+  function leer() { return datos; }
+  function cambiar(parcial) {
+    Object.assign(datos, parcial);
+    escribirUrl();
+    oyentes.forEach((fn) => { try { fn(datos, parcial); } catch (e) { console.error(e); } });
+  }
+  function escuchar(fn) { oyentes.add(fn); return () => oyentes.delete(fn); }
+
+  function escribirUrl() {
+    const p = new URLSearchParams();
+    if (datos.corteId) p.set('corte', datos.corteId);
+    if (datos.producto !== 'TODOS') p.set('producto', datos.producto);
+    if (datos.rs !== 'TODAS') p.set('rs', datos.rs);
+    const h = '#' + datos.vista + (p.toString() ? '?' + p.toString() : '');
+    if (location.hash !== h) history.replaceState(null, '', h);
+  }
+  function leerUrl() {
+    const [vista, q] = location.hash.replace(/^#/, '').split('?');
+    const p = new URLSearchParams(q || '');
+    return { vista: vista || 'resumen', corteId: p.get('corte') || '', producto: p.get('producto') || 'TODOS', rs: p.get('rs') || 'TODAS' };
+  }
+
+  // Hechos en objetos (el servidor los manda compactos, en arreglos)
+  function expandir(r) {
+    const cols = r.columnas;
+    r.hechos = r.hechos.map((f) => Object.fromEntries(cols.map((c, i) => [c, f[i]])));
+    return r;
+  }
+  async function corte(id) {
+    if (!id) return null;
+    if (!cacheCortes.has(id)) cacheCortes.set(id, Servidor.llamar('apiCorte', id).then(expandir));
+    try { return await cacheCortes.get(id); } catch (e) { cacheCortes.delete(id); throw e; }
+  }
+  function olvidarCortes() { cacheCortes.clear(); }
+
+  return { leer, cambiar, escuchar, leerUrl, corte, olvidarCortes };
+})();
+</script>

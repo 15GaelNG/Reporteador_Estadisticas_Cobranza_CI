@@ -1,0 +1,2 @@
+# El núcleo ya no corre en Apps Script: lo usa el job local (tools/job) y el navegador lo recibe en html/js/nucleo.html.
+core/**

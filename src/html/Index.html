@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="es-MX">
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Reporte de Estadísticas · Control Interno</title>
+  <script src="https://unpkg.com/lucide@0.513.0/dist/umd/lucide.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/echarts@6.0.0/dist/echarts.min.js"></script>
+  <script>try { var t = localStorage.getItem("rep-tema"); document.documentElement.setAttribute("data-theme", t ? t : (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")); } catch (e) {}</script>
+  <?!= include('html/estilos/tokens'); ?>
+  <?!= include('html/estilos/base'); ?>
+  <?!= include('html/estilos/componentes'); ?>
+  <?!= include('html/estilos/utilidades'); ?>
+  <?!= include('html/estilos/vistas'); ?>
+  <?!= include('html/estilos/tablero'); ?>
+</head>
+<body>
+  <div id="app">
+    <header class="superior">
+      <button class="marca" data-ir-vista="resumen" title="Ir al tablero">
+        <span class="marca-icono">CI</span>
+        <span class="marca-texto"><b>Estadísticas</b><small>Ciudad Maderas</small></span>
+      </button>
+      <div class="filtros" role="group" aria-label="Filtros (aplican a todo)">
+        <label class="filtro"><i data-lucide="calendar" class="ico"></i><select id="sel-corte" aria-label="Periodo"></select></label>
+        <label class="filtro filtro--rs"><i data-lucide="building-2" class="ico"></i><select id="sel-rs" aria-label="Empresa"></select></label>
+      </div>
+      <div class="superior-acciones">
+        <span id="sup-sub" class="superior-estado">Cargando…</span>
+        <button class="boton-redondo" data-ir-vista="calidad" id="btn-alertas" title="Diferencias por aclarar" aria-label="Diferencias por aclarar">
+          <i data-lucide="bell" class="ico"></i><b class="burbuja" id="nav-calidad" hidden></b>
+        </button>
+        <div class="menu-envoltura">
+          <button class="boton-redondo" id="btn-menu" aria-haspopup="menu" aria-expanded="false" aria-controls="menu" title="Más opciones"><i data-lucide="settings" class="ico"></i></button>
+          <div class="menu" id="menu" role="menu" hidden>
+            <div class="menu-grupo">Consultar</div>
+            <button class="menu-item" role="menuitem" data-ir-vista="resumen"><i data-lucide="layout-dashboard" class="ico"></i>Tablero</button>
+            <button class="menu-item" role="menuitem" data-ir-vista="reporte"><i data-lucide="table-2" class="ico"></i>Reporte completo<small>24 renglones</small></button>
+            <button class="menu-item" role="menuitem" data-ir-vista="producto"><i data-lucide="layers" class="ico"></i>Por producto</button>
+            <button class="menu-item" role="menuitem" data-ir-vista="calidad"><i data-lucide="shield-check" class="ico"></i>Diferencias</button>
+            <div class="menu-grupo">Administrar</div>
+            <button class="menu-item" role="menuitem" data-ir-vista="cortes"><i data-lucide="camera" class="ico"></i>Cortes y fotos</button>
+            <button class="menu-item" role="menuitem" data-ir-vista="carga"><i data-lucide="upload-cloud" class="ico"></i>Carga de archivos</button>
+            <div class="menu-separador"></div>
+            <button class="menu-item" role="menuitemcheckbox" id="btn-tema" aria-checked="false"><i data-lucide="moon" class="ico"></i>Tema oscuro<span class="interruptor" aria-hidden="true"></span></button>
+            <div class="menu-pie" id="menu-usuario"></div>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <main class="contenido" id="contenido">
+      <nav class="migas" id="migas" aria-label="Ubicación" hidden>
+        <button class="migas-volver" data-ir-vista="resumen"><i data-lucide="arrow-left" class="ico"></i>Tablero</button>
+        <h1 id="sup-titulo"></h1>
+      </nav>
+      <?!= include('html/vistas/resumen'); ?>
+      <?!= include('html/vistas/reporte'); ?>
+      <?!= include('html/vistas/producto'); ?>
+      <?!= include('html/vistas/calidad'); ?>
+      <?!= include('html/vistas/cortes'); ?>
+      <?!= include('html/vistas/carga'); ?>
+    </main>
+  </div>
+
+  <aside class="cajon" id="cajon" aria-hidden="true" aria-labelledby="cajon-titulo">
+    <div class="cajon-cabeza">
+      <div><h3 id="cajon-titulo">Detalle</h3><p id="cajon-sub"></p></div>
+      <button class="boton boton--icono boton--fantasma empuja" id="cajon-cerrar" title="Cerrar"><i data-lucide="x" class="ico"></i></button>
+    </div>
+    <div class="cajon-cuerpo" id="cajon-cuerpo"></div>
+  </aside>
+  <div class="cajon-fondo" id="cajon-fondo"></div>
+  <div class="avisos-flotantes" id="avisos" role="status" aria-live="polite"></div>
+
+  <?!= include('html/js/nucleo'); ?>
+  <?!= include('html/js/formato'); ?>
+  <script>window.__ARRANQUE__ = <?!= arranque ?>;</script>
+  <?!= include('html/js/servidor'); ?>
+  <?!= include('html/js/estado'); ?>
+  <?!= include('html/js/graficas'); ?>
+  <?!= include('html/js/componentes'); ?>
+  <?!= include('html/js/tabla'); ?>
+  <?!= include('html/js/vista-resumen'); ?>
+  <?!= include('html/js/vista-reporte'); ?>
+  <?!= include('html/js/vista-producto'); ?>
+  <?!= include('html/js/vista-calidad'); ?>
+  <?!= include('html/js/vista-cortes'); ?>
+  <?!= include('html/js/vista-carga'); ?>
+  <?!= include('html/js/detalle'); ?>
+  <?!= include('html/js/app'); ?>
+</body>
+</html>

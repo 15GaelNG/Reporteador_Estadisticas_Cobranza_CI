@@ -1,0 +1,87 @@
+<script>
+// Gráficas del tablero con Apache ECharts 6 (una sola librería). Los colores salen de los tokens
+// CSS (nunca literales aquí), así el tema oscuro inmersivo y el claro usan la misma función.
+// Reglas (skill dataviz): un solo eje, barras ancladas a cero con punta redondeada de 4 px,
+// líneas de 2 px, rejilla discreta, etiquetas directas selectivas, tooltip siempre.
+const Graficas = (function () {
+  const instancias = new Map();
+  const quieto = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // se leen del contenedor de la app (ahí se resuelven los tokens del tema claro u oscuro)
+  const css = (v) => getComputedStyle(document.getElementById('app') || document.documentElement).getPropertyValue(v).trim();
+  const fuente = () => css('--fuente') || 'Poppins, sans-serif';
+
+  function instancia(el) {
+    if (!el || !window.echarts) return null;
+    let g = instancias.get(el);
+    if (g && g.isDisposed()) g = null;
+    if (!g) { g = echarts.init(el, null, { renderer: 'svg' }); instancias.set(el, g); }
+    return g;
+  }
+
+  function base() {
+    return {
+      animation: !quieto(), animationDuration: 900, animationEasing: 'cubicOut',
+      textStyle: { fontFamily: fuente(), color: css('--color-texto-suave') },
+      tooltip: {
+        backgroundColor: css('--color-superficie'), borderColor: css('--color-borde'), borderWidth: 1,
+        textStyle: { color: css('--color-texto'), fontFamily: fuente(), fontSize: 12 }, extraCssText: 'border-radius:10px;box-shadow:0 12px 32px -12px rgba(0,0,0,.45);',
+      },
+    };
+  }
+  const ejeValor = (extra) => Object.assign({
+    type: 'value', axisLabel: { color: css('--dato-eje'), formatter: (v) => (v / 1e6).toLocaleString('es-MX', { maximumFractionDigits: 0 }) },
+    splitLine: { lineStyle: { color: css('--dato-rejilla') } }, axisLine: { show: false }, axisTick: { show: false },
+  }, extra || {});
+  const ejeCategoria = (datos, extra) => Object.assign({
+    type: 'category', data: datos, axisLine: { lineStyle: { color: css('--dato-rejilla') } }, axisTick: { show: false },
+    axisLabel: { color: css('--color-texto-suave'), fontSize: 12, interval: 0 },
+  }, extra || {});
+
+  // items = [{ clave, nombre, valor, color?, apagado?, nota? }]; alClic(clave). Un clic filtra.
+  function alClicar(g, items, alClic) {
+    g.off('click');
+    if (alClic) g.on('click', (p) => { const it = items[p.dataIndex]; if (it) alClic(it.clave); });
+  }
+  const colorDe = (it, base) => (it.apagado ? css('--dato-rejilla') : it.color || base);
+
+  /** Barras horizontales ordenadas (mayor arriba), etiqueta directa con monto y nota (p. ej. %). */
+  function barrasH(el, items, alClic) {
+    const g = instancia(el);
+    if (!g) return;
+    g.setOption(Object.assign(base(), {
+      grid: { left: 150, right: 110, top: 4, bottom: 4 },
+      xAxis: { type: 'value', show: false },
+      yAxis: ejeCategoria(items.map((x) => x.nombre), { inverse: true, axisLine: { show: false }, axisLabel: { color: css('--color-texto'), fontSize: 13, width: 140, overflow: 'break' } }),
+      tooltip: Object.assign(base().tooltip, { trigger: 'item', formatter: (p) => '<b>' + Formato.esc(items[p.dataIndex].nombre) + '</b><br>' + Formato.moneda(p.value) }),
+      series: [{ type: 'bar', barMaxWidth: 26, cursor: alClic ? 'pointer' : 'default',
+        data: items.map((x) => ({ value: x.valor, itemStyle: { color: colorDe(x, css('--dato-total')), borderRadius: [0, 4, 4, 0] } })),
+        label: { show: true, position: 'right', color: css('--color-texto'), fontWeight: 600, fontSize: 12,
+          formatter: (p) => Formato.m(p.value) + (items[p.dataIndex].nota ? '  {s|' + items[p.dataIndex].nota + '}' : ''), rich: { s: { color: css('--color-texto-suave'), fontWeight: 400, fontSize: 11 } } } }],
+    }), true);
+    alClicar(g, items, alClic);
+  }
+
+  /** Barras verticales (una por empresa), en el navy de la marca; monto encima. */
+  function barrasV(el, items, alClic) {
+    const g = instancia(el);
+    if (!g) return;
+    g.setOption(Object.assign(base(), {
+      grid: { left: 8, right: 8, top: 28, bottom: 4, containLabel: true },
+      xAxis: ejeCategoria(items.map((x) => x.nombre), { axisLabel: { color: css('--color-texto'), fontSize: 12, fontWeight: 600 } }),
+      yAxis: ejeValor({ axisLabel: { show: false } }),
+      tooltip: Object.assign(base().tooltip, { trigger: 'item', formatter: (p) => '<b>' + Formato.esc(items[p.dataIndex].nombre) + '</b><br>' + Formato.moneda(p.value) }),
+      series: [{ type: 'bar', barMaxWidth: 56, cursor: alClic ? 'pointer' : 'default',
+        data: items.map((x) => ({ value: x.valor, itemStyle: { color: colorDe(x, css('--dato-total')), borderRadius: x.valor >= 0 ? [4, 4, 0, 0] : [0, 0, 4, 4] } })),
+        label: { show: true, position: 'top', color: css('--color-texto'), fontWeight: 600, fontSize: 12, formatter: (p) => Formato.m(p.value) } }],
+    }), true);
+    alClicar(g, items, alClic);
+  }
+
+  function ajustar() { instancias.forEach((g) => { if (!g.isDisposed()) g.resize(); }); }
+  function olvidar() { instancias.forEach((g) => { if (!g.isDisposed()) g.dispose(); }); instancias.clear(); }
+  let espera;
+  window.addEventListener('resize', () => { clearTimeout(espera); espera = setTimeout(ajustar, 120); });
+
+  return { barrasH, barrasV, ajustar, olvidar, css };
+})();
+</script>

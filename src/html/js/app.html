@@ -1,0 +1,116 @@
+<script>
+// Arranque y navegación. Pide el inicio (catálogos + cortes) y el corte elegido, y repinta la
+// vista activa cada vez que cambia el estado. Los filtros de arriba (periodo y empresa)
+// son globales: todas las vistas los respetan.
+const App = (function () {
+  const $ = (id) => document.getElementById(id);
+  const VISTAS = { resumen: VistaResumen, reporte: VistaReporte, producto: VistaProducto, calidad: VistaCalidad, cortes: VistaCortes, carga: VistaCarga };
+  const TITULOS = { resumen: 'Tablero', reporte: 'Reporte completo · 24 renglones', producto: 'Por producto', calidad: 'Diferencias por aclarar', cortes: 'Cortes y fotos', carga: 'Carga de archivos' };
+  const SIN_CORTE = { cortes: true, carga: true };
+
+  function etiquetaCorte(c) {
+    return Formato.mesCorto(c.mes) + (c.tipo === 'foto' ? ' · foto ' + Formato.fechaHora(c.fecha) : ' · en vivo');
+  }
+
+  function pintarFiltros(est) {
+    const cortes = est.inicio.cortes;
+    UI.opciones($('sel-corte'), cortes.map((c) => ({ valor: c.id, texto: etiquetaCorte(c) })), est.corteId);
+    if (est.corte) UI.opciones($('sel-rs'), UI.empresas(est.corte.hechos).map((r) => ({ valor: r, texto: r === 'TODAS' ? 'Todas' : r })), est.rs);
+  }
+
+  function pintar() {
+    const est = Estado.leer();
+    document.querySelectorAll('.vista').forEach((v) => { v.hidden = v.dataset.vista !== est.vista; });
+    $('app').dataset.vista = est.vista;
+    document.querySelectorAll('.menu-item[data-ir-vista]').forEach((b) => { if (b.dataset.irVista === est.vista) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+    $('migas').hidden = est.vista === 'resumen';
+    if (est.vista !== 'producto') $('sup-titulo').textContent = TITULOS[est.vista] || '';
+    document.title = (TITULOS[est.vista] || '') + ' · Estadísticas';
+    $('app').toggleAttribute('data-sin-filtros', !!SIN_CORTE[est.vista]);
+    if (est.inicio) pintarFiltros(est);
+    if (est.corte) {
+      const c = est.corte.corte;
+      $('sup-sub').textContent = c.tipo === 'foto' ? 'Foto del ' + Formato.fechaHora(c.fecha) : 'Actualizado ' + Formato.hace(c.fecha);
+      $('sup-sub').title = (c.tipo === 'foto' ? 'Foto tomada ' : 'Último recálculo ') + Formato.fechaHora(c.fecha);
+      const errores = VistaCalidad.contarErrores(est);
+      $('nav-calidad').hidden = !errores;
+      $('nav-calidad').textContent = errores;
+    }
+    const vista = VISTAS[est.vista];
+    if (vista && (est.corte || SIN_CORTE[est.vista])) vista.pintar(est);
+    UI.iconos();
+  }
+
+  async function abrirCorte(id, extra) {
+    $('sup-sub').textContent = 'Cargando…';
+    try {
+      const corte = await Estado.corte(id);
+      Estado.cambiar(Object.assign({ corteId: id, corte }, extra || {}));
+    } catch (e) { UI.avisar(e.message, 'error'); }
+  }
+
+  async function recargarInicio() {
+    const inicio = await Servidor.llamar('apiInicio');
+    Estado.olvidarCortes();
+    Estado.cambiar({ inicio });
+    const est = Estado.leer();
+    if (est.corteId && inicio.cortes.some((c) => c.id === est.corteId)) await abrirCorte(est.corteId);
+    return inicio;
+  }
+
+  /** Abre o cierra el menú del engrane. */
+  function menu(abrir) {
+    $('menu').hidden = !abrir;
+    $('btn-menu').setAttribute('aria-expanded', String(!!abrir));
+  }
+
+  function tema() {
+    const guardado = localStorage.getItem('rep-tema');
+    const oscuro = guardado ? guardado === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+    document.documentElement.setAttribute('data-theme', oscuro ? 'dark' : 'light');
+    const b = $('btn-tema');
+    if (b) b.setAttribute('aria-checked', String(oscuro));
+  }
+
+  async function iniciar() {
+    tema();
+    Object.values(VISTAS).forEach((v) => v.iniciar && v.iniciar());
+    Detalle.iniciar();
+    Estado.escuchar(pintar);
+    document.addEventListener('click', (e) => {
+      const ir = e.target.closest('[data-ir-vista]');
+      if (ir) { menu(false); Estado.cambiar({ vista: ir.dataset.irVista }); $('contenido').scrollTop = 0; return; }
+      if (!e.target.closest('.menu-envoltura')) menu(false);
+    });
+    $('btn-menu').addEventListener('click', () => menu($('menu').hidden));
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') menu(false); });
+    $('sel-corte').addEventListener('change', (e) => abrirCorte(e.target.value));
+    $('sel-rs').addEventListener('change', (e) => Estado.cambiar({ rs: e.target.value }));
+    $('btn-tema').addEventListener('click', () => {
+      const oscuro = document.documentElement.getAttribute('data-theme') !== 'dark';
+      localStorage.setItem('rep-tema', oscuro ? 'dark' : 'light');
+      tema();
+      pintar();
+    });
+    window.addEventListener('hashchange', () => { const u = Estado.leerUrl(); if (u.vista !== Estado.leer().vista) Estado.cambiar({ vista: u.vista }); });
+
+    const url = Estado.leerUrl();
+    Estado.cambiar({ vista: VISTAS[url.vista] ? url.vista : 'resumen', producto: url.producto, rs: url.rs });
+    try {
+      const inicio = await Servidor.llamar('apiInicio');
+      Estado.cambiar({ inicio });
+      $('menu-usuario').textContent = inicio.usuario ? inicio.usuario.correo : '';
+      const primero = inicio.cortes.find((c) => c.id === url.corteId) || inicio.cortes.find((c) => c.tipo === 'vivo') || inicio.cortes[0];
+      if (!primero) { Estado.cambiar({ vista: 'carga' }); $('sup-sub').textContent = 'Sin datos todavía: falta correr la carga'; return; }
+      await abrirCorte(primero.id);
+    } catch (e) {
+      $('sup-sub').textContent = 'No se pudo cargar';
+      UI.avisar(e.message, 'error');
+    }
+  }
+
+  return { iniciar, abrirCorte, recargarInicio };
+})();
+
+document.addEventListener('DOMContentLoaded', App.iniciar);
+</script>

@@ -1,0 +1,89 @@
+<style>
+/*
+  TABLERO · un mes en una pantalla. Sigue el tema (claro por omisión, oscuro si se elige) con los
+  mismos tokens que el resto de la app: navy de la marca para lo principal, dorado para el acento,
+  el color de cada producto solo donde se habla de ese producto. Sin animaciones de "show".
+*/
+@layer vistas {
+  .tablero { display: flex; flex-direction: column; gap: var(--esp-5); max-width: 1280px; margin: 0 auto; padding-bottom: var(--esp-8); }
+  .tablero b { font-weight: 700; }
+
+  /* pestañas de producto */
+  .pestanas-prod { margin-bottom: 0; }
+  .pestanas-prod .punto { width: 8px; height: 8px; border-radius: 50%; }
+
+  /* la idea del mes */
+  .t-cabeza { display: flex; flex-direction: column; gap: var(--esp-2); }
+  .t-ceja { font-size: var(--texto-xs); font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--color-acento-hover); }
+  .t-idea { font-size: clamp(22px, 2.4vw, 30px); line-height: 1.3; font-weight: 500; letter-spacing: -.01em; max-width: 60ch; color: var(--color-texto); text-wrap: pretty; }
+  .t-idea b { color: var(--color-texto); white-space: nowrap; }
+
+  /* cuatro cifras */
+  .t-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--esp-3); }
+  .t-kpi { display: flex; flex-direction: column; gap: 6px; padding: var(--esp-4); border-radius: var(--radio-l); background: var(--color-superficie);
+    border: 1px solid var(--color-borde); border-top: 3px solid var(--kpi-color, var(--color-borde-fuerte)); }
+  .t-kpi--neto { --kpi-color: var(--color-acento); background: var(--marca-navy-900); border-color: var(--marca-navy-900); color: #fff; }
+  .t-kpi--neto .t-kpi-etiqueta, .t-kpi--neto .t-kpi-nota { color: rgba(255,255,255,.72); }
+  .t-kpi--clientes { --kpi-color: var(--dato-total); }
+  .t-kpi--otros { --kpi-color: var(--serie-neutra); }
+  .t-kpi--conta { --kpi-color: var(--serie-neutra); }
+  .t-kpi-etiqueta { font-size: var(--texto-xs); font-weight: 600; color: var(--color-texto-suave); }
+  .t-kpi-valor { font-size: 30px; font-weight: 700; line-height: 1.05; letter-spacing: -.02em; white-space: nowrap; }
+  .t-kpi-nota { font-size: var(--texto-xs); color: var(--color-texto-suave); line-height: 1.35; }
+
+  /* paneles */
+  .t-rejilla { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--esp-4); }
+  .t-panel { background: var(--color-superficie); border: 1px solid var(--color-borde); border-radius: var(--radio-l); padding: var(--esp-5); display: flex; flex-direction: column; gap: var(--esp-2); min-width: 0; }
+  .t-panel-titulo { font-size: var(--texto-l); font-weight: 700; }
+  .t-panel-sub { font-size: var(--texto-s); color: var(--color-texto-suave); margin-bottom: var(--esp-2); }
+  .t-grafica { width: 100%; height: 300px; }
+
+  /* desglose */
+  .desglose { display: flex; flex-direction: column; border-top: 1px solid var(--color-borde); }
+  .desglose-grupo { border-bottom: 1px solid var(--color-borde); }
+  .desglose-grupo > summary, .desglose-total { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; gap: var(--esp-3); padding: var(--esp-3) var(--esp-2); }
+  .desglose-grupo > summary { cursor: pointer; list-style: none; border-radius: var(--radio-s); }
+  .desglose-grupo > summary::-webkit-details-marker { display: none; }
+  .desglose-grupo > summary:hover { background: var(--color-fondo); }
+  .desglose-signo { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; font-weight: 700; background: var(--color-fondo); color: var(--color-texto-suave); }
+  .desglose-grupo--restas .desglose-signo { color: var(--dato-resta); }
+  .desglose-nombre { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .desglose-nombre small { font-size: var(--texto-xs); color: var(--color-texto-suave); font-weight: 400; }
+  .desglose .num { font-size: var(--texto-m); font-weight: 700; white-space: nowrap; }
+  .desglose-grupo--restas > summary .num { color: var(--dato-resta); }
+  .desglose-grupo[open] > summary .desglose-signo { background: var(--marca-navy-900); color: #fff; }
+  .desglose-renglones { display: flex; flex-direction: column; padding: 0 0 var(--esp-3) 40px; }
+  .desglose-renglon { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: var(--esp-3); align-items: center; padding: 6px var(--esp-2); border: 0; background: none;
+    text-align: left; font: inherit; color: var(--color-texto); border-radius: var(--radio-s); cursor: pointer; }
+  .desglose-renglon:hover:not(:disabled) { background: var(--color-fondo); }
+  .desglose-renglon:disabled { color: var(--color-texto-suave); cursor: default; }
+  .desglose-renglon .num { font-size: var(--texto-s); font-weight: 500; }
+  .desglose-n { font-size: var(--texto-xs); color: var(--color-texto-suave); text-align: right; }
+  .desglose-total { border-top: 2px solid var(--color-texto); margin-top: -1px; }
+  .desglose-total .desglose-signo { background: var(--color-acento); color: var(--marca-navy-900); }
+  .desglose-total .num { font-size: var(--texto-xl); }
+
+  /* ¿es confiable? */
+  .checks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--esp-3); list-style: none; padding: 0; margin: 0; }
+  .check { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: var(--esp-3); padding: var(--esp-3); border-radius: var(--radio-m); background: var(--color-fondo); }
+  .check .ico { width: 20px; height: 20px; margin-top: 1px; color: var(--color-texto-suave); }
+  .check div { display: flex; flex-direction: column; gap: 2px; }
+  .check span { font-size: var(--texto-s); color: var(--color-texto-suave); }
+  .check--bien .ico { color: var(--estado-bien); }
+  .check--aviso .ico { color: var(--estado-aviso); }
+  .check--error .ico { color: var(--estado-error); }
+  .check--info .ico { color: var(--estado-info); }
+
+  .t-pie { display: flex; flex-wrap: wrap; gap: var(--esp-2); }
+
+  @media (max-width: 1000px) {
+    .t-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .t-rejilla, .checks { grid-template-columns: minmax(0, 1fr); }
+  }
+  @media (max-width: 520px) {
+    .t-kpis { grid-template-columns: minmax(0, 1fr); }
+    .t-kpi-valor { font-size: 26px; }
+    .desglose-renglones { padding-left: 8px; }
+  }
+}
+</style>

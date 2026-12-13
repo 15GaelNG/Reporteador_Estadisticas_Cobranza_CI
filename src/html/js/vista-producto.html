@@ -1,0 +1,62 @@
+<script>
+// Por producto: pestañas (como pidió Dirección) y la tabla de siempre con sus componentes.
+const VistaProducto = (function () {
+  const $ = (id) => document.getElementById(id);
+  const { esc, millones } = Formato;
+
+  function pintar(est) {
+    const c = est.corte;
+    if (!c) return;
+    const hechos = c.hechos;
+    const presentes = UI.productosPresentes(hechos);
+    const producto = est.producto === 'TODOS' || presentes.some((p) => p.clave === est.producto) ? est.producto : 'TODOS';
+    const filtro = { producto, rs: est.rs };
+
+    const totalMes = Agrega.tabla(hechos, { rs: est.rs }).totales.neto;
+    $('prod-pestanas').innerHTML = [{ clave: 'TODOS', nombre: 'Todos' }].concat(presentes).map((p) => {
+      const neto = p.clave === 'TODOS' ? totalMes : Agrega.tabla(hechos, { producto: p.clave, rs: est.rs }).totales.neto;
+      return '<button class="pestana" role="tab" data-producto="' + esc(p.clave) + '" aria-selected="' + (p.clave === producto) + '">' +
+        (p.clave === 'TODOS' ? '' : '<span class="punto"></span>') + esc(p.nombre) + ' <span class="num">' + millones(neto) + '</span></button>';
+    }).join('');
+    $('prod-pestanas').querySelectorAll('.pestana').forEach((b) => b.addEventListener('click', () => Estado.cambiar({ producto: b.dataset.producto })));
+
+
+    const info = producto === 'TODOS' ? { nombre: 'Todos los productos' } : Producto.info(producto);
+    document.getElementById('sup-titulo').textContent = info.nombre;
+    document.querySelector('[data-vista="producto"]').setAttribute('data-producto', producto);
+
+    const tabla = Agrega.tabla(hechos, filtro);
+    const suma = (t, a, b) => t.filas.filter((f) => f.n >= a && f.n <= b).reduce((s, f) => s + f.monto, 0);
+    $('prod-kpis').innerHTML = [
+      UI.kpi({ valor: millones(tabla.totales.neto), etiqueta: 'Total neto', icono: 'sigma', tono: 'acento' }),
+      UI.kpi({ valor: millones(suma(tabla, 1, 12)), etiqueta: 'Cobranza (1–12)', icono: 'hand-coins' }),
+      UI.kpi({ valor: millones(suma(tabla, 13, 20)), etiqueta: 'ERP y Contabilidad (13–20)', icono: 'file-spreadsheet' }),
+      UI.kpi({ valor: millones(tabla.totales.restas), etiqueta: 'Restas (22–24)', icono: 'minus-circle' }),
+      UI.kpi({ valor: Formato.pct(tabla.totales.neto / Math.max(1, Agrega.tabla(hechos, { rs: est.rs }).totales.neto)), etiqueta: 'Parte del total del mes', icono: 'pie-chart' }),
+    ].join('');
+
+    const aviso = avisoDe(producto, tabla);
+    $('prod-aviso').hidden = !aviso;
+    $('prod-aviso-texto').innerHTML = aviso || '';
+
+    const columnas = [['Moratorio', 'moratorio'], ['Capital', 'capital'], ['IVA', 'iva'], ['Interés ordinario', 'interes'], ['Monto total', 'monto']]
+      .map(([titulo, campo]) => ({ titulo, campo, datos: tabla, clicable: campo === 'monto' }));
+    Tabla.reporte($('prod-tabla'), {
+      columnas,
+      clic: (renglon) => Detalle.abrir({ renglon, producto, rs: est.rs }),
+    });
+  }
+
+  function avisoDe(producto, tabla) {
+    const restasSinProducto = producto !== 'POR CLASIFICAR' && producto !== 'MANTENIMIENTO' && producto !== 'CASAS' && tabla.totales.restas === 0;
+    if (producto === 'POR CLASIFICAR') return 'Estos son los renglones de Contabilidad (18–24) de las empresas de lotes. Se reparten entre productos cuando Gael y Alex entreguen el cuadre de pólizas (lista de pólizas por renglón).';
+    if (restasSinProducto && producto !== 'TODOS') return 'Este producto todavía no tiene restas (traspasos internos, inversas): siguen en “Por clasificar”. Su <b>traspaso interno (11)</b> está sumado pero su resta (22) no, así que el neto se ve más alto de lo que es.';
+    return '';
+  }
+
+  function iniciar() {
+
+  }
+  return { pintar, iniciar };
+})();
+</script>

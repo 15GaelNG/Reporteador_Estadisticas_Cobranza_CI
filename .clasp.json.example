@@ -1,0 +1,10 @@
+{
+  "scriptId": "PEGA_AQUI_EL_ID_DEL_PROYECTO_APPS_SCRIPT",
+  "rootDir": "./src",
+  "filePushOrder": [
+    "src/core/Renglones.js", "src/core/Producto.js", "src/core/Clasifica.js", "src/core/Agrega.js",
+    "src/core/Calidad.js", "src/core/Extrae.js", "src/core/Detalle.js",
+    "src/servidor/Config.js", "src/servidor/Tablas.js", "src/servidor/Ingesta.js", "src/servidor/Modelo.js",
+    "src/servidor/Cola.js", "src/servidor/Api.js", "src/servidor/Instalar.js", "src/servidor/Code.js"
+  ]
+}

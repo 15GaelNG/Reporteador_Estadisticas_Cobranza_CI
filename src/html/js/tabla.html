@@ -1,0 +1,84 @@
+<script>
+// Tabla del reporte: los 24 renglones agrupados por bloque, con subtotal bruto y total neto,
+// como la hoja "TOTAL <MES>". Una sola pieza para el Resumen (columna por producto) y para la
+// vista de un producto (columna por componente).
+//
+//   Tabla.reporte(tablaEl, {
+//     columnas: [{ titulo, producto?, datos: Agrega.tabla(...), campo: 'monto' | 'capital' | … }],
+//     compara:  Agrega.tabla(...) opcional → agrega columna "Cambio" contra el monto de la 1ª columna,
+//     clic:     (claveRenglon, indiceColumna) => …  opcional (cifra clicable → detalle)
+//   })
+const Tabla = (function () {
+  const { esc, moneda } = Formato;
+
+  function celda(v, opciones) {
+    const o = opciones || {};
+    if (Math.abs(v) < 0.005) return '<td class="num cero">—</td>';
+    const prod = o.producto ? ' data-producto="' + esc(o.producto) + '"' : '';
+    const attrs = (o.clic ? ' class="num celda-clic" tabindex="0" role="button" data-r="' + esc(o.renglon) + '" data-c="' + o.col + '"' : ' class="num"') + prod;
+    return '<td' + attrs + '>' + (o.fmt || moneda)(v) + (o.parte != null ? '<span class="barra-parte" style="width:' + Math.max(0, Math.min(100, o.parte * 100)).toFixed(1) + '%"></span>' : '') + '</td>';
+  }
+
+  function sumaPorSigno(filas, campo, signo) {
+    return filas.filter((f) => f.signo === signo).reduce((s, f) => s + (Number(f[campo]) || 0), 0);
+  }
+
+  function reporte(el, cfg) {
+    const cols = cfg.columnas;
+    const conCambio = !!cfg.compara;
+    const filasPorCol = cols.map((c) => c.datos.filas);
+    const encabezado = '<thead><tr><th>Observación</th>' + cols.map((c) =>
+      '<th' + (c.producto ? ' data-producto="' + esc(c.producto) + '"' : '') + (c.corto ? ' title="' + esc(c.titulo) + '"' : '') + '>' + (c.producto ? '<span class="punto"></span> ' : '') + esc(c.corto || c.titulo) + '</th>').join('') +
+      (conCambio ? '<th>Cambio</th>' : '') + '</tr></thead>';
+
+    const filaHtml = (r, i) => {
+      const clase = r.signo < 0 ? 'fila-resta' : r.signo === 0 ? 'fila-informativa' : '';
+      let html = '<tr class="' + clase + '"><td><span class="n-renglon">' + r.n + '</span>' + esc(r.nombre) + '</td>';
+      cols.forEach((c, j) => {
+        const v = filasPorCol[j][i][c.campo];
+        html += celda(v, { producto: c.producto, fmt: cfg.formato, clic: !!cfg.clic && c.clicable !== false, renglon: r.clave, col: j, parte: c.parte ? parte(filasPorCol[j][i], c, i) : null });
+      });
+      if (conCambio) {
+        const d = Formato.delta(filasPorCol[0][i].monto, cfg.compara.filas[i].monto);
+        html += '<td class="num"><span class="delta ' + d.clase + '">' + (d.valor ? d.texto : '—') + '</span></td>';
+      }
+      return html + '</tr>';
+    };
+    // Proporción del renglón que es de este producto (barrita bajo la cifra)
+    const parte = (fila, c, i) => {
+      const total = cfg.totalPorRenglon ? cfg.totalPorRenglon[i] : 0;
+      return total ? (fila[c.campo] || 0) / total : null;
+    };
+
+    const subtotal = (titulo, calc, clase) => '<tr class="' + clase + '"><td>' + esc(titulo) + '</td>' +
+      cols.map((c, j) => '<td class="num">' + (cfg.formato || moneda)(calc(filasPorCol[j], c.campo)) + '</td>').join('') +
+      (conCambio ? '<td class="num"><span class="delta ' + Formato.delta(calc(filasPorCol[0], 'monto'), calc(cfg.compara.filas, 'monto')).clase + '">' +
+        Formato.delta(calc(filasPorCol[0], 'monto'), calc(cfg.compara.filas, 'monto')).texto + '</span></td>' : '') + '</tr>';
+
+    const n = 1 + cols.length + (conCambio ? 1 : 0);
+    let cuerpo = '';
+    let bloqueAnt = '';
+    Renglones.LISTA.forEach((r, i) => {
+      if (r.bloque !== bloqueAnt) {
+        if (bloqueAnt === 'CONTA') cuerpo += subtotal('Subtotal bruto (1 a 20)', (fs, k) => sumaPorSigno(fs, k, 1), 'fila-subtotal');
+        cuerpo += '<tr class="fila-bloque"><td colspan="' + n + '">' + esc(Renglones.BLOQUES[r.bloque].nombre) + ' · ' + esc(Renglones.BLOQUES[r.bloque].fuente) + '</td></tr>';
+        bloqueAnt = r.bloque;
+      }
+      cuerpo += filaHtml(r, i);
+    });
+    cuerpo += subtotal('Total neto del mes  (1 a 20) − (22 a 24)', (fs, k) => sumaPorSigno(fs, k, 1) - sumaPorSigno(fs, k, -1), 'fila-total');
+
+    el.classList.toggle('tabla-reporte--compacta', !!cfg.compacta);
+    el.innerHTML = encabezado + '<tbody>' + cuerpo + '</tbody>';
+    if (cfg.clic) {
+      el.querySelectorAll('.celda-clic').forEach((td) => {
+        const ir = () => cfg.clic(td.dataset.r, Number(td.dataset.c));
+        td.addEventListener('click', ir);
+        td.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); ir(); } });
+      });
+    }
+  }
+
+  return { reporte };
+})();
+</script>

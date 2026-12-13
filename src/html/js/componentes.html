@@ -1,0 +1,65 @@
+<script>
+// Piezas de interfaz que usan varias vistas (KPI, estado del corte, avisos flotantes, íconos).
+const UI = (function () {
+  const { esc } = Formato;
+
+  // kpi({ valor, etiqueta, icono, tono: 'bien'|'aviso'|'error'|'acento', nota, delta: {texto, clase} })
+  function kpi(k) {
+    return '<div class="kpi' + (k.tono ? ' kpi--' + k.tono : '') + '"' + (k.titulo ? ' title="' + esc(k.titulo) + '"' : '') + '>' +
+      '<span class="kpi-cabeza"><i data-lucide="' + esc(k.icono || 'circle') + '" class="ico"></i>' + esc(k.etiqueta) + '</span>' +
+      '<span class="kpi-valor">' + k.valor + '</span>' +
+      '<span class="kpi-nota">' + (k.delta ? '<span class="delta ' + k.delta.clase + '">' + esc(k.delta.texto) + '</span><span>' + esc(k.deltaContra || '') + '</span>' : '') +
+      (k.nota ? '<span>' + k.nota + '</span>' : '') + '</span></div>';
+  }
+
+  function estadoCorte(c) {
+    if (!c) return '';
+    const etiqueta = c.tipo === 'foto'
+      ? '<span class="etiqueta etiqueta--foto"><i data-lucide="camera" class="ico"></i> Foto</span>'
+      : '<span class="etiqueta etiqueta--vivo">En vivo</span>';
+    return '<span class="estado-corte">' + etiqueta + ' ' + (c.tipo === 'foto' ? 'tomada ' : 'actualizado ') +
+      esc(Formato.fechaHora(c.fecha)) + (c.nota ? ' · «' + esc(c.nota) + '»' : '') + '</span>';
+  }
+
+  // Tono del semáforo para una diferencia contra el banco (proporción)
+  function tonoDiferencia(dif, base) {
+    const p = Math.abs(dif) / Math.max(1, Math.abs(base));
+    return p < 0.005 ? 'bien' : p < 0.03 ? 'aviso' : 'error';
+  }
+  const ICONO_TONO = { bien: 'check-circle-2', aviso: 'alert-triangle', error: 'alert-octagon' };
+  const TEXTO_TONO = { bien: 'Cuadra', aviso: 'Revisar', error: 'No cuadra' };
+  function etiquetaTono(tono) {
+    return '<span class="etiqueta etiqueta--' + tono + '"><i data-lucide="' + ICONO_TONO[tono] + '" class="ico"></i> ' + TEXTO_TONO[tono] + '</span>';
+  }
+
+  // Productos que tienen algo en estos hechos, en el orden fijo del catálogo (el color sigue al producto)
+  function productosPresentes(hechos) {
+    const hay = new Set(hechos.filter((h) => Math.abs(h.monto) > 0.004).map((h) => h.producto));
+    return Producto.PRODUCTOS.filter((p) => hay.has(p.clave));
+  }
+
+  function opciones(sel, lista, valor) {
+    sel.innerHTML = lista.map((o) => '<option value="' + esc(o.valor) + '"' + (o.valor === valor ? ' selected' : '') + '>' + esc(o.texto) + '</option>').join('');
+  }
+
+  function empresas(hechos) {
+    return ['TODAS'].concat(Array.from(new Set(hechos.map((h) => h.rs))).sort());
+  }
+
+  function avisar(texto, tipo) {
+    const el = document.createElement('div');
+    el.className = 'flotante' + (tipo === 'error' ? ' flotante--error' : '');
+    el.textContent = texto;
+    document.getElementById('avisos').appendChild(el);
+    setTimeout(() => el.remove(), tipo === 'error' ? 9000 : 4500);
+  }
+
+  function iconos() { if (window.lucide) lucide.createIcons(); }
+
+  function esqueleto(el, filas) {
+    el.innerHTML = Array.from({ length: filas || 4 }, () => '<div class="hueso" style="height:18px;margin:8px 0"></div>').join('');
+  }
+
+  return { kpi, estadoCorte, tonoDiferencia, etiquetaTono, productosPresentes, opciones, empresas, avisar, iconos, esqueleto };
+})();
+</script>

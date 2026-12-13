@@ -1,0 +1,162 @@
+<script>
+// Tablero de UN mes, en una pantalla. Cuenta la historia en este orden (lo que pidió Dirección General):
+//   1. la idea del mes en una frase   2. cuatro cifras: neto, clientes, otros ingresos, Contabilidad
+//   3. de qué producto y en qué empresa   4. de dónde sale el neto (grupos → renglones → movimientos)
+//   5. ¿es confiable?
+// Filtros: el producto (pestañas) y la empresa (arriba) aplican a todo. Nunca compara contra otro mes.
+// Cifras en millones con 1 decimal (Formato.m); el monto exacto va en title/tooltip.
+const VistaResumen = (function () {
+  const $ = (id) => document.getElementById(id);
+  const { esc, moneda, m, pct } = Formato;
+  const nombreP = (clave) => Producto.info(clave).nombre;
+  const colorP = (clave) => Graficas.css('--' + Producto.info(clave).color) || Graficas.css('--serie-neutra');
+
+  // Grupos del reporte, en el lenguaje de Dirección: clientes, otros ingresos, Contabilidad, lo que se resta
+  const GRUPOS = [
+    { clave: 'clientes', nombre: 'Pagos de clientes', nota: 'Lo que los clientes pagaron y Neodata ya aplicó', de: 1, a: 12, signo: 1 },
+    { clave: 'otros', nombre: 'Otros ingresos', nota: 'Depositado y registrado en el ERP, todavía sin aplicar en Neodata: no aplicados, prediales, gastos de administración, deslindes, no especificados', de: 13, a: 17, signo: 1 },
+    { clave: 'conta', nombre: 'Contabilidad suma', nota: 'Registros de Contabilidad que suman: inversiones, OOAM de Contabilidad, INVEX', de: 18, a: 20, signo: 1 },
+    { clave: 'restas', nombre: 'Se resta', nota: 'No es ingreso nuevo: traspasos entre cuentas propias, ajustes de Contabilidad y pólizas inversas', de: 22, a: 24, signo: -1 },
+  ];
+  const suma = (tabla, de, a) => tabla.filas.filter((f) => f.n >= de && f.n <= a).reduce((s, f) => s + f.monto, 0);
+
+  function datos(est) {
+    const c = est.corte, rs = est.rs, producto = est.producto || 'TODOS';
+    const tabla = Agrega.tabla(c.hechos, { rs, producto });
+    const g = Object.fromEntries(GRUPOS.map((x) => [x.clave, suma(tabla, x.de, x.a)]));
+    // por producto: solo pagos de clientes (1–12): lo demás todavía no trae producto
+    const porProducto = {};
+    Agrega.filtrar(c.hechos, { rs }).forEach((h) => {
+      const r = Renglones.de(h.renglon);
+      if (r && r.n >= 1 && r.n <= 12) porProducto[h.producto] = (porProducto[h.producto] || 0) + (Number(h.monto) || 0);
+    });
+    return { c, rs, producto, tabla, g, neto: tabla.totales.neto, porProducto };
+  }
+
+  function pintar(est) {
+    if (!est.corte) return;
+    const d = datos(est);
+    pestanas(d);
+    cabeza(d);
+    kpis(d);
+    productos(d);
+    empresas(d);
+    desglose(d);
+    checks(d);
+  }
+
+  // ---------- pestañas de producto ----------
+  function pestanas(d) {
+    const lista = Object.entries(d.porProducto).filter(([, v]) => Math.abs(v) > 0.5).sort((a, b) => b[1] - a[1]).map(([k]) => k);
+    const porClasificar = Agrega.tabla(d.c.hechos, { rs: d.rs, producto: 'POR CLASIFICAR' }).totales.neto;
+    if (Math.abs(porClasificar) > 0.5 && !lista.includes('POR CLASIFICAR')) lista.push('POR CLASIFICAR');
+    // sin montos en la pestaña: las cifras viven abajo (una sola versión de cada número en pantalla)
+    $('t-pestanas').innerHTML = [['TODOS', 'Todos']].concat(lista.map((k) => [k, nombreP(k)]))
+      .map(([k, n]) => '<button class="pestana" role="tab" data-producto="' + esc(k) + '" aria-selected="' + (d.producto === k) + '">' +
+        (k === 'TODOS' ? '' : '<span class="punto"></span>') + esc(n) + '</button>').join('');
+    $('t-pestanas').querySelectorAll('[data-producto]').forEach((b) => { b.onclick = () => Estado.cambiar({ producto: b.dataset.producto }); });
+  }
+
+  // ---------- la idea del mes ----------
+  function cabeza(d) {
+    const c = d.c.corte;
+    $('t-ceja').innerHTML = esc(Formato.mesCorto(c.mes)) + ' · ' + (c.tipo === 'foto' ? 'foto del ' + esc(Formato.fechaHora(c.fecha)) : 'en vivo') +
+      (d.rs !== 'TODAS' ? ' · ' + esc(d.rs) : '') + (d.producto !== 'TODOS' ? ' · ' + esc(nombreP(d.producto)) : '');
+    $('t-idea').innerHTML = idea(d);
+  }
+
+  function idea(d) {
+    const mes = Formato.mes(d.c.corte.mes).split(' ')[0];
+    const de = d.producto === 'TODOS' ? '' : ' de ' + esc(nombreP(d.producto));
+    if (Math.abs(d.neto) < 0.5) return 'En ' + mes + ' no hay ingresos' + de + ' en este corte.';
+    let t = 'En ' + mes + ' entraron <b>' + m(d.neto) + '</b>' + de + ' netos';
+    const entra = d.g.clientes + d.g.otros + d.g.conta;
+    if (entra > 0.5) t += '; <b>' + Math.round(d.g.clientes / entra * 100) + ' de cada $100</b> los pagaron clientes';
+    if (d.producto === 'TODOS') {
+      const orden = Object.entries(d.porProducto).filter(([, v]) => v > 0.5).sort((a, b) => b[1] - a[1]);
+      const tot = orden.reduce((s, [, v]) => s + v, 0);
+      if (orden[0]) t += ', y <b>' + esc(nombreP(orden[0][0])) + '</b> trae ' + pct(orden[0][1] / Math.max(1, tot)) + ' de esos pagos';
+    }
+    return t + '.';
+  }
+
+  // ---------- cuatro cifras ----------
+  function kpis(d) {
+    const restas = d.g.restas;
+    const tarjeta = (clase, etiqueta, valor, nota) => '<div class="t-kpi t-kpi--' + clase + '" title="' + esc(moneda(valor)) + '"><span class="t-kpi-etiqueta">' + etiqueta + '</span>' +
+      '<span class="t-kpi-valor num">' + m(valor) + '</span><span class="t-kpi-nota">' + nota + '</span></div>';
+    $('t-kpis').innerHTML =
+      tarjeta('neto', 'Ingreso neto del mes', d.neto, 'Lo que entró menos lo que no es ingreso nuevo (' + m(restas) + ')') +
+      tarjeta('clientes', 'Pagos de clientes', d.g.clientes, 'Aplicados en Neodata · renglones 1–12') +
+      tarjeta('otros', 'Otros ingresos', d.g.otros, 'En el ERP sin aplicar: prediales, gastos, deslindes… · 13–17') +
+      tarjeta('conta', 'Contabilidad', d.g.conta, 'Inversiones y registros que suman · 18–20');
+  }
+
+  // ---------- por producto ----------
+  function productos(d) {
+    const lista = Object.entries(d.porProducto).filter(([, v]) => Math.abs(v) > 0.5).sort((a, b) => b[1] - a[1]);
+    const tot = lista.reduce((s, [, v]) => s + v, 0);
+    $('t-prod-sub').textContent = 'Pagos de clientes (' + m(tot) + '). Lo de ERP y Contabilidad todavía no trae producto. Clic en una barra para filtrar.';
+    const items = lista.map(([k, v]) => ({ clave: k, nombre: nombreP(k), valor: v, color: colorP(k), apagado: d.producto !== 'TODOS' && d.producto !== k, nota: pct(v / Math.max(1, tot)) }));
+    $('g-productos').style.height = Math.max(160, items.length * 44 + 20) + 'px';
+    $('g-productos').setAttribute('aria-label', 'Pagos de clientes por producto: ' + items.map((x) => x.nombre + ' ' + m(x.valor)).join(', '));
+    Graficas.barrasH($('g-productos'), items, (k) => Estado.cambiar({ producto: d.producto === k ? 'TODOS' : k }));
+  }
+
+  // ---------- por empresa ----------
+  function empresas(d) {
+    const por = Agrega.porDimension(d.c.hechos, 'rs', { producto: d.producto }).filter((r) => Math.abs(r.neto) > 0.5).sort((a, b) => b.neto - a.neto);
+    const items = por.map((r) => ({ clave: r.clave, nombre: r.clave, valor: r.neto, apagado: d.rs !== 'TODAS' && d.rs !== r.clave }));
+    $('g-empresas').setAttribute('aria-label', 'Ingreso neto por empresa: ' + items.map((x) => x.nombre + ' ' + m(x.valor)).join(', '));
+    Graficas.barrasV($('g-empresas'), items, (k) => Estado.cambiar({ rs: d.rs === k ? 'TODAS' : k }));
+  }
+
+  // ---------- desglose: grupos → renglones ----------
+  function desglose(d) {
+    const fila = (f, signo) => '<button class="desglose-renglon" data-renglon="' + esc(f.clave) + '"' + (Math.abs(f.monto) < 0.005 ? ' disabled' : '') + ' title="' + esc(moneda(f.monto)) + '">' +
+      '<span class="desglose-n">' + f.n + '</span><span class="desglose-nombre">' + esc(f.nombre) + '</span><span class="num">' + (signo < 0 && f.monto ? '−' : '') + (Math.abs(f.monto) < 0.005 ? '—' : m(f.monto)) + '</span></button>';
+    const grupos = GRUPOS.map((g) => {
+      const filas = d.tabla.filas.filter((f) => f.n >= g.de && f.n <= g.a);
+      const v = d.g[g.clave];
+      return '<details class="desglose-grupo desglose-grupo--' + g.clave + '"><summary><span class="desglose-signo">' + (g.signo < 0 ? '−' : '+') + '</span>' +
+        '<span class="desglose-nombre"><b>' + g.nombre + '</b><small>' + g.nota + '</small></span><span class="num" title="' + esc(moneda(v)) + '">' + (g.signo < 0 && v ? '−' : '') + m(v) + '</span></summary>' +
+        '<div class="desglose-renglones">' + filas.map((f) => fila(f, g.signo)).join('') + '</div></details>';
+    }).join('');
+    $('t-desglose').innerHTML = grupos + '<div class="desglose-total"><span class="desglose-signo">=</span><span class="desglose-nombre"><b>Ingreso neto</b></span><span class="num" title="' + esc(moneda(d.neto)) + '">' + m(d.neto) + '</span></div>';
+    $('t-desglose').querySelectorAll('[data-renglon]').forEach((b) => { b.onclick = () => Detalle.abrir({ renglon: b.dataset.renglon, producto: d.producto, rs: d.rs }); });
+  }
+
+  // ---------- ¿es confiable? ----------
+  // Solo controles reales: (1) igual al reporte oficial, (2) la conciliación de Contabilidad cuadra cuenta
+  // por cuenta. La diferencia Neodata vs pólizas IC es informativa: miden cosas distintas (ver docs).
+  function checks(d) {
+    const cal = d.c.calidad || [];
+    const out = [];
+    const item = (tono, icono, titulo, texto) => '<li class="check check--' + tono + '"><i data-lucide="' + icono + '" class="ico"></i><div><b>' + titulo + '</b><span>' + texto + '</span></div></li>';
+    const vsOficial = cal.filter((x) => x.regla === 'VS_OFICIAL' && x.nivel === 'error');
+    if (!(d.c.oficial || []).length) out.push(item('info', 'file-question', 'Sin reporte oficial', 'Este mes todavía no hay reporte por observaciones para comparar.'));
+    else if (!vsOficial.length) out.push(item('bien', 'badge-check', 'Igual al reporte oficial', 'Los 24 renglones coinciden al centavo con el reporte por observaciones.'));
+    else out.push(item('error', 'alert-octagon', vsOficial.length + (vsOficial.length === 1 ? ' renglón difiere' : ' renglones difieren') + ' del oficial', 'Revísalos en Diferencias.'));
+
+    const ctas = cal.filter((x) => x.regla === 'CUENTA_BANCO' && (d.rs === 'TODAS' || x.rs === d.rs));
+    if ((d.c.banco || []).length) out.push(ctas.length ? item('aviso', 'alert-triangle', ctas.length + (ctas.length === 1 ? ' cuenta no cuadra' : ' cuentas no cuadran') + ' en la conciliación', 'La hoja Banco de Contabilidad tiene diferencia en esas cuentas.')
+      : item('bien', 'landmark', 'La conciliación bancaria cuadra', 'En la hoja Banco de Contabilidad, cada cuenta cuadra: lo depositado = pólizas + ajustes.'));
+
+    if (d.producto === 'TODOS' && (d.c.banco || []).length) {
+      const banco = d.c.banco.filter((b) => d.rs === 'TODAS' || b.rs === d.rs).reduce((s, b) => s + (Number(b.banco) || 0), 0);
+      const rep = Agrega.porDimension(d.c.hechos, 'rs').filter((r) => d.c.banco.some((b) => b.rs === r.clave) && (d.rs === 'TODAS' || r.clave === d.rs)).reduce((s, r) => s + r.neto, 0);
+      const dif = rep - banco;
+      out.push(item('info', 'info', 'Neodata vs. pólizas del banco: ' + (dif > 0 ? '+' : '') + m(dif) + ' (' + pct(Math.abs(dif) / Math.max(1, banco)) + ')',
+        'Dato informativo, no un descuadre: Neodata cuenta cada pago en la empresa del contrato y en la fecha en que se aplicó; el banco, en la cuenta donde cayó y en la fecha del depósito.'));
+    }
+    const archivos = d.c.corte.archivos || [];
+    const datosAl = archivos.map((a) => a.modificado).filter(Boolean).sort().pop() || d.c.corte.fecha;
+    out.push(item('neutro', 'clock', 'Datos al ' + esc(Formato.fechaHora(datosAl)), archivos.length ? archivos.length + ' archivos de 01. Estadisticas.' : ''));
+    $('t-checks').innerHTML = out.join('');
+  }
+
+  function iniciar() {}
+
+  return { pintar, iniciar };
+})();
+</script>

@@ -1,0 +1,316 @@
+<script>
+// GENERADO por tools/construir-nucleo.cjs desde src/core: editar allá y correr npm run construir.
+// ---- src/core/Renglones.js (copia generada: no editar aquí) ----
+/**
+ * Los 24 renglones de siempre del Reporte de Estadísticas (hoja "TOTAL <MES>" del
+ * "Reporte por observaciones"), en su orden, con el bloque al que pertenecen, de dónde
+ * sale cada uno y cómo entra al total:
+ *
+ *   neto = Σ renglones 1..20  −  Σ renglones 22..24        (21 es informativo, no suma)
+ *
+ * Lógica pura: no usa servicios de Google, así que corre igual en Apps Script y en Node
+ * (las pruebas lo cargan en un contexto compartido, como Apps Script).
+ */
+var Renglones = (function () {
+  // fuente: comer = Neodata Comer (Obs CI 1) · banco = hoja Banco del COMER (cruce y totales)
+  //         hoja1 = cruce ERP vs Comer (columna Descripción) · ajuste = captura manual
+  // signo: +1 suma, -1 resta, 0 informativo
+  var LISTA = [
+    { n: 1, clave: 'ENGANCHE', bloque: 'COBRANZA', fuente: 'comer', signo: 1 },
+    { n: 2, clave: 'ABONO A CAPITAL', bloque: 'COBRANZA', fuente: 'comer', signo: 1 },
+    { n: 3, clave: 'MES CORRIENTE', bloque: 'COBRANZA', fuente: 'comer', signo: 1 },
+    { n: 4, clave: 'MES ADELANTADO', bloque: 'COBRANZA', fuente: 'comer', signo: 1 },
+    { n: 5, clave: 'MES VENCIDO', bloque: 'COBRANZA', fuente: 'comer', signo: 1 },
+    { n: 6, clave: 'PAGO DE CONTADO', bloque: 'COBRANZA', fuente: 'comer', signo: 1 },
+    { n: 7, clave: 'CESIÓN DE DERECHOS', bloque: 'COBRANZA', fuente: 'comer', signo: 1 },
+    { n: 8, clave: 'DINERO EXCEDENTE', bloque: 'COBRANZA', fuente: 'banco', signo: 1 },
+    { n: 9, clave: 'OOAM', bloque: 'COBRANZA', fuente: 'comer', signo: 1 },
+    { n: 10, clave: 'MODIFICACIÓN DE PAGOS', bloque: 'COBRANZA', fuente: 'comer', signo: 1 },
+    { n: 11, clave: 'TRASPASO INTERNO', bloque: 'COBRANZA', fuente: 'comer', signo: 1 },
+    { n: 12, clave: 'IDENTIFICADO DEL MES', bloque: 'COBRANZA', fuente: 'comer', signo: 1 },
+    { n: 13, clave: 'NO APLICADOS', bloque: 'ERP', fuente: 'hoja1', signo: 1 },
+    { n: 14, clave: 'PREDIALES', bloque: 'ERP', fuente: 'hoja1', signo: 1 },
+    { n: 15, clave: 'GASTOS ADMON', bloque: 'ERP', fuente: 'hoja1', signo: 1 },
+    { n: 16, clave: 'DESLINDES', bloque: 'ERP', fuente: 'hoja1', signo: 1 },
+    { n: 17, clave: 'NO ESPECIFICADOS', bloque: 'ERP', fuente: 'hoja1', signo: 1 },
+    { n: 18, clave: 'CONTABILIDAD (+)', bloque: 'CONTA', fuente: 'banco', signo: 1 },
+    { n: 19, clave: 'OOAM2', bloque: 'CONTA', fuente: 'ajuste', signo: 1, nombre: 'OOAM (Contabilidad)' },
+    { n: 20, clave: 'INVEX', bloque: 'CONTA', fuente: 'ajuste', signo: 1 },
+    { n: 21, clave: 'CUENTA DE ORDEN', bloque: 'INFORMATIVO', fuente: 'comer', signo: 0 },
+    { n: 22, clave: 'TRASPASOS INTERNOS', bloque: 'RESTAS', fuente: 'banco', signo: -1 },
+    { n: 23, clave: 'CONTABILIDAD (-)', bloque: 'RESTAS', fuente: 'banco', signo: -1 },
+    { n: 24, clave: 'INVERSAS', bloque: 'RESTAS', fuente: 'banco', signo: -1 },
+  ];
+  LISTA.forEach(function (r) { r.nombre = r.nombre || r.clave; });
+
+  var BLOQUES = {
+    COBRANZA: { nombre: 'Cobranza de clientes', fuente: 'Neodata Comer' },
+    ERP: { nombre: 'Ingresos en ERP sin aplicar en Comer', fuente: 'Cruce ERP vs Comer' },
+    CONTA: { nombre: 'Registros de Contabilidad', fuente: 'Conciliación (hoja Banco)' },
+    INFORMATIVO: { nombre: 'Informativo (no suma)', fuente: 'Neodata Comer' },
+    RESTAS: { nombre: 'Conceptos que se restan', fuente: 'Conciliación (hoja Banco)' },
+  };
+
+  // Componentes de cada monto, en el orden de las columnas del reporte
+  var COMPONENTES = ['moratorio', 'capital', 'iva', 'interes', 'monto'];
+
+  var porClave = {};
+  LISTA.forEach(function (r) { porClave[r.clave] = r; });
+
+  /** Etiquetas tal como llegan de Neodata → clave del renglón (acentos y variantes). */
+  function normalizar(texto) {
+    var s = String(texto == null ? '' : texto).trim().toUpperCase().replace(/\s+/g, ' ');
+    var alias = {
+      'MODIFICACION DE PAGOS': 'MODIFICACIÓN DE PAGOS',
+      'CESION DE DERECHOS': 'CESIÓN DE DERECHOS',
+      'IDENTIFICADOS DEL MES': 'IDENTIFICADO DEL MES',
+    };
+    return alias[s] || s;
+  }
+
+  function de(clave) { return porClave[clave] || null; }
+
+  /** Totales de una fila de montos por renglón: { bruto, informativo, restas, neto }. */
+  function totales(montoDe) {
+    var bruto = 0, restas = 0, informativo = 0;
+    LISTA.forEach(function (r) {
+      var v = Number(montoDe(r.clave)) || 0;
+      if (r.signo > 0) bruto += v;
+      else if (r.signo < 0) restas += v;
+      else informativo += v;
+    });
+    return { bruto: redondear(bruto), informativo: redondear(informativo), restas: redondear(restas), neto: redondear(bruto - restas) };
+  }
+
+  function redondear(v) { return Math.round((Number(v) || 0) * 100) / 100; }
+
+  return { LISTA: LISTA, BLOQUES: BLOQUES, COMPONENTES: COMPONENTES, de: de, normalizar: normalizar, totales: totales, redondear: redondear };
+})();
+
+// ---- src/core/Producto.js (copia generada: no editar aquí) ----
+/**
+ * Productos y reglas para decidir el producto de cada movimiento.
+ *
+ * Las reglas son DATOS, no código: viven en la pestaña REGLAS del libro CONFIG (Control
+ * Interno las puede editar) y aquí solo está el motor y la semilla que se copia la primera
+ * vez. Cada regla:
+ *   { ambito, prioridad, producto, rs?, campos?, regex?, nota }
+ *   ambito   comer | erp | cuenta | conta   (qué tipo de movimiento evalúa)
+ *   rs       si viene, la regla solo aplica a esa razón social
+ *   campos   campos del movimiento que se juntan (en mayúsculas) para probar la regex
+ *   regex    expresión regular (sin diagonales); sin regex, basta con que cuadre el rs
+ * Gana la regla de MENOR prioridad que se cumpla; si ninguna, el producto por omisión del ámbito.
+ *
+ * La semilla reproduce el prototipo ingresos_por_producto.py, que cuadró al centavo jul/oct 2026.
+ */
+var Producto = (function () {
+  var PRODUCTOS = [
+    { clave: 'LOTES', nombre: 'Lotes', color: 'producto-lotes' },
+    { clave: 'CASAS', nombre: 'Casas', color: 'producto-casas' },
+    { clave: 'MADERAS FLEX', nombre: 'Maderas Flex', color: 'producto-flex' },
+    { clave: 'OOAM', nombre: 'OOAM', color: 'producto-ooam' },
+    { clave: 'MEMORIAL', nombre: 'Memorial', color: 'producto-memorial' },
+    { clave: 'SEGUROS', nombre: 'Seguros', color: 'producto-seguros' },
+    { clave: 'MANTENIMIENTO', nombre: 'Mantenimiento (GPH)', color: 'producto-mantenimiento' },
+    { clave: 'LIVING MADERAS', nombre: 'Living Maderas', color: 'producto-pendiente' },
+    { clave: 'POR CLASIFICAR', nombre: 'Por clasificar', color: 'producto-pendiente' },
+  ];
+
+  var POR_OMISION = { comer: 'LOTES', erp: 'LOTES', cuenta: 'LOTES', conta: 'POR CLASIFICAR' };
+
+  var TEXTO_COMER = ['contrato', 'nombre_proyecto', 'desc_documento', 'desc_plan'];
+  var TEXTO_ERP = ['proyecto', 'desc_poliza'];
+
+  var SEMILLA = [
+    { ambito: 'comer', prioridad: 10, producto: 'MANTENIMIENTO', rs: 'GPH', nota: 'GPH es la empresa de mantenimiento' },
+    { ambito: 'comer', prioridad: 20, producto: 'OOAM', campos: ['obs_ci1'], regex: '^OOAM$', nota: 'Obs CI 1 = OOAM' },
+    { ambito: 'comer', prioridad: 21, producto: 'OOAM', campos: ['banco'], regex: 'OOAM', nota: 'Pago en una cuenta de OOAM' },
+    { ambito: 'comer', prioridad: 30, producto: 'MEMORIAL', campos: TEXTO_COMER, regex: 'MEMORIAL' },
+    { ambito: 'comer', prioridad: 31, producto: 'MEMORIAL', campos: ['contrato'], regex: '^MM', nota: 'Contratos MM…' },
+    { ambito: 'comer', prioridad: 40, producto: 'MADERAS FLEX', campos: TEXTO_COMER, regex: 'FLEX' },
+    { ambito: 'comer', prioridad: 50, producto: 'CASAS', campos: TEXTO_COMER, regex: '\\bCASAS?\\b' },
+    { ambito: 'comer', prioridad: 51, producto: 'CASAS', rs: 'MPS', nota: 'MPS vende casas' },
+
+    { ambito: 'erp', prioridad: 10, producto: 'MEMORIAL', campos: TEXTO_ERP, regex: 'MMCQRO|MEMORIAL', nota: 'Karen: Memorial dice MMCQRO' },
+    { ambito: 'erp', prioridad: 20, producto: 'OOAM', campos: TEXTO_ERP, regex: 'OOAM|TOMA DE AGUA' },
+    { ambito: 'erp', prioridad: 30, producto: 'SEGUROS', campos: TEXTO_ERP, regex: 'PROTECCI[OÓ]N MADERAS|\\bSEGUROS?\\b' },
+    { ambito: 'erp', prioridad: 31, producto: 'SEGUROS', campos: TEXTO_ERP, regex: '\\b[A-Z]{3,6}-[A-Z0-9]{2,3}S-\\d{2,4}\\b', nota: 'Lote con S al final del 2º segmento (AAAJAL-QUIS-015)' },
+    { ambito: 'erp', prioridad: 40, producto: 'CASAS', campos: TEXTO_ERP, regex: '\\bCASAS?\\b' },
+
+    { ambito: 'cuenta', prioridad: 10, producto: 'MANTENIMIENTO', rs: 'GPH' },
+    { ambito: 'cuenta', prioridad: 20, producto: 'OOAM', campos: ['nombre'], regex: 'OOAM|ORG OP' },
+    { ambito: 'cuenta', prioridad: 30, producto: 'MEMORIAL', campos: ['nombre'], regex: 'MEMORIAL|4248' },
+    { ambito: 'cuenta', prioridad: 40, producto: 'SEGUROS', campos: ['nombre'], regex: 'SEGURO' },
+    { ambito: 'cuenta', prioridad: 50, producto: 'CASAS', rs: 'MPS' },
+
+    { ambito: 'conta', prioridad: 10, producto: 'MANTENIMIENTO', rs: 'GPH', nota: 'Todo lo de GPH es mantenimiento' },
+    { ambito: 'conta', prioridad: 20, producto: 'CASAS', rs: 'MPS', nota: 'Todo lo de MPS es casas' },
+  ];
+
+  /** Prepara las reglas una vez (regex compilada, orden por prioridad) para clasificar muchas filas. */
+  function compilar(reglas) {
+    var porAmbito = {};
+    (reglas || SEMILLA).slice()
+      .filter(function (r) { return r && r.ambito && r.producto && r.activa !== false; })
+      .sort(function (a, b) { return (Number(a.prioridad) || 0) - (Number(b.prioridad) || 0); })
+      .forEach(function (r) {
+        var c = {
+          ambito: String(r.ambito).trim().toLowerCase(),
+          producto: String(r.producto).trim().toUpperCase(),
+          rs: r.rs ? String(r.rs).trim().toUpperCase() : '',
+          campos: listaCampos(r.campos),
+          re: r.regex ? new RegExp(r.regex, 'i') : null,
+        };
+        (porAmbito[c.ambito] = porAmbito[c.ambito] || []).push(c);
+      });
+    return porAmbito;
+  }
+
+  function listaCampos(c) {
+    if (!c) return [];
+    if (Array.isArray(c)) return c;
+    return String(c).split(/[,;|]/).map(function (x) { return x.trim(); }).filter(Boolean);
+  }
+
+  /** Producto de un movimiento `fila` (objeto con los campos de su tabla plata) en un ámbito. */
+  function de(compiladas, ambito, fila) {
+    return regla(compiladas, ambito, fila) || POR_OMISION[ambito] || 'POR CLASIFICAR';
+  }
+
+  /** Producto de la primera regla que se cumpla, o '' si ninguna (sin el producto por omisión). */
+  function regla(compiladas, ambito, fila) {
+    var lista = compiladas[ambito] || [];
+    var rs = String(fila.rs || '').toUpperCase();
+    for (var i = 0; i < lista.length; i++) {
+      var r = lista[i];
+      if (r.rs && r.rs !== rs) continue;
+      if (r.re) {
+        var texto = r.campos.map(function (k) { return fila[k] == null ? '' : String(fila[k]); }).join(' ').toUpperCase();
+        if (!r.re.test(texto)) continue;
+      }
+      return r.producto;
+    }
+    return '';
+  }
+
+  function info(clave) {
+    for (var i = 0; i < PRODUCTOS.length; i++) if (PRODUCTOS[i].clave === clave) return PRODUCTOS[i];
+    return { clave: clave, nombre: clave, color: 'producto-pendiente' };
+  }
+
+  return { PRODUCTOS: PRODUCTOS, SEMILLA: SEMILLA, POR_OMISION: POR_OMISION, compilar: compilar, de: de, regla: regla, info: info };
+})();
+
+// ---- src/core/Agrega.js (copia generada: no editar aquí) ----
+/**
+ * Consultas sobre HECHOS (la salida de Clasifica): la tabla de 24 renglones con el formato de
+ * siempre, filtrada por producto y/o razón social, matrices para gráficas y comparación entre
+ * dos cortes (una "foto" contra otra, o contra el vivo).
+ */
+var Agrega = (function () {
+  var C = function () { return Renglones.COMPONENTES; };
+
+  /** Junta varias listas de hechos (p. ej. una por razón social) sumando las llaves repetidas. */
+  function juntar(listas) {
+    var mapa = {};
+    listas.forEach(function (lista) {
+      (lista || []).forEach(function (h) {
+        var k = h.rs + '|' + h.producto + '|' + h.renglon;
+        var t = mapa[k] || (mapa[k] = { rs: h.rs, producto: h.producto, renglon: h.renglon, moratorio: 0, capital: 0, iva: 0, interes: 0, monto: 0, n: 0 });
+        C().forEach(function (c) { t[c] += Number(h[c]) || 0; });
+        t.n += Number(h.n) || 0;
+      });
+    });
+    return Object.keys(mapa).map(function (k) {
+      var t = mapa[k];
+      C().forEach(function (c) { t[c] = Renglones.redondear(t[c]); });
+      return t;
+    });
+  }
+
+  function filtrar(hechos, filtro) {
+    var f = filtro || {};
+    var productos = lista(f.producto), rss = lista(f.rs);
+    return hechos.filter(function (h) {
+      return (!productos || productos.indexOf(h.producto) >= 0) && (!rss || rss.indexOf(h.rs) >= 0);
+    });
+  }
+
+  function lista(v) {
+    if (v == null || v === '' || v === 'TODOS' || v === 'TODAS') return null;
+    return Array.isArray(v) ? v : [v];
+  }
+
+  /**
+   * Los 24 renglones con sus componentes y totales:
+   * { filas: [{ n, clave, nombre, bloque, signo, moratorio…monto }], totales: {bruto, informativo, restas, neto},
+   *   componentesTotal: {…} }  — componentesTotal suma con signo (las restas restan), como el renglón TOTAL del reporte.
+   */
+  function tabla(hechos, filtro) {
+    var hs = filtrar(hechos, filtro);
+    var por = {};
+    hs.forEach(function (h) {
+      var t = por[h.renglon] || (por[h.renglon] = { moratorio: 0, capital: 0, iva: 0, interes: 0, monto: 0 });
+      C().forEach(function (c) { t[c] += Number(h[c]) || 0; });
+    });
+    var componentesTotal = { moratorio: 0, capital: 0, iva: 0, interes: 0, monto: 0 };
+    var filas = Renglones.LISTA.map(function (r) {
+      var t = por[r.clave] || {};
+      var fila = { n: r.n, clave: r.clave, nombre: r.nombre, bloque: r.bloque, signo: r.signo };
+      C().forEach(function (c) {
+        fila[c] = Renglones.redondear(t[c]);
+        componentesTotal[c] += r.signo * fila[c];
+      });
+      return fila;
+    });
+    C().forEach(function (c) { componentesTotal[c] = Renglones.redondear(componentesTotal[c]); });
+    var montoDe = {};
+    filas.forEach(function (f) { montoDe[f.clave] = f.monto; });
+    return { filas: filas, totales: Renglones.totales(function (k) { return montoDe[k]; }), componentesTotal: componentesTotal };
+  }
+
+  /** Neto (o bruto/restas) por una dimensión: 'producto' o 'rs'. */
+  function porDimension(hechos, dim, filtro) {
+    var valores = {};
+    filtrar(hechos, filtro).forEach(function (h) { valores[h[dim]] = true; });
+    return Object.keys(valores).map(function (v) {
+      var f = Object.assign({}, filtro || {}); f[dim] = v;
+      return Object.assign({ clave: v }, tabla(hechos, f).totales);
+    }).sort(function (a, b) { return b.neto - a.neto; });
+  }
+
+  /** Matriz renglón × dimensión (para barras apiladas): { columnas: [...], filas: [{clave, valores:{col:monto}}] } */
+  function matriz(hechos, dim, filtro) {
+    var hs = filtrar(hechos, filtro);
+    var cols = {};
+    var por = {};
+    hs.forEach(function (h) {
+      cols[h[dim]] = true;
+      var r = por[h.renglon] || (por[h.renglon] = {});
+      r[h[dim]] = (r[h[dim]] || 0) + (Number(h.monto) || 0);
+    });
+    return {
+      columnas: Object.keys(cols),
+      filas: Renglones.LISTA.map(function (r) {
+        var v = por[r.clave] || {};
+        Object.keys(v).forEach(function (k) { v[k] = Renglones.redondear(v[k]); });
+        return { clave: r.clave, n: r.n, valores: v };
+      }),
+    };
+  }
+
+  /** Diferencia renglón por renglón entre dos cortes (b − a), con el mismo filtro. */
+  function comparar(hechosA, hechosB, filtro) {
+    var a = tabla(hechosA, filtro), b = tabla(hechosB, filtro);
+    return {
+      filas: b.filas.map(function (fb, i) {
+        var fa = a.filas[i];
+        return { n: fb.n, clave: fb.clave, nombre: fb.nombre, antes: fa.monto, ahora: fb.monto, cambio: Renglones.redondear(fb.monto - fa.monto) };
+      }),
+      totales: { antes: a.totales, ahora: b.totales, cambioNeto: Renglones.redondear(b.totales.neto - a.totales.neto) },
+    };
+  }
+
+  return { juntar: juntar, filtrar: filtrar, tabla: tabla, porDimension: porDimension, matriz: matriz, comparar: comparar };
+})();
+</script>

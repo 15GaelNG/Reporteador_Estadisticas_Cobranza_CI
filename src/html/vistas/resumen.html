@@ -1,0 +1,46 @@
+<!--
+  Tablero: UN mes, una pantalla, una historia (no compara meses).
+  La idea en una frase → 4 cifras → por producto y por empresa → el desglose → ¿es confiable?
+  Las pestañas de producto y la empresa de arriba filtran todo.
+-->
+<section class="vista tablero" data-vista="resumen" hidden>
+
+  <div class="pestanas pestanas-prod" id="t-pestanas" role="tablist" aria-label="Producto"></div>
+
+  <header class="t-cabeza">
+    <p class="t-ceja" id="t-ceja"></p>
+    <h1 class="t-idea" id="t-idea"></h1>
+  </header>
+
+  <section class="t-kpis" id="t-kpis" aria-label="Cifras del mes"></section>
+
+  <div class="t-rejilla">
+    <article class="t-panel">
+      <h2 class="t-panel-titulo">¿De qué producto?</h2>
+      <p class="t-panel-sub" id="t-prod-sub"></p>
+      <div class="t-grafica" id="g-productos" role="img"></div>
+    </article>
+    <article class="t-panel">
+      <h2 class="t-panel-titulo">¿En qué empresa?</h2>
+      <p class="t-panel-sub">Ingreso neto por razón social. Clic en una barra para ver solo esa empresa.</p>
+      <div class="t-grafica" id="g-empresas" role="img"></div>
+    </article>
+  </div>
+
+  <article class="t-panel">
+    <h2 class="t-panel-titulo">De dónde sale el ingreso neto</h2>
+    <p class="t-panel-sub">Abre un grupo para ver sus renglones; clic en un renglón para ver los movimientos.</p>
+    <div class="desglose" id="t-desglose"></div>
+  </article>
+
+  <article class="t-panel">
+    <h2 class="t-panel-titulo">¿Es confiable?</h2>
+    <ul class="checks" id="t-checks"></ul>
+  </article>
+
+  <nav class="t-pie" aria-label="Más detalle">
+    <button class="boton boton--secundario" data-ir-vista="reporte"><i data-lucide="table-2" class="ico"></i>Reporte completo (24 renglones)</button>
+    <button class="boton boton--secundario" data-ir-vista="calidad"><i data-lucide="shield-check" class="ico"></i>Diferencias por aclarar</button>
+    <button class="boton boton--secundario" data-ir-vista="cortes"><i data-lucide="camera" class="ico"></i>Cortes y fotos</button>
+  </nav>
+</section>
