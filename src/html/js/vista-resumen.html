@@ -24,11 +24,11 @@ const VistaResumen = (function () {
     const c = est.corte, rs = est.rs, producto = est.producto || 'TODOS';
     const tabla = Agrega.tabla(c.hechos, { rs, producto });
     const g = Object.fromEntries(GRUPOS.map((x) => [x.clave, suma(tabla, x.de, x.a)]));
-    // por producto: solo pagos de clientes (1–12): lo demás todavía no trae producto
+    // por producto: pagos de clientes (1–12) + otros ingresos del ERP (13–17); Contabilidad todavía no trae producto
     const porProducto = {};
     Agrega.filtrar(c.hechos, { rs }).forEach((h) => {
       const r = Renglones.de(h.renglon);
-      if (r && r.n >= 1 && r.n <= 12) porProducto[h.producto] = (porProducto[h.producto] || 0) + (Number(h.monto) || 0);
+      if (r && r.n >= 1 && r.n <= 17) porProducto[h.producto] = (porProducto[h.producto] || 0) + (Number(h.monto) || 0);
     });
     return { c, rs, producto, tabla, g, neto: tabla.totales.neto, porProducto };
   }
@@ -75,7 +75,7 @@ const VistaResumen = (function () {
     if (d.producto === 'TODOS') {
       const orden = Object.entries(d.porProducto).filter(([, v]) => v > 0.5).sort((a, b) => b[1] - a[1]);
       const tot = orden.reduce((s, [, v]) => s + v, 0);
-      if (orden[0]) t += ', y <b>' + esc(nombreP(orden[0][0])) + '</b> trae ' + pct(orden[0][1] / Math.max(1, tot)) + ' de esos pagos';
+      if (orden[0]) t += ', y <b>' + esc(nombreP(orden[0][0])) + '</b> trae ' + pct(orden[0][1] / Math.max(1, tot)) + ' de lo que ya tiene producto';
     }
     return t + '.';
   }
@@ -96,10 +96,10 @@ const VistaResumen = (function () {
   function productos(d) {
     const lista = Object.entries(d.porProducto).filter(([, v]) => Math.abs(v) > 0.5).sort((a, b) => b[1] - a[1]);
     const tot = lista.reduce((s, [, v]) => s + v, 0);
-    $('t-prod-sub').textContent = 'Pagos de clientes (' + m(tot) + '). Lo de ERP y Contabilidad todavía no trae producto. Clic en una barra para filtrar.';
+    $('t-prod-sub').textContent = 'Pagos de clientes y otros ingresos del ERP (' + m(tot) + '). Lo de Contabilidad todavía no trae producto. Clic en una barra para filtrar.';
     const items = lista.map(([k, v]) => ({ clave: k, nombre: nombreP(k), valor: v, color: colorP(k), apagado: d.producto !== 'TODOS' && d.producto !== k, nota: pct(v / Math.max(1, tot)) }));
     $('g-productos').style.height = Math.max(160, items.length * 44 + 20) + 'px';
-    $('g-productos').setAttribute('aria-label', 'Pagos de clientes por producto: ' + items.map((x) => x.nombre + ' ' + m(x.valor)).join(', '));
+    $('g-productos').setAttribute('aria-label', 'Pagos de clientes y otros ingresos por producto: ' + items.map((x) => x.nombre + ' ' + m(x.valor)).join(', '));
     Graficas.barrasH($('g-productos'), items, (k) => Estado.cambiar({ producto: d.producto === k ? 'TODOS' : k }));
   }
 
