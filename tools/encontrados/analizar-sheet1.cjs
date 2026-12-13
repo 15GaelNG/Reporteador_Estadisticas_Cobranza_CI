@@ -1,0 +1,10 @@
+const D = 'C:/Users/Ciudad Maderas/reporteador-datos/analisis/';
+const nom = (s) => String(s || '').replace(/[A-ZÁÉÍÓÚÑ]{3,}( [A-ZÁÉÍÓÚÑ]{3,})+/g, '<N>');
+const T = require(D + 'traspasos-sheet1.json');
+console.log('== Sheet1: líneas con montos de traspasos', T.length);
+const g = {}; T.forEach((f) => { const k = f.archivo + ' ' + f.TipoPoliza + ' ' + f.lado + ' · ' + String(f.Cuenta).slice(0, 9) + ' ' + String(f.DescripcionCuenta || '').slice(0, 30); g[k] = (g[k] || 0) + 1; });
+Object.entries(g).sort((a, b) => b[1] - a[1]).slice(0, 40).forEach(([k, v]) => console.log('  ', v, k));
+console.log('\nmuestra (no IC):'); T.filter((f) => f.TipoPoliza !== 'IC').slice(0, 25).forEach((f) => console.log('  ', f.archivo, f.TipoPoliza, f.NumPoliza, f.lado, f.Cargo, f.Abono, String(f.Cuenta), '|', nom(f.DescripcionPoliza).slice(0, 70), '|', nom(f.DescripcionPolizaDet).slice(0, 50)));
+const P = require(D + 'polizas-revisar-lineas.json');
+console.log('\n== Pólizas pendientes: todas sus líneas');
+P.forEach((f) => console.log('  ', f.empresa, f.TipoPoliza, f.NumPoliza, 'C', f.Cargo, 'A', f.Abono, String(f.Cuenta), String(f.DescripcionCuenta || '').slice(0, 25), '|', nom(f.DescripcionPolizaDet || f.DescripcionPoliza).slice(0, 90)));

@@ -15,7 +15,7 @@ tools/job/logs/
 # Config real (ids de Drive y rutas locales); al repo va config.example.json
 tools/job/config.json
 # Trabajo de Encontrados: decisiones por póliza, montos, lotes, cuentas
-tools/encontrados/
+tools/encontrados/*.json
 # Transcripciones de juntas y documentos con montos/lotes reales
 docs/transcripcion-*.txt
 docs/encontrados-*.md
