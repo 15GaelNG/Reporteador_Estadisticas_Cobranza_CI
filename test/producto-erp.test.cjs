@@ -66,6 +66,16 @@ test('R5: enganche de casa sin contrato todavía: INGRESOS CASAS + "ENGANCHE CAS
   assert.strictEqual(decide({}, ev).producto, 'CASAS');
 });
 
+test('R5: lote ya liquidado + Admon dice casa → Casas', () => {
+  const ev = Object.assign(libro({ concepto: 'INGRESOS CASAS', lote: 'EEEGTO-SEIH-006' }), ref(['EEEGTO-SEIH-006', 'Apartado Casa']), { casas: { 'EEEGTO-SEIH-006': 'en_proceso' }, liquidado: { pagado: 100, ultimaAplicacionLote: '2026-09-07', fechaPago: '2026-11-06' } });
+  assert.strictEqual(decide({}, ev).producto, 'CASAS');
+});
+
+test('R5: lote liquidado pero Admon dice lotes → Lotes', () => {
+  const ev = Object.assign(libro({ concepto: 'INGRESOS LOTES (MENS, ABONO CAPITAL)', lote: 'EEEGTO-SEIH-006' }), ref(['EEEGTO-SEIH-006', 'Venta']), { liquidado: { pagado: 100, ultimaAplicacionLote: '2026-09-07', fechaPago: '2026-11-06' } });
+  assert.strictEqual(decide({}, ev).producto, 'LOTES');
+});
+
 test('R5: INGRESOS CASAS sin observación y casa en proceso → Lotes (no alcanza)', () => {
   const ev = Object.assign(libro({ concepto: 'INGRESOS CASAS', lote: 'EEEGTO-SEIH-006' }), ref(['EEEGTO-SEIH-006', 'Venta']), { casas: { 'EEEGTO-SEIH-006': 'en_proceso' } });
   assert.strictEqual(decide({}, ev).producto, 'LOTES');

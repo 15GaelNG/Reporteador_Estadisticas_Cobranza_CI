@@ -145,6 +145,11 @@ var ProductoErp = (function () {
         if (CONCEPTO_CASA.test(concepto) && crm === 'en_proceso' && /ENGANCHE CASA|ENG-CASA|APARTADO CASA/.test(mayus(lib.obs))) {
           return r('R5', 'CASAS', ['libro', 'casas'], 'Enganche de casa: Admon lo marcó casa y "' + (/APARTADO/.test(mayus(lib.obs)) ? 'APARTADO' : 'ENGANCHE') + ' CASA", y la casa está en proceso en el CRM');
         }
+        // El lote ya estaba pagado al 100% (CRM Casas) y Neodata no le aplicó nada después de este pago:
+        // al lote ya no se le debe nada, así que si Admon lo marcó casa, es de la casa.
+        if (e.liquidado && admonCasa) {
+          return r('R5', 'CASAS', ['libro', 'casas', 'neodata'], 'El lote ya estaba liquidado (' + e.liquidado.pagado + '% pagado; última aplicación al lote ' + e.liquidado.ultimaAplicacionLote + ', antes del pago) y Admon lo marcó casa');
+        }
         if (!loteRef.length && admonCasa && (loteConCasa || crm === 'finalizados')) {
           return r('R5', 'CASAS', ['libro'].concat(loteConCasa ? ['catalogo'] : [], crm === 'finalizados' ? ['casas'] : []),
             'Admon lo marcó casa y el lote tiene ' + (loteConCasa ? 'contrato de casa vigente' : 'la casa terminada en el CRM'));

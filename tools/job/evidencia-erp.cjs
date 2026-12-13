@@ -58,14 +58,17 @@ function libros(dir, mes) {
 
 function depositos(p) {
   return una('dep:' + p, () => {
-    const N = {};
+    const N = {}, ultLote = {};
     for (const o of leerJsonl(p)) {
+      // última aplicación a un plan del LOTE (no de casa), por lote: sirve para saber si el lote ya estaba liquidado
+      const kl = llaveLote(o.Contrato), fa = String(o.FechaAplicacion || o.fechadep || '').slice(0, 10);
+      if (kl && fa && !/CASA/.test(mayus(o.Descri)) && !(ultLote[kl] > fa)) ultLote[kl] = fa;
       const fol = sin0(o.FolioDeposito); if (!fol) continue;
       const n = (N[mayus(o.Empresa) + '|' + fol] = N[mayus(o.Empresa) + '|' + fol] || { contratos: [], conceptos: [] });
       if (o.Contrato && !n.contratos.includes(o.Contrato)) n.contratos.push(o.Contrato);
       for (const c of [o.Concepto, o.Descri]) if (c && !n.conceptos.includes(String(c))) n.conceptos.push(String(c));
     }
-    return N;
+    return { porFolio: N, ultLote };
   });
 }
 
@@ -84,12 +87,17 @@ function catalogo(p) {
 
 function casas(dir) {
   return una('casas:' + dir, () => {
-    const crm = {}; const pref = { en_proceso: 3, finalizados: 2, cancelados: 1 };
+    const crm = {}, pagado = {}; const pref = { en_proceso: 3, finalizados: 2, cancelados: 1 };
     for (const n of Object.keys(pref)) {
       const p = path.join(dir, n, 'filas.jsonl'); if (!fs.existsSync(p)) continue;
-      for (const f of leerJsonl(p)) { const k = llaveLote(f.nombreLote || f.lote); if (k && (!crm[k] || pref[n] > pref[crm[k]])) crm[k] = n; }
+      for (const f of leerJsonl(p)) {
+        const k = llaveLote(f.nombreLote || f.lote); if (!k) continue;
+        if (!crm[k] || pref[n] > pref[crm[k]]) crm[k] = n;
+        // porcentajePagado del CRM Casas = % pagado del LOTE (cuadra con cliente_Pagado de Neodata)
+        const pc = Number(f.porcentajePagado); if (n === 'en_proceso' && pc >= 0) pagado[k] = Math.max(pagado[k] || 0, pc);
+      }
     }
-    return crm;
+    return { estado: crm, pagado };
   });
 }
 
@@ -133,7 +141,7 @@ function construir(hoja1, mes, fuentes) {
   for (const f of filas) {
     const k = llave(f); const e = (ev[k] = ev[k] || {});
     const fol = sin0(f.folio);
-    if (N && fol && N[mayus(f.rs) + '|' + fol]) e.neodata = N[mayus(f.rs) + '|' + fol];
+    if (N && fol && N.porFolio[mayus(f.rs) + '|' + fol]) e.neodata = N.porFolio[mayus(f.rs) + '|' + fol];
     const ref = sin0((String(f.desc_poliza || '').match(/Ref:?\s*(\d+)/i) || [])[1]);
     if (C && ref && C.porRef[ref]) e.referencia = { ref, contratos: C.porRef[ref] };
     if (R[k]) e.revision = R[k];
@@ -180,7 +188,17 @@ function construir(hoja1, mes, fuentes) {
   if (K) {
     for (const e of Object.values(ev)) {
       const lotes = [].concat(e.neodata ? e.neodata.contratos : [], e.libro ? [e.libro.lote] : [], e.referencia ? e.referencia.contratos.map((c) => c.contrato) : []);
-      for (const l of lotes) { const st = K[llaveLote(l)]; if (st) (e.casas = e.casas || {})[l] = st; }
+      for (const l of lotes) { const st = K.estado[llaveLote(l)]; if (st) (e.casas = e.casas || {})[l] = st; }
+    }
+    // 5) ¿el lote ya estaba liquidado cuando llegó el pago? CRM Casas 100% pagado y Neodata sin aplicaciones
+    //    al lote desde la fecha del pago (si el pago fuera del lote, Neodata se lo habría aplicado).
+    for (const f of filas) {
+      const e = ev[llave(f)]; if (!e || !e.libro) continue;
+      const kl = llaveLote(e.libro.lote); const s = serialDe(f.fecha);
+      if (!kl || !s || !(K.pagado[kl] >= 99.99)) continue;
+      const fp = new Date(Date.UTC(1899, 11, 30) + s * 864e5).toISOString().slice(0, 10);
+      const ult = N ? N.ultLote[kl] || '' : null;
+      if (ult !== null && ult < fp) e.liquidado = { pagado: K.pagado[kl], ultimaAplicacionLote: ult || 'antes de la descarga', fechaPago: fp };
     }
   }
   const resumen = {
