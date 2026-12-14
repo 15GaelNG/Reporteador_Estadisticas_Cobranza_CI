@@ -52,34 +52,54 @@ const VistaTerrenos = (function () {
     { clave: '1', nombre: '1 lote' }, { clave: '2', nombre: '2 lotes' }, { clave: '3', nombre: '3 o más lotes' },
   ];
 
-  // Filtros: los generales salen en todas las pestañas; cada pestaña agrega los suyos
+  // Filtros: una sola tarjeta arriba de las pestañas, con renglones por tema (como el Inventario de lotes y el
+  // Sistema integral de casas). Cada filtro es una pastilla que muestra lo elegido; sirven en todas las pestañas.
   const FILTROS = {
     plaza: { nombre: 'Plaza' },
     desarrollo: { nombre: 'Desarrollo' },
     condominio: { nombre: 'Condominio' },
-    rango: { nombre: '% pagado' },
-    grupo: { nombre: 'Puntualidad', lista: () => GRUPOS.map((g) => ({ clave: g.clave, nombre: g.corto })) },
-    retraso: { nombre: 'Retraso promedio', lista: () => RETRASO },
-    adeudo: { nombre: 'Vencidas hoy', lista: () => ADEUDO },
-    estatus: { nombre: 'Estatus' },
+    rango: { nombre: '% pagado', nota: 'Capital pagado entre el precio del lote' },
+    estatus: { nombre: 'Estatus del lote' },
+    grupo: { nombre: 'Puntualidad', nota: 'Retraso promedio de los últimos 6 meses', lista: () => GRUPOS.map((g) => ({ clave: g.clave, nombre: g.corto })) },
+    retraso: { nombre: 'Retraso promedio', nota: 'En días, entre el vencimiento y el pago', lista: () => RETRASO },
+    adeudo: { nombre: 'Vencidas hoy', nota: 'Mensualidades vencidas sin pagar (reporte de TI)', lista: () => ADEUDO },
     entregado: { nombre: 'Lote entregado' },
     obra: { nombre: 'Obra en el lote' },
     urbanizado: { nombre: 'Urbanizado' },
     escriturar: { nombre: 'Listo para escriturar' },
     edad: { nombre: 'Edad del cliente', lista: () => EDAD.concat([{ clave: 'sd', nombre: 'Sin dato' }]) },
-    nlotes: { nombre: 'Lotes del cliente', lista: () => NLOTES },
+    nlotes: { nombre: 'Lotes del cliente', nota: 'Terrenos con 50%+ del mismo cliente', lista: () => NLOTES },
   };
-  const GENERALES = ['plaza', 'desarrollo', 'rango'];
+  const TEMAS = [
+    { clave: 'donde', nombre: 'Dónde', icono: 'map-pin', ks: ['plaza', 'desarrollo', 'condominio'], buscar: true },
+    { clave: 'pagado', nombre: 'Lo pagado', icono: 'wallet', ks: ['rango', 'estatus', 'adeudo'] },
+    { clave: 'paga', nombre: 'Cómo paga', icono: 'calendar-clock', ks: ['grupo', 'retraso'] },
+    { clave: 'lote', nombre: 'El lote', icono: 'house', ks: ['entregado', 'obra', 'urbanizado', 'escriturar'] },
+    { clave: 'cliente', nombre: 'El cliente', icono: 'user-round', ks: ['edad', 'nlotes'] },
+    { clave: 'atajos', nombre: 'Atajos', icono: 'zap', ks: [] },
+  ];
+  // Atajos (como los marcadores de Power BI): combinaciones que se piden seguido. Respetan plaza, desarrollo y condominio.
+  const RAPIDAS = [
+    { nombre: 'Listos para una casa', nota: 'Entregado, baldío, urbanizado, listo para escriturar y al corriente', f: { entregado: 'SÍ', obra: 'Baldío', urbanizado: 'URBANIZADO', escriturar: 'SÍ', adeudo: '0' } },
+    { nombre: 'Puntuales y al corriente', nota: 'Pagan en su fecha y no deben nada hoy', f: { grupo: 'Puntual', adeudo: '0' } },
+    { nombre: 'Atrasados más de 30 días', nota: 'Su retraso promedio pasa de un mes', f: { grupo: 'Más de 30 días' } },
+    { nombre: 'Sin pagos en 6 meses', nota: 'Deben y no pagaron ninguna mensualidad', f: { grupo: SIN_PAGOS } },
+  ];
+  const DONDE = ['plaza', 'desarrollo', 'condominio'];
+  // Cómo se muestran los valores que vienen en mayúsculas o con texto largo en las fuentes
+  const BONITO = { 'SÍ': 'Sí', 'SI': 'Sí', 'NO': 'No', 'PROX. ENTREGA': 'Próxima entrega', 'URBANIZADO': 'Urbanizado', 'NO URBANIZADO': 'No urbanizado',
+    'CLAVE MADRE': 'Clave madre', 'Condominio no está en el archivo de predial': 'Condominio sin predial', '(vacío)': 'Sin dato' };
+  const bonito = (x) => (x == null || x === '' ? '—' : BONITO[x] || x);
   const PESTANAS = [
-    { clave: 'resumen', nombre: 'Resumen', icono: 'layout-dashboard', filtros: [], buscar: false,
-      guia: 'Vista rápida. Da clic en cualquier barra o tarjeta para filtrar: el filtro se queda al cambiar de pestaña.' },
-    { clave: 'cumplimiento', nombre: 'Cumplimiento de pago', icono: 'traffic-cone', filtros: ['grupo', 'retraso', 'adeudo', 'estatus'], buscar: false,
+    { clave: 'resumen', nombre: 'Resumen', icono: 'layout-dashboard', buscar: false,
+      guia: 'Vista rápida. Clic en cualquier barra, tarjeta o paso para filtrar; el filtro se queda al cambiar de pestaña.' },
+    { clave: 'cumplimiento', nombre: 'Cumplimiento de pago', icono: 'traffic-cone', buscar: false,
       guia: 'Cómo pagan los lotes que todavía deben: semáforo con su retraso promedio de los últimos 6 meses, con la fecha que elijas arriba (depósito o aplicación).' },
-    { clave: 'plazas', nombre: 'Plazas y desarrollos', icono: 'map', filtros: ['condominio', 'grupo', 'adeudo'], buscar: false,
+    { clave: 'plazas', nombre: 'Plazas y desarrollos', icono: 'map', buscar: false,
       guia: 'Dónde están los lotes. Clic en un desarrollo para ver sus condominios; clic en una celda para filtrar.' },
-    { clave: 'clientes', nombre: 'Clientes', icono: 'users', filtros: ['nlotes', 'edad', 'grupo', 'adeudo'], buscar: true,
+    { clave: 'clientes', nombre: 'Clientes', icono: 'users', buscar: true,
       guia: 'Un renglón por cliente con todos sus lotes de 50%+ (se agrupan por nombre). Clic en el nombre para ver sus lotes.' },
-    { clave: 'lotes', nombre: 'Lotes', icono: 'list', filtros: ['condominio', 'estatus', 'grupo', 'retraso', 'adeudo', 'entregado', 'obra', 'urbanizado', 'escriturar', 'edad', 'nlotes'], buscar: true,
+    { clave: 'lotes', nombre: 'Lotes', icono: 'list', buscar: true,
       guia: 'La lista completa. Clic en un lote para ver sus mensualidades y depósitos; descarga lo filtrado en CSV.' },
   ];
 
@@ -97,15 +117,15 @@ const VistaTerrenos = (function () {
   const nLotes = (r) => (r.otros_lotes || 0) + 1;
   function valorFiltro(r, k) {
     switch (k) {
-      case 'grupo': return grupoDe(r);
+      case 'grupo': return r.rango === LIQUIDADO ? null : grupoDe(r);   // los liquidados ya no tienen mensualidades
       case 'adeudo': return ADEUDO.find((a) => a.es(r.meses_adeudo || 0)).clave;
-      case 'retraso': { const d = r[campo('prom')]; if (d == null) return null; const x = Math.round(d); return RETRASO.find((b) => b.es(x)).clave; }
+      case 'retraso': { const d = r[campo('prom')]; if (d == null || r.rango === LIQUIDADO) return null; const x = Math.round(d); return RETRASO.find((b) => b.es(x)).clave; }
       case 'edad': { const e = edadValida(r); return e == null ? 'sd' : EDAD.find((b) => b.es(e)).clave; }
       case 'nlotes': { const n = nLotes(r); return n >= 3 ? '3' : String(n); }
       default: return r[k] == null || r[k] === '' ? '(vacío)' : String(r[k]);
     }
   }
-  const nombreValor = (k, x) => { const L = FILTROS[k].lista; const e = L && L().find((o) => o.clave === x); return e ? e.nombre : x; };
+  const nombreValor = (k, x) => { if (k === 'urbanizado' && /URBANIZADO$/.test(x)) return x === 'URBANIZADO' ? 'Sí' : 'No'; const L = FILTROS[k].lista; const e = L && L().find((o) => o.clave === x); return e ? e.nombre : bonito(x); };
   const fechaCorta = (iso) => (iso ? new Date(iso.length > 10 ? iso : iso + 'T12:00:00').toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric' }) : '—');
   const dias = (d) => (d == null ? '—' : (d > 0 ? '+' : '') + Formato.numero(d));
   const suma = (lista, k) => lista.reduce((s, r) => s + (r[k] || 0), 0);
@@ -422,7 +442,7 @@ const VistaTerrenos = (function () {
       dato('Precio (capital)', moneda(r.precio)) + dato('Pagado', moneda(r.pagado) + ' · ' + pct(r.pct)) + dato('Saldo insoluto', moneda(r.saldo)) + dato('Vencidas hoy', esc(ADEUDO.find((a) => a.es(r.meses_adeudo || 0)).nombre)) +
       dato('Puntualidad (' + (v.fecha === 'dep' ? 'depósito' : 'aplicación') + ')', etiquetaGrupo(grupoDe(r))) +
       dato('Retraso prom. depósito', r.prom_dep == null ? '—' : dias(r.prom_dep) + ' d (máx. ' + dias(r.max_dep) + ')') + dato('Retraso prom. aplicación', r.prom_apl == null ? '—' : dias(r.prom_apl) + ' d (máx. ' + dias(r.max_apl) + ')') +
-      dato('Último pago', fechaCorta(r.ultimo_pago)) + dato('Lote entregado', esc(r.entregado || '—')) + dato('Obra', esc(r.obra || '—')) + dato('Urbanizado', esc(r.urbanizado || '—')) + dato('Listo para escriturar', esc(r.escriturar || '—')) + '</dl>' +
+      dato('Último pago', fechaCorta(r.ultimo_pago)) + dato('Lote entregado', esc(bonito(r.entregado))) + dato('Obra', esc(bonito(r.obra))) + dato('Urbanizado', esc(bonito(r.urbanizado))) + dato('Listo para escriturar', esc(bonito(r.escriturar))) + '</dl>' +
       (otros.length ? '<h4 class="cob-h4">Otros lotes del cliente con 50%+</h4><p class="chico">' + otros.map((o) => '<button class="cob-lote" data-lote="' + esc(o.lote) + '">' + esc(o.lote) + '</button> <span class="suave">' + pct(o.pct) + '</span>').join(' · ') + '</p>' : '');
     cuerpo.innerHTML = cabeza + '<div id="cob-ficha-mov"><div class="hueso" style="height:120px;margin-top:16px"></div></div>';
     cuerpo.querySelectorAll('[data-lote]').forEach((b) => { b.onclick = () => ficha(b.dataset.lote); });
@@ -450,38 +470,50 @@ const VistaTerrenos = (function () {
   }
 
   // ---------- filtros ----------
+  /** Valores posibles de un filtro con cuántos lotes quedarían (cuenta con los demás filtros puestos). */
   function opcionesDe(k) {
     const cuenta = new Map();
     filtradas(k).forEach((r) => { const x = valorFiltro(r, k); if (x != null) cuenta.set(x, (cuenta.get(x) || 0) + 1); });
     const L = FILTROS[k].lista;
     let orden = k === 'rango' ? v.datos.meta.rangos.filter((x) => cuenta.has(x)) : L ? L().map((o) => o.clave).filter((x) => cuenta.has(x)) : Array.from(cuenta.keys()).sort((a, b) => a.localeCompare(b, 'es'));
     if (v.f[k] != null && !orden.includes(v.f[k])) orden = [v.f[k]].concat(orden);
-    return orden.map((x) => ({ valor: x, texto: nombreValor(k, x) + ' (' + numero(cuenta.get(x) || 0) + ')' }));
+    return orden.map((x) => ({ valor: x, nombre: nombreValor(k, x), n: cuenta.get(x) || 0 }));
+  }
+  const activos = () => Object.keys(v.f).filter((k) => v.f[k] != null);
+  const reiniciarPaginas = () => Object.values(v.tablas).forEach((t) => { t.pagina = 0; });
+  const limpiar = () => { v.f = {}; v.buscar = ''; reiniciarPaginas(); pintarTodo(); };
+  const esAtajo = (q) => { const ks = activos().filter((k) => !DONDE.includes(k)); return ks.length === Object.keys(q.f).length && ks.every((k) => q.f[k] === v.f[k]); };
+  function aplicarAtajo(q) {
+    const f = {}; DONDE.forEach((k) => { if (v.f[k] != null) f[k] = v.f[k]; });
+    v.f = esAtajo(q) ? f : Object.assign(f, q.f);
+    reiniciarPaginas(); pintarTodo();
+  }
+
+  /** Pastilla de un filtro: dice su nombre; ya elegido, «Nombre: valor» resaltado y con × para quitarlo. */
+  function pastilla(k) {
+    const F = FILTROS[k], on = v.f[k] != null;
+    const ops = opcionesDe(k);
+    return '<span class="cob-pastilla' + (on ? ' on' : '') + '"' + (F.nota ? ' title="' + esc(F.nota) + '"' : '') + '><select data-select="' + k + '" aria-label="' + esc(F.nombre) + '">' +
+      '<option value="">' + esc(on ? 'Todos (quitar filtro)' : F.nombre) + '</option>' +
+      ops.map((o) => '<option value="' + esc(o.valor) + '"' + (v.f[k] === o.valor ? ' selected' : '') + '>' + esc((v.f[k] === o.valor ? F.nombre + ': ' : '') + o.nombre) + (v.f[k] === o.valor ? '' : ' · ' + numero(o.n)) + '</option>').join('') +
+      '</select>' + (on ? '<button class="cob-quitar" data-quitar="' + k + '" title="Quitar ' + esc(F.nombre.toLowerCase()) + '" aria-label="Quitar ' + esc(F.nombre) + '"><i data-lucide="x" class="ico"></i></button>' : '') + '</span>';
   }
   function filtros() {
-    const p = PESTANAS.find((x) => x.clave === v.pestana);
-    const select = (k) => '<label class="filtro cob-filtro' + (v.f[k] != null ? ' es-activo' : '') + '"><span>' + esc(FILTROS[k].nombre) + '</span><select data-select="' + k + '" aria-label="' + esc(FILTROS[k].nombre) + '"><option value="">Todos</option>' +
-      opcionesDe(k).map((o) => '<option value="' + esc(o.valor) + '"' + (v.f[k] === o.valor ? ' selected' : '') + '>' + esc(o.texto) + '</option>').join('') + '</select></label>';
-    $('cob-filtros').innerHTML = GENERALES.map(select).join('') +
-      (p.filtros.length || p.buscar ? '<span class="cob-sep" aria-hidden="true"></span>' : '') +
-      (p.buscar ? '<label class="cob-buscar"><i data-lucide="search" class="ico"></i><input id="cob-q" type="search" placeholder="Buscar lote o cliente" aria-label="Buscar lote o cliente" value="' + esc(v.buscar) + '"></label>' : '') +
-      p.filtros.map(select).join('');
-    $('cob-filtros').querySelectorAll('select').forEach((s) => { s.onchange = () => poner({ [s.dataset.select]: s.value || null }); });
-    if ($('cob-q')) {
-      let espera;
-      $('cob-q').oninput = (e) => { clearTimeout(espera); espera = setTimeout(() => { v.buscar = e.target.value; Object.values(v.tablas).forEach((t) => { t.pagina = 0; }); pintarTodo(); const q = $('cob-q'); if (q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }, 300); };
-    }
-    // todos los filtros activos se ven aquí, también los de otras pestañas
-    const activos = Object.keys(v.f).filter((k) => v.f[k] != null);
-    const n = filtradas().length;
-    $('cob-activos').innerHTML = activos.length || v.buscar ?
-      '<span class="chico suave">' + numero(n) + ' de ' + numero(v.datos.filas.length) + ' lotes:</span>' +
-      activos.map((k) => '<button class="etiqueta etiqueta--info cob-chip" data-quitar="' + k + '" title="Quitar este filtro">' + esc(FILTROS[k].nombre) + ': ' + esc(nombreValor(k, v.f[k])) + ' <i data-lucide="x" class="ico"></i></button>').join('') +
-      (v.buscar ? '<button class="etiqueta etiqueta--info cob-chip" data-quitar="__buscar" title="Quitar la búsqueda">Búsqueda: ' + esc(v.buscar) + ' <i data-lucide="x" class="ico"></i></button>' : '') +
-      '<button class="boton boton--fantasma cob-limpiar" id="cob-limpiar">Quitar todos</button>' +
-      (v.pestana !== 'lotes' ? '<button class="cob-ir" data-pestana="lotes">Ver estos ' + numero(n) + ' lotes <i data-lucide="arrow-right" class="ico"></i></button>' : '') : '';
-    $('cob-activos').querySelectorAll('[data-quitar]').forEach((b) => { b.onclick = () => { if (b.dataset.quitar === '__buscar') { v.buscar = ''; pintarTodo(); } else poner({ [b.dataset.quitar]: null }); }; });
-    if ($('cob-limpiar')) $('cob-limpiar').onclick = () => { v.f = {}; v.buscar = ''; Object.values(v.tablas).forEach((t) => { t.pagina = 0; }); pintarTodo(); };
+    const n = filtradas().length, N = v.datos.filas.length;
+    const grupo = (t) => '<div class="cob-fgrupo" data-g="' + t.clave + '"><span class="cob-fg-tit"><i data-lucide="' + t.icono + '" class="ico"></i>' + esc(t.nombre) + '</span><div class="cob-fg-ctl">' +
+      (t.clave === 'atajos' ? '<div class="cob-chips" role="group" aria-label="Atajos">' + RAPIDAS.map((q, i) => '<button data-atajo="' + i + '" aria-pressed="' + esAtajo(q) + '" title="' + esc(q.nota) + '">' + esc(q.nombre) + '</button>').join('') + '</div>' :
+        t.ks.map(pastilla).join('') + (t.buscar ? '<span class="cob-pastilla cob-busca' + (v.buscar ? ' on' : '') + '"><i data-lucide="search" class="ico"></i><input id="cob-q" type="search" placeholder="Buscar lote o cliente" aria-label="Buscar lote o cliente" value="' + esc(v.buscar) + '"></span>' : '')) + '</div></div>';
+    const hay = activos().length || v.buscar;
+    $('cob-filtros').innerHTML = TEMAS.map(grupo).join('') +
+      '<div class="cob-fg-pie"><span class="cob-conteo" aria-live="polite"><b class="num">' + numero(n) + '</b><small>' + (n === N ? 'lotes' : 'de ' + numero(N) + ' lotes') + '</small></span>' +
+      (hay ? '<button class="cob-ir" id="cob-limpiar"><i data-lucide="filter-x" class="ico"></i>Quitar filtros</button>' : '') +
+      (hay && v.pestana !== 'lotes' ? '<button class="cob-ir" data-pestana="lotes">Ver la lista <i data-lucide="arrow-right" class="ico"></i></button>' : '') + '</div>';
+    $('cob-filtros').querySelectorAll('select').forEach((x) => { x.onchange = () => poner({ [x.dataset.select]: x.value || null }); });
+    $('cob-filtros').querySelectorAll('[data-quitar]').forEach((b) => { b.onclick = () => poner({ [b.dataset.quitar]: null }); });
+    $('cob-filtros').querySelectorAll('[data-atajo]').forEach((b) => { b.onclick = () => aplicarAtajo(RAPIDAS[Number(b.dataset.atajo)]); });
+    if ($('cob-limpiar')) $('cob-limpiar').onclick = limpiar;
+    let espera;
+    $('cob-q').oninput = (e) => { clearTimeout(espera); espera = setTimeout(() => { v.buscar = e.target.value; reiniciarPaginas(); pintarTodo(); const q = $('cob-q'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }, 300); };
   }
 
   // ---------- pestañas y pintado ----------
@@ -542,6 +574,7 @@ const VistaTerrenos = (function () {
       const b = e.target.closest('button');
       if (!b || !v.datos || b.disabled) return;
       if (b.dataset.pestana) return irA(b.dataset.pestana);
+      if (b.closest('#cob-filtros')) return;   // la barra de filtros tiene sus propios escuchas
       if (b.dataset.poner) return poner(JSON.parse(b.dataset.poner));
       if (b.dataset.filtro) return filtrar(b.dataset.filtro, b.dataset.valor);
       if (b.dataset.lote) return ficha(b.dataset.lote);

@@ -1,9 +1,9 @@
 <!--
   Cobranza · Terrenos con 50% o más pagado (posibles clientes de casa), en pestañas:
     Resumen · Cumplimiento de pago · Plazas y desarrollos · Clientes · Lotes
-  Arriba: cortes y el switch de fecha (depósito | aplicación). Debajo de las pestañas, los filtros:
-  los generales (plaza, desarrollo, % pagado) en todas; cada pestaña agrega los suyos. Los filtros
-  se conservan al cambiar de pestaña y siempre se ven como etiquetas.
+  Arriba: cortes y el switch de fecha (depósito | aplicación); luego la tarjeta de filtros por tema
+  (sirven en todas las pestañas) y las pestañas tipo carpeta pegadas a su contenido, como en el
+  Inventario de lotes y el Sistema integral de casas.
 -->
 <section class="vista tablero cob" data-vista="terrenos" hidden>
   <header class="cob-cabeza">
@@ -18,12 +18,11 @@
   </header>
 
   <div id="cob-cuerpo" hidden>
-    <div class="pestanas cob-pestanas" id="cob-pestanas" role="tablist" aria-label="Secciones de Terrenos"></div>
-    <div class="cob-barra-filtros">
-      <div class="cob-filtros" id="cob-filtros" role="group" aria-label="Filtros"></div>
-      <div class="cob-activos" id="cob-activos"></div>
+    <div class="cob-barra-filtros" id="cob-filtros" role="region" aria-label="Filtros"></div>
+    <div class="cob-pestanas" id="cob-pestanas" role="tablist" aria-label="Secciones de Terrenos"></div>
+    <div class="cob-carpeta">
+      <p class="cob-guia" id="cob-guia"></p>
+      <div id="cob-panel" role="tabpanel"></div>
     </div>
-    <p class="cob-guia" id="cob-guia"></p>
-    <div id="cob-panel" role="tabpanel"></div>
   </div>
 </section>

@@ -11,6 +11,7 @@ const Detalle = (function () {
     const c = est.corte.corte;
     const r = Renglones.de(f.renglon);
     const prod = f.producto && f.producto !== 'TODOS' ? Producto.info(f.producto).nombre : 'Todos los productos';
+    $('cajon-cuerpo').onclick = null; $('cajon-cuerpo').onchange = null;
     $('cajon-titulo').textContent = r.n + '. ' + r.nombre;
     $('cajon-sub').textContent = prod + ' · ' + (f.rs && f.rs !== 'TODAS' ? f.rs : 'todas las empresas') + ' · ' + Formato.mesCorto(c.mes);
     mostrar(true);
@@ -32,6 +33,7 @@ const Detalle = (function () {
 
   /** Abre el cajón con un título y regresa su cuerpo (en esqueleto) para que otra vista lo llene. */
   function panel(titulo, sub) {
+    $('cajon-cuerpo').onclick = null; $('cajon-cuerpo').onchange = null;
     $('cajon-titulo').textContent = titulo;
     $('cajon-sub').textContent = sub || '';
     mostrar(true);
