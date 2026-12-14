@@ -1,6 +1,6 @@
 <!--
   Cobranza · Terrenos con 50% o más pagado (posibles clientes de casa). Una pantalla:
-  ceja de cortes y switch de fecha → 4 cifras → % pagado y puntualidad → plaza × rango → filtros y lotes.
+  ceja de cortes y switch de fecha → 4 cifras → cumplimiento de pago (semáforo) → % pagado y vencidas hoy → plaza × rango → lotes.
   Todo responde a los filtros; el switch decide con qué fecha se mide la puntualidad (depósito o aplicación).
 -->
 <section class="vista tablero cob" data-vista="terrenos" hidden>
@@ -18,18 +18,24 @@
   <div id="cob-cuerpo">
     <section class="t-kpis" id="cob-kpis" aria-label="Cifras de los terrenos filtrados"></section>
 
+    <article class="t-panel">
+      <h2 class="t-panel-titulo">Cumplimiento de pago · cómo pagan, según cuánto han pagado</h2>
+      <p class="t-panel-sub" id="cob-sem-sub"></p>
+      <div class="cob-tarjetas" id="cob-sem-tarjetas"></div>
+      <div class="tabla-envoltura" id="cob-sem-matriz"></div>
+      <p class="cob-nota" id="cob-sem-nota"></p>
+    </article>
+
     <div class="t-rejilla">
       <article class="t-panel">
         <h2 class="t-panel-titulo">% pagado</h2>
         <p class="t-panel-sub">Lotes por rango de capital pagado. Clic en una barra para filtrar.</p>
-        <div class="t-grafica" id="cob-g-rangos" role="img"></div>
+        <div id="cob-g-rangos" role="img"></div>
       </article>
       <article class="t-panel">
-        <h2 class="t-panel-titulo">Puntualidad · últimos 6 meses</h2>
-        <p class="t-panel-sub" id="cob-punt-sub"></p>
-        <div class="cob-barra" id="cob-punt" role="group" aria-label="Lotes por puntualidad"></div>
-        <ul class="cob-leyenda" id="cob-punt-leyenda"></ul>
-        <p class="cob-nota" id="cob-punt-nota"></p>
+        <h2 class="t-panel-titulo">Vencidas hoy</h2>
+        <p class="t-panel-sub">Mensualidades vencidas sin pagar al corte del reporte de TI. Clic en una barra para filtrar.</p>
+        <div id="cob-g-vencidas" role="img"></div>
       </article>
     </div>
 

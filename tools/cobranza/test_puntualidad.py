@@ -33,7 +33,7 @@ def test_pago_en_dos_abonos_usa_el_deposito_mas_tardio():
 def test_switch_cambia_el_grupo():
     a = abonos([("L1", "PLAN 2-10", "PLAN DE CREDITO 1", 1000, "2026-11-05", "2026-11-12", "2026-11-04", "3", 1000, 0)])
     g = P.por_lote(P.recibos(a, CORTE), CORTE).row(0, named=True)
-    assert g["grupo_dep"] == P.PUNTUAL and g["grupo_apl"] == P.A30
+    assert g["grupo_dep"] == P.PUNTUAL and g["grupo_apl"] == P.A15
 
 
 def test_sin_saldo_en_cero_no_cuenta_como_pagada():
@@ -52,7 +52,8 @@ def test_traspaso_y_ventana_fuera():
 
 
 def test_grupo_redondea_como_excel():
-    assert P.grupo(0.4) == P.PUNTUAL and P.grupo(0.5) == P.A30 and P.grupo(30.4) == P.A30 and P.grupo(30.5) == P.AMAS
+    assert P.grupo(0.4) == P.PUNTUAL and P.grupo(0.5) == P.A15 and P.grupo(15.4) == P.A15 and P.grupo(15.5) == P.A30
+    assert P.grupo(30.4) == P.A30 and P.grupo(30.5) == P.AMAS
     assert P.grupo(-3) == P.PUNTUAL and P.grupo(None) == P.SIN
 
 

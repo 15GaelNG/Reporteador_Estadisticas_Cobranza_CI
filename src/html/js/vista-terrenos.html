@@ -6,17 +6,23 @@ const VistaTerrenos = (function () {
   const $ = (id) => document.getElementById(id);
   const { esc, moneda, numero, pct } = Formato;
   const POR_PAGINA = 50;
+  // Semáforo del reporte de cumplimiento de pago (pipi/cumplimiento_pago.py, dic 2026): mismos cortes y colores
   const GRUPOS = [
-    { clave: 'Puntual', nombre: 'Puntual', nota: 'en su fecha o antes', tono: 'bien', icono: 'check-circle-2' },
-    { clave: 'Hasta 30 días', nombre: 'Atrasado', nota: 'hasta 30 días', tono: 'aviso', icono: 'clock' },
-    { clave: 'Más de 30 días', nombre: 'Atrasado', nota: 'más de 30 días', tono: 'error', icono: 'alert-triangle' },
-    { clave: 'Sin mensualidades pagadas', nombre: 'Sin mensualidades', nota: 'pagadas en la ventana', tono: 'neutro', icono: 'minus-circle' },
+    { clave: 'Puntual', nombre: 'Puntual', nota: 'en su fecha o antes', corto: 'Puntual', tono: 'verde', icono: 'check-circle-2' },
+    { clave: '1 a 15 días', nombre: 'Atrasado', nota: '1 a 15 días', corto: '1 a 15 días', tono: 'amarillo', icono: 'clock' },
+    { clave: '16 a 30 días', nombre: 'Atrasado', nota: '16 a 30 días', corto: '16 a 30 días', tono: 'naranja', icono: 'alarm-clock' },
+    { clave: 'Más de 30 días', nombre: 'Atrasado', nota: 'más de 30 días', corto: 'Más de 30 días', tono: 'rojo', icono: 'alert-triangle' },
+    { clave: 'Sin mensualidades pagadas', nombre: 'Sin mensualidades', nota: 'pagadas en la ventana', corto: 'Sin pagos', tono: 'gris', icono: 'minus-circle' },
   ];
+  const SIN_PAGOS = GRUPOS[4].clave;
+  const LIQUIDADO = '100% (liquidado)';
+  // «Vencidas hoy»: los mismos cortes del selector del reporte de cumplimiento (MESES ADEUDO del reporte de TI)
   const ADEUDO = [
-    { clave: '0', nombre: 'Al corriente', es: (n) => !n },
-    { clave: '1', nombre: '1 mes', es: (n) => n === 1 },
-    { clave: '2', nombre: '2 meses', es: (n) => n === 2 },
-    { clave: '3', nombre: '3 o más meses', es: (n) => n >= 3 },
+    { clave: '0', nombre: 'Al corriente', es: (n) => n <= 0 },
+    { clave: '1', nombre: '1 mes vencido', es: (n) => n === 1 },
+    { clave: '2', nombre: '2 meses vencidos', es: (n) => n === 2 },
+    { clave: '3', nombre: '3 a 6 meses vencidos', es: (n) => n >= 3 && n <= 6 },
+    { clave: '7', nombre: 'Más de 6 meses vencidos', es: (n) => n > 6 },
   ];
   const FILTROS = [
     { clave: 'plaza', nombre: 'Plaza' },
@@ -24,7 +30,7 @@ const VistaTerrenos = (function () {
     { clave: 'rango', nombre: '% pagado' },
     { clave: 'estatus', nombre: 'Estatus' },
     { clave: 'grupo', nombre: 'Puntualidad' },
-    { clave: 'adeudo', nombre: 'Meses de adeudo' },
+    { clave: 'adeudo', nombre: 'Vencidas hoy' },
     { clave: 'obra', nombre: 'Obra en el lote' },
     { clave: 'urbanizado', nombre: 'Urbanizado' },
     { clave: 'escriturar', nombre: 'Listo para escriturar' },
@@ -66,38 +72,71 @@ const VistaTerrenos = (function () {
       t('conta', 'Saldo insoluto', Formato.m(saldo), 'Capital pendiente de pago', moneda(saldo));
   }
 
+  /** Barras horizontales en HTML: [{clave, nombre, n}], clic filtra por k. */
+  function barras(el, items, k, total, titulo) {
+    const max = Math.max(1, ...items.map((x) => x.n));
+    el.setAttribute('aria-label', titulo + ': ' + items.map((x) => x.nombre + ' ' + x.n).join(', '));
+    el.innerHTML = '<div class="cob-barras">' + items.map((x) =>
+      '<button class="cob-barra-fila' + (v.f[k] != null && v.f[k] !== x.clave ? ' es-apagado' : '') + '" data-valor="' + esc(x.clave) + '" aria-pressed="' + (v.f[k] === x.clave) + '">' +
+      '<span class="cob-barra-nombre">' + esc(x.nombre) + '</span><span class="cob-barra-pista"><span class="cob-barra-valor" style="width:' + (x.n / max * 100).toFixed(1) + '%"></span></span>' +
+      '<span class="cob-barra-cifra num">' + numero(x.n) + ' <small>' + pct(x.n / Math.max(1, total)) + '</small></span></button>').join('') + '</div>';
+    el.querySelectorAll('[data-valor]').forEach((b) => { b.onclick = () => filtrar(k, b.dataset.valor); });
+  }
   function rangos(fs) {
-    const R = v.datos.meta.rangos;
-    const n = Object.fromEntries(R.map((x) => [x, 0]));
+    const n = Object.fromEntries(v.datos.meta.rangos.map((x) => [x, 0]));
     fs.forEach((r) => { n[r.rango]++; });
-    const max = Math.max(1, ...Object.values(n));
-    const el = $('cob-g-rangos');
-    el.setAttribute('aria-label', 'Lotes por % pagado: ' + R.map((x) => x + ' ' + n[x]).join(', '));
-    el.innerHTML = '<div class="cob-barras">' + R.map((x) => {
-      const apagado = v.f.rango && v.f.rango !== x;
-      return '<button class="cob-barra-fila' + (apagado ? ' es-apagado' : '') + '" data-rango="' + esc(x) + '" aria-pressed="' + (v.f.rango === x) + '">' +
-        '<span class="cob-barra-nombre">' + esc(x) + '</span><span class="cob-barra-pista"><span class="cob-barra-valor" style="width:' + (n[x] / max * 100).toFixed(1) + '%"></span></span>' +
-        '<span class="cob-barra-cifra num">' + numero(n[x]) + ' <small>' + pct(n[x] / Math.max(1, fs.length)) + '</small></span></button>';
-    }).join('') + '</div>';
-    el.querySelectorAll('[data-rango]').forEach((b) => { b.onclick = () => filtrar('rango', b.dataset.rango); });
+    barras($('cob-g-rangos'), v.datos.meta.rangos.map((x) => ({ clave: x, nombre: x, n: n[x] })), 'rango', fs.length, 'Lotes por % pagado');
+  }
+  function vencidas(fs) {
+    const n = Object.fromEntries(ADEUDO.map((a) => [a.clave, 0]));
+    fs.forEach((r) => { n[valorFiltro(r, 'adeudo')]++; });
+    barras($('cob-g-vencidas'), ADEUDO.map((a) => ({ clave: a.clave, nombre: a.nombre, n: n[a.clave] })), 'adeudo', fs.length, 'Lotes por mensualidades vencidas hoy');
   }
 
-  function puntualidad(fs) {
-    const n = Object.fromEntries(GRUPOS.map((g) => [g.clave, 0]));
-    fs.forEach((r) => { n[grupoDe(r)]++; });
-    const tot = Math.max(1, fs.length);
+  /**
+   * Cumplimiento de pago (como el reporte de diciembre): solo lotes con saldo (los liquidados ya no tienen
+   * mensualidades). Tarjetas por grupo del semáforo y matriz nivel de % pagado × grupo, con su saldo.
+   */
+  function semaforo(fs) {
     const m = v.datos.meta;
-    $('cob-punt-sub').textContent = 'Promedio de días entre el vencimiento de cada mensualidad pagada y su fecha de ' + (v.fecha === 'dep' ? 'depósito' : 'aplicación') +
-      ' (vencimientos del ' + fechaCorta(m.ventana_desde) + ' al ' + fechaCorta(m.corte_neodata) + '). Clic para filtrar.';
-    $('cob-punt').innerHTML = GRUPOS.filter((g) => n[g.clave]).map((g) =>
-      '<button class="cob-seg cob-seg--' + g.tono + (v.f.grupo && v.f.grupo !== g.clave ? ' es-apagado' : '') + '" data-grupo="' + esc(g.clave) + '" style="flex-grow:' + n[g.clave] + '" title="' + esc(g.nombre + ' ' + g.nota + ': ' + numero(n[g.clave]) + ' lotes') + '" aria-label="' + esc(g.nombre + ' ' + g.nota + ': ' + numero(n[g.clave]) + ' lotes') + '"></button>').join('');
-    $('cob-punt-leyenda').innerHTML = GRUPOS.map((g) =>
-      '<li><button data-grupo="' + esc(g.clave) + '" aria-pressed="' + (v.f.grupo === g.clave) + '"><span class="cob-punto cob-punto--' + g.tono + '"><i data-lucide="' + g.icono + '" class="ico"></i></span>' +
-      '<span><b>' + esc(g.nombre) + '</b> ' + esc(g.nota) + '</span><span class="num">' + numero(n[g.clave]) + ' <small>' + pct(n[g.clave] / tot) + '</small></span></button></li>').join('');
-    document.querySelectorAll('#cob-punt [data-grupo], #cob-punt-leyenda [data-grupo]').forEach((b) => { b.onclick = () => filtrar('grupo', b.dataset.grupo); });
-    const sin = fs.filter((r) => grupoDe(r) === GRUPOS[3].clave);
-    const liq = sin.filter((r) => r.rango === '100% (liquidado)').length;
-    $('cob-punt-nota').textContent = sin.length ? numero(liq) + ' de los ' + numero(sin.length) + ' lotes sin mensualidades pagadas ya están liquidados (no tienen mensualidades que pagar).' : '';
+    const con = fs.filter((r) => r.rango !== LIQUIDADO);
+    const niveles = m.rangos.filter((x) => x !== LIQUIDADO);
+    const cuenta = (lista) => { const n = Object.fromEntries(GRUPOS.map((g) => [g.clave, 0])); lista.forEach((r) => { n[grupoDe(r)]++; }); return n; };
+    const tot = cuenta(con);
+    const saldoDe = (lista, g) => lista.filter((r) => grupoDe(r) === g).reduce((s, r) => s + r.saldo, 0);
+    const N = Math.max(1, con.length);
+    $('cob-sem-sub').textContent = 'Lotes con saldo, por su retraso promedio entre el vencimiento de cada mensualidad pagada y la fecha de ' +
+      (v.fecha === 'dep' ? 'depósito' : 'aplicación') + ' (vencimientos del ' + fechaCorta(m.ventana_desde) + ' al ' + fechaCorta(m.corte_neodata) + '). Clic para filtrar.';
+    const tarjeta = (g) => '<button class="cob-tarjeta cob-tarjeta--' + g.tono + (v.f.grupo === g.clave ? ' es-elegida' : '') + '" data-grupo="' + esc(g.clave) + '" aria-pressed="' + (v.f.grupo === g.clave) + '">' +
+      '<span class="cob-tarjeta-etiqueta"><i data-lucide="' + g.icono + '" class="ico"></i>' + esc(g.clave === 'Puntual' ? 'Pagan puntual' : g.clave === SIN_PAGOS ? 'Sin pagos en 6 meses' : 'Atrasados ' + g.nota) + '</span>' +
+      '<span class="cob-tarjeta-valor num">' + pct(tot[g.clave] / N) + '</span>' +
+      '<span class="cob-tarjeta-nota">' + numero(tot[g.clave]) + ' lotes · ' + Formato.m(saldoDe(con, g.clave)) + ' de saldo</span></button>';
+    $('cob-sem-tarjetas').innerHTML = '<div class="cob-tarjeta cob-tarjeta--navy"><span class="cob-tarjeta-etiqueta"><i data-lucide="layers" class="ico"></i>Lotes con saldo</span>' +
+      '<span class="cob-tarjeta-valor num">' + numero(con.length) + '</span><span class="cob-tarjeta-nota">' + Formato.m(con.reduce((s, r) => s + r.saldo, 0)) + ' de saldo insoluto</span></div>' +
+      GRUPOS.filter((g) => g.clave !== SIN_PAGOS || tot[SIN_PAGOS]).map(tarjeta).join('');
+    const fila = (nombre, lista, rango) => {
+      const n = cuenta(lista), L = Math.max(1, lista.length);
+      const celdas = GRUPOS.map((g) => {
+        const p = n[g.clave] / L;
+        return '<td class="num"><button class="cob-sem-celda cob-sem-celda--' + g.tono + '" style="--int:' + Math.round(12 + p * 70) + '%" data-grupo="' + esc(g.clave) + '"' + (rango ? ' data-rango="' + esc(rango) + '"' : '') +
+          (n[g.clave] ? '' : ' disabled') + ' title="' + esc(numero(n[g.clave]) + ' lotes · ' + moneda(saldoDe(lista, g.clave))) + '">' + (lista.length ? pct(p) : '—') + '<small>' + numero(n[g.clave]) + '</small></button></td>';
+      }).join('');
+      const barra = '<div class="cob-mini">' + GRUPOS.filter((g) => n[g.clave]).map((g) => '<span class="cob-mini-seg cob-mini-seg--' + g.tono + '" style="flex-grow:' + n[g.clave] + '"></span>').join('') + '</div>';
+      return '<tr' + (rango ? '' : ' class="fila-subtotal"') + '><td>' + esc(nombre) + '</td><td class="num">' + numero(lista.length) + '</td>' + celdas +
+        '<td class="num">' + Formato.m(lista.reduce((s, r) => s + r.saldo, 0)) + '</td><td class="cob-mini-celda">' + barra + '</td></tr>';
+    };
+    $('cob-sem-matriz').innerHTML = '<table class="tabla-reporte cob-sem"><thead><tr><th>Pagado</th><th>Lotes</th>' +
+      GRUPOS.map((g) => '<th><span class="cob-sem-th"><span class="cob-punto cob-punto--' + g.tono + '"><i data-lucide="' + g.icono + '" class="ico"></i></span>' + esc(g.corto) + '</span></th>').join('') +
+      '<th>Saldo insoluto</th><th>Cómo se reparte</th></tr></thead><tbody>' +
+      niveles.slice().reverse().map((x) => fila('Pagó ' + x, con.filter((r) => r.rango === x), x)).join('') + '</tbody><tfoot>' + fila('Total con saldo', con, null) + '</tfoot></table>';
+    document.querySelectorAll('#cob-sem-tarjetas [data-grupo]').forEach((b) => { b.onclick = () => filtrar('grupo', b.dataset.grupo); });
+    $('cob-sem-matriz').querySelectorAll('[data-grupo]').forEach((b) => {
+      b.onclick = () => { v.f.grupo = b.dataset.grupo; if (b.dataset.rango) v.f.rango = b.dataset.rango; else delete v.f.rango; v.pagina = 0; pintarTodo(); $('cob-lotes').scrollIntoView({ block: 'start' }); };
+    });
+    const liq = fs.length - con.length;
+    $('cob-sem-nota').textContent = '% sobre los lotes de cada nivel; saldo en millones de pesos. Se clasifica la costumbre (el retraso promedio de 6 meses), no si hoy está al corriente: un lote puntual puede tener mensualidades vencidas (ver «Vencidas hoy»).' +
+      (liq ? ' Fuera: ' + numero(liq) + ' lotes liquidados (ya no tienen mensualidades).' : '') +
+      (tot[SIN_PAGOS] ? ' «Sin pagos»: lotes con saldo que no liquidaron ninguna mensualidad que venciera en la ventana.' : '');
   }
 
   function matriz(fs) {
@@ -151,9 +190,9 @@ const VistaTerrenos = (function () {
     { k: 'precio', n: 'Precio', t: 'n', f: (r) => Formato.moneda(r.precio) },
     { k: 'saldo', n: 'Saldo', t: 'n', f: (r) => Formato.moneda(r.saldo) },
     { k: 'pct', n: '% pagado', t: 'n', f: (r) => pct(r.pct) },
-    { k: 'meses_adeudo', n: 'Meses de adeudo', t: 'n', f: (r) => (r.meses_adeudo ? numero(r.meses_adeudo) : '0') },
+    { k: 'meses_adeudo', n: 'Vencidas hoy', t: 'n', f: (r) => (r.meses_adeudo ? numero(r.meses_adeudo) : '0') },
     { k: 'prom', n: 'Retraso prom.', t: 'n', dinamica: true, f: (r) => (r[campo('prom')] == null ? '—' : dias(r[campo('prom')]) + ' d') },
-    { k: 'grupo', n: 'Puntualidad', t: 's', dinamica: true, izq: true, f: (r) => { const g = GRUPOS.find((x) => x.clave === grupoDe(r)); return '<span class="etiqueta etiqueta--' + (g.tono === 'neutro' ? 'info' : g.tono) + '"><i data-lucide="' + g.icono + '" class="ico"></i>' + esc(g.nombre) + (g.tono === 'aviso' ? ' ≤30' : g.tono === 'error' ? ' >30' : '') + '</span>'; } },
+    { k: 'grupo', n: 'Puntualidad', t: 's', dinamica: true, izq: true, f: (r) => { const g = GRUPOS.find((x) => x.clave === grupoDe(r)); return '<span class="cob-sem-etq"><span class="cob-punto cob-punto--' + g.tono + '"><i data-lucide="' + g.icono + '" class="ico"></i></span>' + esc(g.corto) + '</span>'; } },
     { k: 'ultimo_pago', n: 'Último pago', t: 's', f: (r) => fechaCorta(r.ultimo_pago) },
     { k: 'obra', n: 'Obra', t: 's', izq: true, f: (r) => esc(r.obra || '—') },
   ];
@@ -206,7 +245,7 @@ const VistaTerrenos = (function () {
     const dato = (n, x) => '<div><dt>' + esc(n) + '</dt><dd>' + x + '</dd></div>';
     const otros = r.otros_lotes ? v.datos.filas.filter((x) => x.cliente === r.cliente && x.lote !== lote) : [];
     const cabeza = '<dl class="cob-datos">' + dato('Cliente', esc(r.cliente || '—')) + dato('Edad', r.edad != null ? numero(r.edad) + ' años' : '—') + dato('Estatus', esc(r.estatus)) + dato('Empresa', esc(r.empresa || '—')) +
-      dato('Precio (capital)', moneda(r.precio)) + dato('Pagado', moneda(r.pagado) + ' · ' + pct(r.pct)) + dato('Saldo insoluto', moneda(r.saldo)) + dato('Meses de adeudo', numero(r.meses_adeudo || 0)) +
+      dato('Precio (capital)', moneda(r.precio)) + dato('Pagado', moneda(r.pagado) + ' · ' + pct(r.pct)) + dato('Saldo insoluto', moneda(r.saldo)) + dato('Vencidas hoy', esc(ADEUDO.find((a) => a.es(r.meses_adeudo || 0)).nombre)) +
       dato('Retraso prom. depósito', r.prom_dep == null ? '—' : dias(r.prom_dep) + ' d (máx. ' + dias(r.max_dep) + ')') + dato('Retraso prom. aplicación', r.prom_apl == null ? '—' : dias(r.prom_apl) + ' d (máx. ' + dias(r.max_apl) + ')') +
       dato('Último pago', fechaCorta(r.ultimo_pago)) + dato('Lote entregado', esc(r.entregado || '—')) + dato('Obra', esc(r.obra || '—')) + dato('Urbanizado', esc(r.urbanizado || '—')) + dato('Listo para escriturar', esc(r.escriturar || '—')) + '</dl>' +
       (otros.length ? '<h4 class="cob-h4">Otros lotes del cliente con 50%+</h4><p class="chico">' + otros.map((o) => '<button class="cob-lote" data-lote="' + esc(o.lote) + '">' + esc(o.lote) + '</button> <span class="suave">' + pct(o.pct) + '</span>').join(' · ') + '</p>' : '');
@@ -242,7 +281,7 @@ const VistaTerrenos = (function () {
     const el = $('cob-fuentes');
     el.innerHTML = '<ul class="cob-lista chico">' +
       '<li><b>Universo:</b> ' + numero(m.universo) + ' terrenos habitacionales sin casa, con estatus Venta, Liquidado, Jurídico o Reestructura y capital en NeoData (reporte de lotes de TI del ' + fechaCorta(m.corte_ti) + '). Aquí se muestran los que tienen 50% o más del capital pagado.</li>' +
-      '<li><b>Puntualidad:</b> mensualidades que vencieron del ' + fechaCorta(m.ventana_desde) + ' al ' + fechaCorta(m.corte_neodata) + ' (NeoData «Depósitos por lote»). Una mensualidad se paga cuando su saldo llega a cero; su fecha es la del depósito más tardío de los abonos que la pagaron (o la de aplicación del último). No cuentan abonos a capital ni mensualidades pagadas por traspaso (un folio que liquida 12 o más vencidas hace más de 30 días). Grupo por promedio redondeado: 0 o menos puntual, 1 a 30, más de 30.</li>' +
+      '<li><b>Puntualidad:</b> mensualidades que vencieron del ' + fechaCorta(m.ventana_desde) + ' al ' + fechaCorta(m.corte_neodata) + ' (NeoData «Depósitos por lote»). Una mensualidad se paga cuando su saldo llega a cero; su fecha es la del depósito más tardío de los abonos que la pagaron (o la de aplicación del último). No cuentan abonos a capital ni mensualidades pagadas por traspaso (un folio que liquida 12 o más vencidas hace más de 30 días). Semáforo por promedio redondeado (como el reporte de cumplimiento de pago): 0 o menos puntual, 1 a 15, 16 a 30 y más de 30 días.</li>' +
       '<li><b>Depósitos del sistema de casas:</b> copia del ' + fechaCorta(m.corte_compa || '') + '. Su fecha es la de depósito (cruzada contra NeoData por folio y contrato).</li>' +
       '<li><b>Referencia de toda la cartera</b> (también menos de 50%): ' + v.datos.referencia.map((x) => esc(x[0]) + ' ' + numero(x[1])).join(' · ') + '.</li></ul><div id="cob-dif" class="chico suave">Abre para ver la conciliación…</div>';
     el.closest('details').ontoggle = async (e) => {
@@ -268,7 +307,7 @@ const VistaTerrenos = (function () {
   }
   function pintarTodo() {
     const fs = filtradas();
-    kpis(fs); rangos(fs); puntualidad(fs); matriz(fs); filtros(); tabla(fs);
+    kpis(fs); semaforo(fs); rangos(fs); vencidas(fs); matriz(fs); filtros(); tabla(fs);
     UI.iconos();
   }
 

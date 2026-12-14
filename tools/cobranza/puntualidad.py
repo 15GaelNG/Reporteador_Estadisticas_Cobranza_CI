@@ -11,7 +11,7 @@ Regla (la misma del reporte de cumplimiento de casas, pipi/metricas_edocta.py):
   · no cuentan: abonos a capital (no son exigibles), mensualidades en cero y las pagadas por TRASPASO
     (un mismo folio que liquida 12+ mensualidades vencidas hace más de 30 días: es dinero movido de otro contrato);
   · por lote: promedio y máximo de días de las mensualidades PAGADAS que vencieron en la ventana (6 meses al corte);
-  · grupo: round(promedio) ≤ 0 puntual · 1–30 atrasado hasta 30 días · > 30 atrasado más de 30 días.
+  · grupo (semáforo del reporte de cumplimiento de pago): round(promedio) ≤ 0 puntual · 1–15 · 16–30 · > 30 días.
 
 Límite conocido: los depósitos bajados empiezan el 1 jun 2026. Una mensualidad de la ventana pagada (adelantada) antes
 de esa fecha no aparece; y las que nunca se han pagado tampoco (no hay abono), por eso «meses de adeudo» viene de TI.
@@ -22,8 +22,10 @@ import polars as pl
 
 TOL = 0.01
 TRASPASO_MIN = 12
-PUNTUAL, A30, AMAS, SIN = "Puntual", "Hasta 30 días", "Más de 30 días", "Sin mensualidades pagadas"
-GRUPOS = [PUNTUAL, A30, AMAS, SIN]
+# Semáforo del reporte de cumplimiento de pago (pipi/cumplimiento_pago.py --partir-15, dic 2026)
+PUNTUAL, A15, A30, AMAS, SIN = "Puntual", "1 a 15 días", "16 a 30 días", "Más de 30 días", "Sin mensualidades pagadas"
+GRUPOS = [PUNTUAL, A15, A30, AMAS, SIN]
+LIM_15, MES_DIAS = 15, 30
 COLUMNAS = ["Empresa", "Contrato", "Vivienda", "Descri", "Concepto", "montoplan", "FechaPlan", "FechaAplicacion",
             "FolioDeposito", "fechadep", "capital", "montoord", "abocapital", "montodep"]
 
@@ -104,7 +106,7 @@ def grupo(prom) -> str:
     if prom is None:
         return SIN
     r = int(prom + 0.5) if prom >= 0 else -int(-prom + 0.5)   # redondeo como Excel (0.5 → 1)
-    return PUNTUAL if r <= 0 else A30 if r <= 30 else AMAS
+    return PUNTUAL if r <= 0 else A15 if r <= LIM_15 else A30 if r <= MES_DIAS else AMAS
 
 
 def por_lote(r: pl.DataFrame, corte: dt.date, meses: int = 6) -> pl.DataFrame:

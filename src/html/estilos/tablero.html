@@ -97,7 +97,7 @@
 
   /* % pagado: barras horizontales en HTML (una por rango, cifra directa, clic filtra) */
   .cob-barras { display: flex; flex-direction: column; gap: 6px; }
-  .cob-barra-fila { display: grid; grid-template-columns: 120px minmax(0, 1fr) 118px; align-items: center; gap: var(--esp-3); padding: 5px 6px; border: 0; border-radius: var(--radio-s);
+  .cob-barra-fila { display: grid; grid-template-columns: 170px minmax(0, 1fr) 118px; align-items: center; gap: var(--esp-3); padding: 5px 6px; border: 0; border-radius: var(--radio-s);
     background: transparent; font: inherit; color: var(--color-texto); text-align: left; cursor: pointer; }
   .cob-barra-fila:hover { background: var(--color-fondo); }
   .cob-barra-fila[aria-pressed="true"] { background: var(--color-acento-suave); }
@@ -108,25 +108,57 @@
   .cob-barra-cifra { font-weight: 700; font-size: var(--texto-s); text-align: right; }
   .cob-barra-cifra small, .cob-leyenda small { font-weight: 400; color: var(--color-texto-suave); margin-left: 4px; }
 
-  /* puntualidad: barra 100% con huecos de 2 px; el estado va con ícono y texto en la leyenda */
-  .cob-barra { display: flex; gap: 2px; height: 30px; margin: var(--esp-2) 0 var(--esp-3); }
-  .cob-seg { min-width: 3px; border: 0; padding: 0; cursor: pointer; border-radius: 2px; }
-  .cob-seg:first-child { border-radius: 4px 2px 2px 4px; }
-  .cob-seg:last-child { border-radius: 2px 4px 4px 2px; }
-  .cob-seg--bien, .cob-punto--bien { background: var(--estado-bien); }
-  .cob-seg--aviso, .cob-punto--aviso { background: var(--estado-aviso); }
-  .cob-seg--error, .cob-punto--error { background: var(--estado-error); }
-  .cob-seg--neutro, .cob-punto--neutro { background: var(--serie-neutra); }
-  .cob-seg.es-apagado { opacity: .22; }
-  .cob-leyenda { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
-  .cob-leyenda button { width: 100%; display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; align-items: center; gap: var(--esp-2); padding: 6px; border: 0; border-radius: var(--radio-s);
-    background: transparent; font: inherit; font-size: var(--texto-s); color: var(--color-texto); text-align: left; cursor: pointer; }
-  .cob-leyenda button:hover { background: var(--color-fondo); }
-  .cob-leyenda button[aria-pressed="true"] { background: var(--color-acento-suave); }
-  .cob-leyenda .num { font-weight: 700; }
-  .cob-punto { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; color: var(--color-superficie); }
+  /* cumplimiento de pago: semáforo (verde · amarillo · naranja · rojo · gris), siempre con ícono y texto */
+  .cob-punto { width: 22px; height: 22px; border-radius: 50%; display: inline-grid; place-items: center; color: #fff; flex-shrink: 0; }
   .cob-punto .ico { width: 13px; height: 13px; stroke-width: 2.5; }
+  .cob-punto--verde { background: var(--semaforo-verde); }
+  .cob-punto--amarillo { background: var(--semaforo-amarillo); color: var(--semaforo-sobre-amarillo); }
+  .cob-punto--naranja { background: var(--semaforo-naranja); }
+  .cob-punto--rojo { background: var(--semaforo-rojo); }
+  .cob-punto--gris { background: var(--semaforo-gris); }
+  :root[data-theme="dark"] .cob-punto { color: #0a161d; }
   .cob-nota { font-size: var(--texto-xs); color: var(--color-texto-suave); margin-top: var(--esp-2); }
+
+  .cob-tarjetas { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--esp-3); margin-bottom: var(--esp-4); }
+  .cob-tarjeta { display: flex; flex-direction: column; gap: 4px; padding: var(--esp-3) var(--esp-4); border-radius: var(--radio-l); text-align: left; font: inherit; color: var(--color-texto);
+    border: 1px solid var(--color-borde); border-top: 4px solid var(--t-color, var(--color-borde-fuerte)); background: color-mix(in srgb, var(--t-color, transparent) 9%, var(--color-superficie)); }
+  button.cob-tarjeta { cursor: pointer; }
+  button.cob-tarjeta:hover { border-color: var(--t-color); }
+  .cob-tarjeta.es-elegida { box-shadow: 0 0 0 2px var(--t-color); }
+  .cob-tarjeta--navy { --t-color: var(--dato-total); }
+  .cob-tarjeta--verde { --t-color: var(--semaforo-verde); }
+  .cob-tarjeta--amarillo { --t-color: var(--semaforo-amarillo); }
+  .cob-tarjeta--naranja { --t-color: var(--semaforo-naranja); }
+  .cob-tarjeta--rojo { --t-color: var(--semaforo-rojo); }
+  .cob-tarjeta--gris { --t-color: var(--semaforo-gris); }
+  .cob-tarjeta-etiqueta { display: flex; align-items: center; gap: 6px; font-size: var(--texto-2xs); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--color-texto-suave); }
+  .cob-tarjeta-etiqueta .ico { width: 15px; height: 15px; color: var(--t-color); }
+  .cob-tarjeta-valor { font-size: 28px; font-weight: 700; line-height: 1.05; letter-spacing: -.02em; }
+  .cob-tarjeta-nota { font-size: var(--texto-xs); color: var(--color-texto-suave); }
+
+  .cob-sem th { white-space: nowrap; }
+  .cob-sem-th { display: inline-flex; align-items: center; gap: 6px; }
+  .cob-sem-th .cob-punto { width: 18px; height: 18px; }
+  .cob-sem-th .cob-punto .ico { width: 11px; height: 11px; }
+  .cob-sem td.num { padding: 3px; }
+  .cob-sem tbody td:first-child, .cob-sem tfoot td:first-child { white-space: nowrap; font-weight: 600; }
+  .cob-sem-celda { width: 100%; min-height: 38px; border: 0; border-radius: var(--radio-s); font: inherit; font-weight: 700; color: var(--color-texto); cursor: pointer;
+    display: flex; flex-direction: column; align-items: flex-end; justify-content: center; padding: 2px var(--esp-2); line-height: 1.15; font-variant-numeric: tabular-nums;
+    background: color-mix(in srgb, var(--s-color) var(--int), transparent); }
+  .cob-sem-celda small { font-size: var(--texto-2xs); font-weight: 500; color: var(--color-texto-suave); }
+  .cob-sem-celda:hover { outline: 2px solid var(--s-color); outline-offset: -2px; }
+  .cob-sem-celda:disabled { cursor: default; background: transparent; color: var(--color-texto-suave); font-weight: 400; }
+  .cob-sem-celda--verde, .cob-mini-seg--verde { --s-color: var(--semaforo-verde); }
+  .cob-sem-celda--amarillo, .cob-mini-seg--amarillo { --s-color: var(--semaforo-amarillo); }
+  .cob-sem-celda--naranja, .cob-mini-seg--naranja { --s-color: var(--semaforo-naranja); }
+  .cob-sem-celda--rojo, .cob-mini-seg--rojo { --s-color: var(--semaforo-rojo); }
+  .cob-sem-celda--gris, .cob-mini-seg--gris { --s-color: var(--semaforo-gris); }
+  .cob-mini-celda { min-width: 160px; }
+  .cob-mini { display: flex; gap: 2px; height: 14px; }
+  .cob-mini-seg { min-width: 2px; background: var(--s-color); border-radius: 2px; }
+  .cob-sem-etq { display: inline-flex; align-items: center; gap: 6px; font-size: var(--texto-xs); font-weight: 600; white-space: nowrap; }
+  .cob-sem-etq .cob-punto { width: 18px; height: 18px; }
+  .cob-sem-etq .cob-punto .ico { width: 11px; height: 11px; }
 
   /* plaza × rango: intensidad de un solo tono (más lotes = más oscuro) */
   .cob-matriz td, .cob-matriz th { text-align: right; }
@@ -170,7 +202,7 @@
   .cob-lista b { color: var(--color-texto); }
 
   @media (max-width: 760px) {
-    .cob-barra-fila { grid-template-columns: 96px minmax(0, 1fr) 96px; }
+    .cob-barra-fila { grid-template-columns: 120px minmax(0, 1fr) 96px; }
     .cob-buscar input { width: 140px; }
   }
 }
