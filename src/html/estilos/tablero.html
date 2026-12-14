@@ -153,7 +153,9 @@
   .cob-sem-celda--naranja, .cob-mini-seg--naranja { --s-color: var(--semaforo-naranja); }
   .cob-sem-celda--rojo, .cob-mini-seg--rojo { --s-color: var(--semaforo-rojo); }
   .cob-sem-celda--gris, .cob-mini-seg--gris { --s-color: var(--semaforo-gris); }
-  .cob-mini-celda { min-width: 160px; }
+  .cob-mini-celda { min-width: 120px; }
+  .cob-sem-celda { min-width: 64px; }
+  @media (max-width: 1400px) { .cob-sem th:last-child, .cob-sem td:last-child { display: none; } }
   .cob-mini { display: flex; gap: 2px; height: 14px; }
   .cob-mini-seg { min-width: 2px; background: var(--s-color); border-radius: 2px; }
   .cob-sem-etq { display: inline-flex; align-items: center; gap: 6px; font-size: var(--texto-xs); font-weight: 600; white-space: nowrap; }
@@ -186,7 +188,11 @@
   .cob-tabla th button .ico { width: 13px; height: 13px; }
   .cob-tabla .izq, .cob-tabla th.izq { text-align: left; }
   .cob-tabla td { vertical-align: top; white-space: nowrap; }
-  .cob-tabla td:nth-child(2) { white-space: normal; min-width: 180px; max-width: 260px; }
+  .cob-tabla th { white-space: normal; vertical-align: bottom; line-height: 1.25; }
+  .cob-tabla td.izq { white-space: normal; }
+  .cob-tabla td:first-child { min-width: 170px; }
+  .cob-lote { white-space: normal; text-align: left; }
+  .cob-panel-angosto .cob-barras { max-width: 860px; }
   .cob-lote { border: 0; background: none; padding: 0; font: inherit; font-weight: 600; color: var(--color-primario-texto); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
   .cob-paginas { display: flex; justify-content: center; align-items: center; gap: var(--esp-3); }
   .cob-paginas:empty { display: none; }
@@ -202,5 +208,45 @@
     .cob-barra-fila { grid-template-columns: 120px minmax(0, 1fr) 96px; }
     .cob-buscar input { width: 140px; }
   }
+
+  /* ---------- Cobranza · pestañas, filtros y piezas de detalle ---------- */
+  .cob-pestanas { margin-bottom: 0; }
+  .cob-pestanas .pestana { display: inline-flex; align-items: center; gap: 8px; font-size: var(--texto-m); padding-block: 12px; }
+  .cob-pestanas .pestana .ico { width: 17px; height: 17px; }
+  .cob-barra-filtros { position: sticky; top: 0; z-index: 5; display: flex; flex-direction: column; gap: var(--esp-2);
+    padding: var(--esp-3) 0; background: var(--color-fondo); border-bottom: 1px solid var(--color-borde); }
+  .cob-sep { width: 1px; align-self: stretch; background: var(--color-borde-fuerte); margin: 4px var(--esp-1); }
+  .cob-guia { font-size: var(--texto-s); color: var(--color-texto-suave); display: flex; gap: 8px; align-items: flex-start; }
+  .cob-guia::before { content: "i"; flex-shrink: 0; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 700; font-style: italic;
+    background: var(--color-acento-suave); color: var(--color-acento-hover); }
+  #cob-panel { display: flex; flex-direction: column; gap: var(--esp-5); }
+  .cob-ir { display: inline-flex; align-items: center; gap: 4px; border: 0; background: none; padding: 0; font: inherit; font-weight: 600; color: var(--color-primario-texto); cursor: pointer; }
+  .cob-ir:hover { text-decoration: underline; }
+  .cob-ir .ico { width: 14px; height: 14px; }
+  .cob-activos .cob-ir { margin-left: auto; font-size: var(--texto-s); }
+  .cob-barra-fila:disabled { cursor: default; }
+  .cob-barra-fila:disabled:hover { background: transparent; }
+  .cob-barra-valor--verde { background: var(--semaforo-verde); }
+  .cob-barra-valor--amarillo { background: var(--semaforo-amarillo); }
+  .cob-barra-valor--naranja { background: var(--semaforo-naranja); }
+  .cob-barra-valor--rojo { background: var(--semaforo-rojo); }
+  .cob-punto--chico { width: 18px; height: 18px; }
+  .cob-punto--chico .ico { width: 11px; height: 11px; }
+  .cob-pct { font-weight: 700; }
+  .cob-pct--verde { color: var(--semaforo-verde); }
+  .cob-pct--rojo { color: var(--semaforo-rojo); }
+
+  /* escalera «¿qué tan listos están para una casa?» */
+  .cob-escalera { display: flex; flex-direction: column; gap: 4px; }
+  .cob-escalon { display: grid; grid-template-columns: minmax(0, 1fr) auto 56px; grid-template-areas: "n v p" "b b b"; align-items: center; gap: 2px var(--esp-3);
+    padding: 8px 10px; border: 0; border-radius: var(--radio-s); background: transparent; font: inherit; color: var(--color-texto); text-align: left; cursor: pointer; }
+  button.cob-escalon:hover { background: var(--color-fondo); }
+  .cob-escalon > span:first-child { grid-area: n; display: inline-flex; align-items: center; gap: 6px; font-size: var(--texto-s); }
+  .cob-escalon > span:first-child .ico { width: 14px; height: 14px; color: var(--color-texto-suave); }
+  .cob-escalon b { grid-area: v; font-size: var(--texto-m); }
+  .cob-escalon small { grid-area: p; text-align: right; color: var(--color-texto-suave); font-size: var(--texto-xs); }
+  .cob-escalon-barra { grid-area: b; height: 8px; border-radius: 4px; background: var(--dato-rejilla); overflow: hidden; }
+  .cob-escalon-barra > span { display: block; height: 100%; background: var(--dato-total); border-radius: 4px; }
+  .cob-escalon--inicio { font-weight: 600; border-bottom: 1px solid var(--color-borde); border-radius: 0; padding-bottom: 10px; }
 }
 </style>

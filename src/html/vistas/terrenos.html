@@ -1,7 +1,9 @@
 <!--
-  Cobranza · Terrenos con 50% o más pagado (posibles clientes de casa). Una pantalla:
-  ceja de cortes y switch de fecha → 4 cifras → cumplimiento de pago (semáforo) → % pagado y vencidas hoy → plaza × rango → lotes.
-  Todo responde a los filtros; el switch decide con qué fecha se mide la puntualidad (depósito o aplicación).
+  Cobranza · Terrenos con 50% o más pagado (posibles clientes de casa), en pestañas:
+    Resumen · Cumplimiento de pago · Plazas y desarrollos · Clientes · Lotes
+  Arriba: cortes y el switch de fecha (depósito | aplicación). Debajo de las pestañas, los filtros:
+  los generales (plaza, desarrollo, % pagado) en todas; cada pestaña agrega los suyos. Los filtros
+  se conservan al cambiar de pestaña y siempre se ven como etiquetas.
 -->
 <section class="vista tablero cob" data-vista="terrenos" hidden>
   <header class="cob-cabeza">
@@ -15,48 +17,13 @@
     </div>
   </header>
 
-  <div id="cob-cuerpo">
-    <section class="t-kpis" id="cob-kpis" aria-label="Cifras de los terrenos filtrados"></section>
-
-    <article class="t-panel">
-      <h2 class="t-panel-titulo">Cumplimiento de pago · cómo pagan, según cuánto han pagado</h2>
-      <p class="t-panel-sub" id="cob-sem-sub"></p>
-      <div class="cob-tarjetas" id="cob-sem-tarjetas"></div>
-      <div class="tabla-envoltura" id="cob-sem-matriz"></div>
-      <p class="cob-nota" id="cob-sem-nota"></p>
-    </article>
-
-    <div class="t-rejilla">
-      <article class="t-panel">
-        <h2 class="t-panel-titulo">% pagado</h2>
-        <p class="t-panel-sub">Lotes por rango de capital pagado. Clic en una barra para filtrar.</p>
-        <div id="cob-g-rangos" role="img"></div>
-      </article>
-      <article class="t-panel">
-        <h2 class="t-panel-titulo">Vencidas hoy</h2>
-        <p class="t-panel-sub">Mensualidades vencidas sin pagar al corte del reporte de TI. Clic en una barra para filtrar.</p>
-        <div id="cob-g-vencidas" role="img"></div>
-      </article>
-    </div>
-
-    <article class="t-panel">
-      <h2 class="t-panel-titulo">Lotes por plaza y % pagado</h2>
-      <p class="t-panel-sub">Clic en una celda para ver esos lotes.</p>
-      <div class="tabla-envoltura" id="cob-matriz"></div>
-    </article>
-
-    <article class="t-panel" id="cob-lotes">
-      <div class="cob-lotes-cabeza">
-        <div>
-          <h2 class="t-panel-titulo">Lotes</h2>
-          <p class="t-panel-sub" id="cob-lotes-sub"></p>
-        </div>
-        <button class="boton boton--secundario" id="cob-csv"><i data-lucide="download" class="ico"></i>Descargar CSV</button>
-      </div>
-      <div class="cob-filtros" id="cob-filtros" role="group" aria-label="Filtros de lotes"></div>
+  <div id="cob-cuerpo" hidden>
+    <div class="pestanas cob-pestanas" id="cob-pestanas" role="tablist" aria-label="Secciones de Terrenos"></div>
+    <div class="cob-barra-filtros">
+      <div class="cob-filtros" id="cob-filtros" role="group" aria-label="Filtros"></div>
       <div class="cob-activos" id="cob-activos"></div>
-      <div class="tabla-envoltura"><table class="tabla-reporte cob-tabla" id="cob-tabla"></table></div>
-      <nav class="cob-paginas" id="cob-paginas" aria-label="Páginas"></nav>
-    </article>
+    </div>
+    <p class="cob-guia" id="cob-guia"></p>
+    <div id="cob-panel" role="tabpanel"></div>
   </div>
 </section>

@@ -1,22 +1,26 @@
 <script>
-// Cobranza · Terrenos con 50% o más pagado. Todo se filtra en memoria (unos 26 mil lotes); la tabla pinta
-// solo la página visible. El switch Depósito | Aplicación cambia qué columnas de puntualidad se leen
-// (las dos vienen calculadas del job: tools/cobranza/puntualidad.py); no se recalcula nada aquí.
+// Cobranza · Terrenos con 50% o más pagado, en pestañas (Resumen · Cumplimiento · Plazas y desarrollos ·
+// Clientes · Lotes). Todo se filtra en memoria (unos 26 mil lotes) y cada clic en una barra, tarjeta o celda
+// filtra todas las pestañas (como Power BI). Las tablas pintan solo la página visible.
+// El switch Depósito | Aplicación cambia qué columnas de puntualidad se leen (las dos vienen del job:
+// tools/cobranza/puntualidad.py); aquí no se recalcula nada.
 const VistaTerrenos = (function () {
   const $ = (id) => document.getElementById(id);
   const { esc, moneda, numero, pct } = Formato;
+  const M = (x) => Formato.m(x);
   const POR_PAGINA = 50;
+
   // Semáforo del reporte de cumplimiento de pago (pipi/cumplimiento_pago.py, dic 2026): mismos cortes y colores
   const GRUPOS = [
     { clave: 'Puntual', nombre: 'Puntual', nota: 'en su fecha o antes', corto: 'Puntual', tono: 'verde', icono: 'check-circle-2' },
     { clave: '1 a 15 días', nombre: 'Atrasado', nota: '1 a 15 días', corto: '1 a 15 días', tono: 'amarillo', icono: 'clock' },
     { clave: '16 a 30 días', nombre: 'Atrasado', nota: '16 a 30 días', corto: '16 a 30 días', tono: 'naranja', icono: 'alarm-clock' },
     { clave: 'Más de 30 días', nombre: 'Atrasado', nota: 'más de 30 días', corto: 'Más de 30 días', tono: 'rojo', icono: 'alert-triangle' },
-    { clave: 'Sin mensualidades pagadas', nombre: 'Sin mensualidades', nota: 'pagadas en la ventana', corto: 'Sin pagos', tono: 'gris', icono: 'minus-circle' },
+    { clave: 'Sin mensualidades pagadas', nombre: 'Sin pagos', nota: 'en los últimos 6 meses', corto: 'Sin pagos', tono: 'gris', icono: 'minus-circle' },
   ];
   const SIN_PAGOS = GRUPOS[4].clave;
   const LIQUIDADO = '100% (liquidado)';
-  // «Vencidas hoy»: los mismos cortes del selector del reporte de cumplimiento (MESES ADEUDO del reporte de TI)
+  // «Vencidas hoy»: los cortes del selector del reporte de cumplimiento (MESES ADEUDO del reporte de TI)
   const ADEUDO = [
     { clave: '0', nombre: 'Al corriente', es: (n) => n <= 0 },
     { clave: '1', nombre: '1 mes vencido', es: (n) => n === 1 },
@@ -24,24 +28,91 @@ const VistaTerrenos = (function () {
     { clave: '3', nombre: '3 a 6 meses vencidos', es: (n) => n >= 3 && n <= 6 },
     { clave: '7', nombre: 'Más de 6 meses vencidos', es: (n) => n > 6 },
   ];
-  const FILTROS = [
-    { clave: 'plaza', nombre: 'Plaza' },
-    { clave: 'desarrollo', nombre: 'Desarrollo' },
-    { clave: 'rango', nombre: '% pagado' },
-    { clave: 'estatus', nombre: 'Estatus' },
-    { clave: 'grupo', nombre: 'Puntualidad' },
-    { clave: 'adeudo', nombre: 'Vencidas hoy' },
-    { clave: 'obra', nombre: 'Obra en el lote' },
-    { clave: 'urbanizado', nombre: 'Urbanizado' },
-    { clave: 'escriturar', nombre: 'Listo para escriturar' },
+  // Retraso promedio en días (con la fecha elegida), para ver la distribución
+  const RETRASO = [
+    { clave: 'a16', nombre: '16 días o más antes', es: (d) => d <= -16, tono: 'verde' },
+    { clave: 'a1', nombre: '1 a 15 días antes', es: (d) => d < 0, tono: 'verde' },
+    { clave: 'd0', nombre: 'El mismo día', es: (d) => d === 0, tono: 'verde' },
+    { clave: 't5', nombre: '1 a 5 días tarde', es: (d) => d <= 5, tono: 'amarillo' },
+    { clave: 't15', nombre: '6 a 15 días tarde', es: (d) => d <= 15, tono: 'amarillo' },
+    { clave: 't30', nombre: '16 a 30 días tarde', es: (d) => d <= 30, tono: 'naranja' },
+    { clave: 't60', nombre: '31 a 60 días tarde', es: (d) => d <= 60, tono: 'rojo' },
+    { clave: 't90', nombre: '61 a 90 días tarde', es: (d) => d <= 90, tono: 'rojo' },
+    { clave: 'tmas', nombre: 'Más de 90 días tarde', es: () => true, tono: 'rojo' },
   ];
-  const v = { datos: null, error: null, fecha: localStorage.getItem('cob-fecha') === 'apl' ? 'apl' : 'dep', f: {}, buscar: '', pagina: 0, orden: { col: 'pct', asc: true }, iniciada: false };
+  const EDAD = [
+    { clave: 'e18', nombre: '18 a 29 años', es: (e) => e < 30 },
+    { clave: 'e30', nombre: '30 a 39 años', es: (e) => e < 40 },
+    { clave: 'e40', nombre: '40 a 49 años', es: (e) => e < 50 },
+    { clave: 'e50', nombre: '50 a 59 años', es: (e) => e < 60 },
+    { clave: 'e60', nombre: '60 a 69 años', es: (e) => e < 70 },
+    { clave: 'e70', nombre: '70 años o más', es: () => true },
+  ];
+  const NLOTES = [
+    { clave: '1', nombre: '1 lote' }, { clave: '2', nombre: '2 lotes' }, { clave: '3', nombre: '3 o más lotes' },
+  ];
 
+  // Filtros: los generales salen en todas las pestañas; cada pestaña agrega los suyos
+  const FILTROS = {
+    plaza: { nombre: 'Plaza' },
+    desarrollo: { nombre: 'Desarrollo' },
+    condominio: { nombre: 'Condominio' },
+    rango: { nombre: '% pagado' },
+    grupo: { nombre: 'Puntualidad', lista: () => GRUPOS.map((g) => ({ clave: g.clave, nombre: g.corto })) },
+    retraso: { nombre: 'Retraso promedio', lista: () => RETRASO },
+    adeudo: { nombre: 'Vencidas hoy', lista: () => ADEUDO },
+    estatus: { nombre: 'Estatus' },
+    entregado: { nombre: 'Lote entregado' },
+    obra: { nombre: 'Obra en el lote' },
+    urbanizado: { nombre: 'Urbanizado' },
+    escriturar: { nombre: 'Listo para escriturar' },
+    edad: { nombre: 'Edad del cliente', lista: () => EDAD.concat([{ clave: 'sd', nombre: 'Sin dato' }]) },
+    nlotes: { nombre: 'Lotes del cliente', lista: () => NLOTES },
+  };
+  const GENERALES = ['plaza', 'desarrollo', 'rango'];
+  const PESTANAS = [
+    { clave: 'resumen', nombre: 'Resumen', icono: 'layout-dashboard', filtros: [], buscar: false,
+      guia: 'Vista rápida. Da clic en cualquier barra o tarjeta para filtrar: el filtro se queda al cambiar de pestaña.' },
+    { clave: 'cumplimiento', nombre: 'Cumplimiento de pago', icono: 'traffic-cone', filtros: ['grupo', 'retraso', 'adeudo', 'estatus'], buscar: false,
+      guia: 'Cómo pagan los lotes que todavía deben: semáforo con su retraso promedio de los últimos 6 meses, con la fecha que elijas arriba (depósito o aplicación).' },
+    { clave: 'plazas', nombre: 'Plazas y desarrollos', icono: 'map', filtros: ['condominio', 'grupo', 'adeudo'], buscar: false,
+      guia: 'Dónde están los lotes. Clic en un desarrollo para ver sus condominios; clic en una celda para filtrar.' },
+    { clave: 'clientes', nombre: 'Clientes', icono: 'users', filtros: ['nlotes', 'edad', 'grupo', 'adeudo'], buscar: true,
+      guia: 'Un renglón por cliente con todos sus lotes de 50%+ (se agrupan por nombre). Clic en el nombre para ver sus lotes.' },
+    { clave: 'lotes', nombre: 'Lotes', icono: 'list', filtros: ['condominio', 'estatus', 'grupo', 'retraso', 'adeudo', 'entregado', 'obra', 'urbanizado', 'escriturar', 'edad', 'nlotes'], buscar: true,
+      guia: 'La lista completa. Clic en un lote para ver sus mensualidades y depósitos; descarga lo filtrado en CSV.' },
+  ];
+
+  const guardada = localStorage.getItem('cob-pestana');
+  const v = {
+    datos: null, fecha: localStorage.getItem('cob-fecha') === 'apl' ? 'apl' : 'dep', f: {}, buscar: '',
+    pestana: PESTANAS.some((p) => p.clave === guardada) ? guardada : 'resumen',
+    tablas: {},   // orden y página de cada tabla: { lotes: {col, asc, pagina}, … }
+  };
+
+  // ---------- valores derivados ----------
   const campo = (k) => k + '_' + v.fecha;                 // prom_dep / prom_apl…
-  const grupoDe = (r) => r[campo('grupo')] || 'Sin mensualidades pagadas';
-  const valorFiltro = (r, k) => (k === 'grupo' ? grupoDe(r) : k === 'adeudo' ? (ADEUDO.find((a) => a.es(r.meses_adeudo || 0)) || ADEUDO[0]).clave : r[k] == null || r[k] === '' ? '(vacío)' : String(r[k]));
+  const grupoDe = (r) => r[campo('grupo')] || SIN_PAGOS;
+  const edadValida = (r) => (r.edad != null && r.edad >= 18 && r.edad <= 100 ? r.edad : null);
+  const nLotes = (r) => (r.otros_lotes || 0) + 1;
+  function valorFiltro(r, k) {
+    switch (k) {
+      case 'grupo': return grupoDe(r);
+      case 'adeudo': return ADEUDO.find((a) => a.es(r.meses_adeudo || 0)).clave;
+      case 'retraso': { const d = r[campo('prom')]; if (d == null) return null; const x = Math.round(d); return RETRASO.find((b) => b.es(x)).clave; }
+      case 'edad': { const e = edadValida(r); return e == null ? 'sd' : EDAD.find((b) => b.es(e)).clave; }
+      case 'nlotes': { const n = nLotes(r); return n >= 3 ? '3' : String(n); }
+      default: return r[k] == null || r[k] === '' ? '(vacío)' : String(r[k]);
+    }
+  }
+  const nombreValor = (k, x) => { const L = FILTROS[k].lista; const e = L && L().find((o) => o.clave === x); return e ? e.nombre : x; };
   const fechaCorta = (iso) => (iso ? new Date(iso.length > 10 ? iso : iso + 'T12:00:00').toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric' }) : '—');
   const dias = (d) => (d == null ? '—' : (d > 0 ? '+' : '') + Formato.numero(d));
+  const suma = (lista, k) => lista.reduce((s, r) => s + (r[k] || 0), 0);
+  const conSaldo = (lista) => lista.filter((r) => r.rango !== LIQUIDADO);
+  const punto = (g, chico) => '<span class="cob-punto cob-punto--' + g.tono + (chico ? ' cob-punto--chico' : '') + '"><i data-lucide="' + g.icono + '" class="ico"></i></span>';
+  const etiquetaGrupo = (clave) => { const g = GRUPOS.find((x) => x.clave === clave); return '<span class="cob-sem-etq">' + punto(g, true) + esc(g.corto) + '</span>'; };
+  const porGrupo = (lista) => { const n = Object.fromEntries(GRUPOS.map((g) => [g.clave, 0])); lista.forEach((r) => { n[grupoDe(r)]++; }); return n; };
 
   // ---------- filtrado ----------
   function filtradas(sin) {
@@ -52,187 +123,290 @@ const VistaTerrenos = (function () {
       return true;
     });
   }
-  function filtrar(k, valor) {
-    if (valor == null || v.f[k] === valor) delete v.f[k]; else v.f[k] = valor;
-    if (k === 'plaza') delete v.f.desarrollo;
-    v.pagina = 0;
+  function poner(cambios) {
+    Object.entries(cambios).forEach(([k, x]) => { if (x == null) delete v.f[k]; else v.f[k] = x; });
+    if ('plaza' in cambios) { delete v.f.desarrollo; delete v.f.condominio; }
+    if ('desarrollo' in cambios) delete v.f.condominio;
+    Object.values(v.tablas).forEach((t) => { t.pagina = 0; });
     pintarTodo();
   }
+  const filtrar = (k, x) => poner({ [k]: v.f[k] === x ? null : x });
 
-  // ---------- piezas ----------
-  function kpis(fs) {
-    const clientes = new Set(fs.map((r) => r.cliente)).size;
-    const precio = fs.reduce((s, r) => s + r.precio, 0), saldo = fs.reduce((s, r) => s + r.saldo, 0);
-    const t = (clase, etiqueta, valor, nota, titulo) => '<div class="t-kpi t-kpi--' + clase + '"' + (titulo ? ' title="' + esc(titulo) + '"' : '') + '><span class="t-kpi-etiqueta">' + etiqueta + '</span>' +
-      '<span class="t-kpi-valor num">' + valor + '</span><span class="t-kpi-nota">' + nota + '</span></div>';
-    $('cob-kpis').innerHTML =
-      t('neto', 'Lotes', numero(fs.length), 'Terrenos sin casa con 50% o más de capital pagado') +
-      t('clientes', 'Clientes', numero(clientes), numero(fs.length - clientes) + ' lotes son de clientes con más de uno') +
-      t('otros', 'Precio (capital)', Formato.m(precio), 'Capital pagado + pendiente', moneda(precio)) +
-      t('conta', 'Saldo insoluto', Formato.m(saldo), 'Capital pendiente de pago', moneda(saldo));
+  // ---------- piezas reutilizables ----------
+  function panel(titulo, sub, cuerpo, extra) {
+    return '<article class="t-panel' + (extra || '') + '"><h2 class="t-panel-titulo">' + titulo + '</h2>' + (sub ? '<p class="t-panel-sub">' + sub + '</p>' : '') + cuerpo + '</article>';
   }
-
-  /** Barras horizontales en HTML: [{clave, nombre, n}], clic filtra por k. */
-  function barras(el, items, k, total, titulo) {
+  /** Barras horizontales: items [{clave, nombre, n, tono?, nota?}]; clic filtra por k (si k). */
+  function barras(items, k, total) {
     const max = Math.max(1, ...items.map((x) => x.n));
-    el.setAttribute('aria-label', titulo + ': ' + items.map((x) => x.nombre + ' ' + x.n).join(', '));
-    el.innerHTML = '<div class="cob-barras">' + items.map((x) =>
-      '<button class="cob-barra-fila' + (v.f[k] != null && v.f[k] !== x.clave ? ' es-apagado' : '') + '" data-valor="' + esc(x.clave) + '" aria-pressed="' + (v.f[k] === x.clave) + '">' +
-      '<span class="cob-barra-nombre">' + esc(x.nombre) + '</span><span class="cob-barra-pista"><span class="cob-barra-valor" style="width:' + (x.n / max * 100).toFixed(1) + '%"></span></span>' +
-      '<span class="cob-barra-cifra num">' + numero(x.n) + ' <small>' + pct(x.n / Math.max(1, total)) + '</small></span></button>').join('') + '</div>';
-    el.querySelectorAll('[data-valor]').forEach((b) => { b.onclick = () => filtrar(k, b.dataset.valor); });
+    return '<div class="cob-barras">' + items.map((x) =>
+      '<button class="cob-barra-fila' + (k && v.f[k] != null && v.f[k] !== x.clave ? ' es-apagado' : '') + '"' + (k ? ' data-filtro="' + k + '" data-valor="' + esc(x.clave) + '" aria-pressed="' + (v.f[k] === x.clave) + '"' : ' disabled') + '>' +
+      '<span class="cob-barra-nombre">' + esc(x.nombre) + '</span><span class="cob-barra-pista"><span class="cob-barra-valor' + (x.tono ? ' cob-barra-valor--' + x.tono : '') + '" style="width:' + (x.n / max * 100).toFixed(1) + '%"></span></span>' +
+      '<span class="cob-barra-cifra num">' + numero(x.n) + ' <small>' + (x.nota != null ? x.nota : pct(x.n / Math.max(1, total))) + '</small></span></button>').join('') + '</div>';
   }
-  function rangos(fs) {
-    const n = Object.fromEntries(v.datos.meta.rangos.map((x) => [x, 0]));
-    fs.forEach((r) => { n[r.rango]++; });
-    barras($('cob-g-rangos'), v.datos.meta.rangos.map((x) => ({ clave: x, nombre: x, n: n[x] })), 'rango', fs.length, 'Lotes por % pagado');
+  function kpi(clase, etiqueta, valor, nota, titulo) {
+    return '<div class="t-kpi t-kpi--' + clase + '"' + (titulo ? ' title="' + esc(titulo) + '"' : '') + '><span class="t-kpi-etiqueta">' + etiqueta + '</span>' +
+      '<span class="t-kpi-valor num">' + valor + '</span><span class="t-kpi-nota">' + nota + '</span></div>';
   }
-  function vencidas(fs) {
-    const n = Object.fromEntries(ADEUDO.map((a) => [a.clave, 0]));
-    fs.forEach((r) => { n[valorFiltro(r, 'adeudo')]++; });
-    barras($('cob-g-vencidas'), ADEUDO.map((a) => ({ clave: a.clave, nombre: a.nombre, n: n[a.clave] })), 'adeudo', fs.length, 'Lotes por mensualidades vencidas hoy');
+  /** Tarjetas del semáforo (lotes con saldo). */
+  function tarjetasSemaforo(con) {
+    const tot = porGrupo(con), N = Math.max(1, con.length);
+    const saldoDe = (g) => con.filter((r) => grupoDe(r) === g).reduce((s, r) => s + r.saldo, 0);
+    return '<div class="cob-tarjetas"><div class="cob-tarjeta cob-tarjeta--navy"><span class="cob-tarjeta-etiqueta"><i data-lucide="layers" class="ico"></i>Lotes que todavía deben</span>' +
+      '<span class="cob-tarjeta-valor num">' + numero(con.length) + '</span><span class="cob-tarjeta-nota">' + M(suma(con, 'saldo')) + ' de saldo insoluto</span></div>' +
+      GRUPOS.filter((g) => g.clave !== SIN_PAGOS || tot[SIN_PAGOS]).map((g) =>
+        '<button class="cob-tarjeta cob-tarjeta--' + g.tono + (v.f.grupo === g.clave ? ' es-elegida' : '') + '" data-filtro="grupo" data-valor="' + esc(g.clave) + '" aria-pressed="' + (v.f.grupo === g.clave) + '">' +
+        '<span class="cob-tarjeta-etiqueta"><i data-lucide="' + g.icono + '" class="ico"></i>' + esc(g.clave === 'Puntual' ? 'Pagan puntual' : g.clave === SIN_PAGOS ? 'Sin pagos en 6 meses' : 'Atrasados ' + g.nota) + '</span>' +
+        '<span class="cob-tarjeta-valor num">' + pct(tot[g.clave] / N) + '</span>' +
+        '<span class="cob-tarjeta-nota">' + numero(tot[g.clave]) + ' lotes · ' + M(saldoDe(g.clave)) + ' de saldo</span></button>').join('') + '</div>';
+  }
+  /** Matriz «renglones × semáforo» con % del renglón, lotes, saldo y barrita. filas: [{nombre, lista, filtro: {k: valor}}]. */
+  function matrizSemaforo(titulo, filas, total) {
+    const fila = (f, esTotal) => {
+      const n = porGrupo(f.lista), L = Math.max(1, f.lista.length);
+      const celdas = GRUPOS.map((g) => {
+        const p = n[g.clave] / L;
+        const filtro = JSON.stringify(Object.assign({}, f.filtro || {}, { grupo: g.clave }));
+        return '<td class="num"><button class="cob-sem-celda cob-sem-celda--' + g.tono + '" style="--int:' + Math.round(8 + p * 52) + '%" data-poner="' + esc(filtro) + '"' +
+          (n[g.clave] ? '' : ' disabled') + ' title="' + esc(numero(n[g.clave]) + ' lotes · ' + moneda(f.lista.filter((r) => grupoDe(r) === g.clave).reduce((s, r) => s + r.saldo, 0)) + ' de saldo') + '">' +
+          (f.lista.length ? pct(p) : '—') + '<small>' + numero(n[g.clave]) + '</small></button></td>';
+      }).join('');
+      const barra = '<div class="cob-mini">' + GRUPOS.filter((g) => n[g.clave]).map((g) => '<span class="cob-mini-seg cob-mini-seg--' + g.tono + '" style="flex-grow:' + n[g.clave] + '" title="' + esc(g.corto + ': ' + numero(n[g.clave])) + '"></span>').join('') + '</div>';
+      return '<tr' + (esTotal ? ' class="fila-subtotal"' : '') + '><td>' + esc(f.nombre) + '</td><td class="num">' + numero(f.lista.length) + '</td>' + celdas +
+        '<td class="num">' + M(suma(f.lista, 'saldo')) + '</td><td class="cob-mini-celda">' + barra + '</td></tr>';
+    };
+    return '<div class="tabla-envoltura"><table class="tabla-reporte cob-sem"><thead><tr><th>' + esc(titulo) + '</th><th>Lotes</th>' +
+      GRUPOS.map((g) => '<th><span class="cob-sem-th">' + punto(g, true) + esc(g.corto) + '</span></th>').join('') +
+      '<th>Saldo insoluto</th><th>Cómo se reparte</th></tr></thead><tbody>' + filas.filter((f) => f.lista.length).map((f) => fila(f)).join('') + '</tbody>' +
+      (total ? '<tfoot>' + fila(total, true) + '</tfoot>' : '') + '</table></div>';
   }
 
   /**
-   * Cumplimiento de pago (como el reporte de diciembre): solo lotes con saldo (los liquidados ya no tienen
-   * mensualidades). Tarjetas por grupo del semáforo y matriz nivel de % pagado × grupo, con su saldo.
+   * Tabla ordenable y paginada. cols: [{k, n, t: 'n'|'s', izq, f(r), orden(r)}]. Guarda orden y página en v.tablas[id].
    */
-  function semaforo(fs) {
-    const m = v.datos.meta;
-    const con = fs.filter((r) => r.rango !== LIQUIDADO);
-    const niveles = m.rangos.filter((x) => x !== LIQUIDADO);
-    const cuenta = (lista) => { const n = Object.fromEntries(GRUPOS.map((g) => [g.clave, 0])); lista.forEach((r) => { n[grupoDe(r)]++; }); return n; };
-    const tot = cuenta(con);
-    const saldoDe = (lista, g) => lista.filter((r) => grupoDe(r) === g).reduce((s, r) => s + r.saldo, 0);
-    const N = Math.max(1, con.length);
-    $('cob-sem-sub').textContent = 'Lotes con saldo, por su retraso promedio entre el vencimiento de cada mensualidad pagada y la fecha de ' +
-      (v.fecha === 'dep' ? 'depósito' : 'aplicación') + ' (vencimientos del ' + fechaCorta(m.ventana_desde) + ' al ' + fechaCorta(m.corte_neodata) + '). Clic para filtrar.';
-    const tarjeta = (g) => '<button class="cob-tarjeta cob-tarjeta--' + g.tono + (v.f.grupo === g.clave ? ' es-elegida' : '') + '" data-grupo="' + esc(g.clave) + '" aria-pressed="' + (v.f.grupo === g.clave) + '">' +
-      '<span class="cob-tarjeta-etiqueta"><i data-lucide="' + g.icono + '" class="ico"></i>' + esc(g.clave === 'Puntual' ? 'Pagan puntual' : g.clave === SIN_PAGOS ? 'Sin pagos en 6 meses' : 'Atrasados ' + g.nota) + '</span>' +
-      '<span class="cob-tarjeta-valor num">' + pct(tot[g.clave] / N) + '</span>' +
-      '<span class="cob-tarjeta-nota">' + numero(tot[g.clave]) + ' lotes · ' + Formato.m(saldoDe(con, g.clave)) + ' de saldo</span></button>';
-    $('cob-sem-tarjetas').innerHTML = '<div class="cob-tarjeta cob-tarjeta--navy"><span class="cob-tarjeta-etiqueta"><i data-lucide="layers" class="ico"></i>Lotes con saldo</span>' +
-      '<span class="cob-tarjeta-valor num">' + numero(con.length) + '</span><span class="cob-tarjeta-nota">' + Formato.m(con.reduce((s, r) => s + r.saldo, 0)) + ' de saldo insoluto</span></div>' +
-      GRUPOS.filter((g) => g.clave !== SIN_PAGOS || tot[SIN_PAGOS]).map(tarjeta).join('');
-    const fila = (nombre, lista, rango) => {
-      const n = cuenta(lista), L = Math.max(1, lista.length);
-      const celdas = GRUPOS.map((g) => {
-        const p = n[g.clave] / L;
-        return '<td class="num"><button class="cob-sem-celda cob-sem-celda--' + g.tono + '" style="--int:' + Math.round(12 + p * 70) + '%" data-grupo="' + esc(g.clave) + '"' + (rango ? ' data-rango="' + esc(rango) + '"' : '') +
-          (n[g.clave] ? '' : ' disabled') + ' title="' + esc(numero(n[g.clave]) + ' lotes · ' + moneda(saldoDe(lista, g.clave))) + '">' + (lista.length ? pct(p) : '—') + '<small>' + numero(n[g.clave]) + '</small></button></td>';
-      }).join('');
-      const barra = '<div class="cob-mini">' + GRUPOS.filter((g) => n[g.clave]).map((g) => '<span class="cob-mini-seg cob-mini-seg--' + g.tono + '" style="flex-grow:' + n[g.clave] + '"></span>').join('') + '</div>';
-      return '<tr' + (rango ? '' : ' class="fila-subtotal"') + '><td>' + esc(nombre) + '</td><td class="num">' + numero(lista.length) + '</td>' + celdas +
-        '<td class="num">' + Formato.m(lista.reduce((s, r) => s + r.saldo, 0)) + '</td><td class="cob-mini-celda">' + barra + '</td></tr>';
-    };
-    $('cob-sem-matriz').innerHTML = '<table class="tabla-reporte cob-sem"><thead><tr><th>Pagado</th><th>Lotes</th>' +
-      GRUPOS.map((g) => '<th><span class="cob-sem-th"><span class="cob-punto cob-punto--' + g.tono + '"><i data-lucide="' + g.icono + '" class="ico"></i></span>' + esc(g.corto) + '</span></th>').join('') +
-      '<th>Saldo insoluto</th><th>Cómo se reparte</th></tr></thead><tbody>' +
-      niveles.slice().reverse().map((x) => fila('Pagó ' + x, con.filter((r) => r.rango === x), x)).join('') + '</tbody><tfoot>' + fila('Total con saldo', con, null) + '</tfoot></table>';
-    document.querySelectorAll('#cob-sem-tarjetas [data-grupo]').forEach((b) => { b.onclick = () => filtrar('grupo', b.dataset.grupo); });
-    $('cob-sem-matriz').querySelectorAll('[data-grupo]').forEach((b) => {
-      b.onclick = () => { v.f.grupo = b.dataset.grupo; if (b.dataset.rango) v.f.rango = b.dataset.rango; else delete v.f.rango; v.pagina = 0; pintarTodo(); $('cob-lotes').scrollIntoView({ block: 'start' }); };
+  function tablaHtml(id, cols, filas, porDefecto, vacio) {
+    const t = v.tablas[id] = v.tablas[id] || Object.assign({ pagina: 0 }, porDefecto);
+    const c = cols.find((x) => x.k === t.col) || cols[0];
+    const val = (r) => (c.orden ? c.orden(r) : r[c.k]);
+    const orden = filas.slice().sort((a, b) => {
+      const x = val(a), y = val(b);
+      if (x == null && y == null) return 0;
+      if (x == null) return 1;
+      if (y == null) return -1;
+      return (c.t === 'n' ? x - y : String(x).localeCompare(String(y), 'es')) * (t.asc ? 1 : -1);
     });
-    const liq = fs.length - con.length;
-    $('cob-sem-nota').textContent = '% sobre los lotes de cada nivel; saldo en millones de pesos. Se clasifica la costumbre (el retraso promedio de 6 meses), no si hoy está al corriente: un lote puntual puede tener mensualidades vencidas (ver «Vencidas hoy»).' +
-      (liq ? ' Fuera: ' + numero(liq) + ' lotes liquidados (ya no tienen mensualidades).' : '') +
-      (tot[SIN_PAGOS] ? ' «Sin pagos»: lotes con saldo que no liquidaron ninguna mensualidad que venciera en la ventana.' : '');
+    const paginas = Math.max(1, Math.ceil(orden.length / POR_PAGINA));
+    t.pagina = Math.min(t.pagina, paginas - 1);
+    const vista = orden.slice(t.pagina * POR_PAGINA, (t.pagina + 1) * POR_PAGINA);
+    const ir = (p, cuerpo) => '<button class="boton boton--secundario" data-tabla="' + id + '" data-pagina="' + p + '"' + (p < 0 || p >= paginas ? ' disabled' : '') + '>' + cuerpo + '</button>';
+    return '<div class="tabla-envoltura"><table class="tabla-reporte cob-tabla"><thead><tr>' + cols.map((x) =>
+      '<th class="' + (x.izq ? 'izq' : '') + '" aria-sort="' + (x.k === t.col ? (t.asc ? 'ascending' : 'descending') : 'none') + '"><button data-tabla="' + id + '" data-orden="' + x.k + '" title="Ordenar">' + esc(x.n) +
+      (x.k === t.col ? ' <i data-lucide="' + (t.asc ? 'arrow-up' : 'arrow-down') + '" class="ico"></i>' : '') + '</button></th>').join('') + '</tr></thead><tbody>' +
+      (vista.length ? vista.map((r) => '<tr>' + cols.map((x) => '<td class="' + (x.izq ? 'izq' : 'num') + '">' + x.f(r) + '</td>').join('') + '</tr>').join('') : '<tr><td colspan="' + cols.length + '" class="suave">' + esc(vacio || 'Nada con estos filtros.') + '</td></tr>') +
+      '</tbody></table></div>' + (paginas > 1 ? '<nav class="cob-paginas" aria-label="Páginas">' + ir(t.pagina - 1, '<i data-lucide="chevron-left" class="ico"></i>Anterior') +
+      '<span class="chico suave">Página ' + (t.pagina + 1) + ' de ' + numero(paginas) + ' · ' + numero(orden.length) + ' renglones</span>' + ir(t.pagina + 1, 'Siguiente<i data-lucide="chevron-right" class="ico"></i>') + '</nav>' : '');
   }
 
-  function matriz(fs) {
+  // ---------- pestaña: Resumen ----------
+  function pResumen(fs) {
+    const con = conSaldo(fs);
+    const clientes = new Set(fs.map((r) => r.cliente)).size;
+    const R = v.datos.meta.rangos;
+    const nR = Object.fromEntries(R.map((x) => [x, 0])); fs.forEach((r) => { nR[r.rango]++; });
+    const nA = Object.fromEntries(ADEUDO.map((a) => [a.clave, 0])); fs.forEach((r) => { nA[valorFiltro(r, 'adeudo')]++; });
+    // ¿qué tan listos están para una casa? cada paso cumple también los anteriores
+    const pasos = [
+      { nombre: 'Lote entregado', cond: { entregado: 'SÍ' }, es: (r) => r.entregado === 'SÍ' },
+      { nombre: 'Sin obra (baldío)', cond: { obra: 'Baldío' }, es: (r) => r.obra === 'Baldío' },
+      { nombre: 'Urbanizado', cond: { urbanizado: 'URBANIZADO' }, es: (r) => r.urbanizado === 'URBANIZADO' },
+      { nombre: 'Listo para escriturar', cond: { escriturar: 'SÍ' }, es: (r) => r.escriturar === 'SÍ' },
+      { nombre: 'Al corriente hoy', cond: { adeudo: '0' }, es: (r) => !(r.meses_adeudo > 0) },
+    ];
+    let quedan = fs, acum = {};
+    const escalera = '<div class="cob-escalera"><div class="cob-escalon cob-escalon--inicio"><span>Terrenos con 50%+ pagado</span><b class="num">' + numero(fs.length) + '</b><small>100%</small></div>' +
+      pasos.map((p) => {
+        quedan = quedan.filter(p.es); acum = Object.assign({}, acum, p.cond);
+        return '<button class="cob-escalon" data-poner="' + esc(JSON.stringify(acum)) + '" title="Filtrar los que cumplen este paso y los anteriores"><span><i data-lucide="corner-down-right" class="ico"></i>' + esc(p.nombre) + '</span><b class="num">' + numero(quedan.length) + '</b><small>' + pct(quedan.length / Math.max(1, fs.length)) + '</small>' +
+          '<span class="cob-escalon-barra"><span style="width:' + (quedan.length / Math.max(1, fs.length) * 100).toFixed(1) + '%"></span></span></button>';
+      }).join('') + '</div>';
+    const plazas = {}; fs.forEach((r) => { const p = r.plaza || '(sin plaza)'; plazas[p] = (plazas[p] || 0) + 1; });
+    const itemsPlaza = Object.entries(plazas).sort((a, b) => b[1] - a[1]).map(([p, n]) => ({ clave: p, nombre: p, n }));
+    return '<section class="t-kpis">' +
+      kpi('neto', 'Lotes', numero(fs.length), 'Terrenos sin casa con 50% o más del capital pagado') +
+      kpi('clientes', 'Clientes', numero(clientes), numero(fs.length - clientes) + ' lotes son de clientes con más de uno') +
+      kpi('otros', 'Precio (capital)', M(suma(fs, 'precio')), 'Pagado ' + M(suma(fs, 'pagado')) + ' · ' + pct(suma(fs, 'pagado') / Math.max(1, suma(fs, 'precio'))), moneda(suma(fs, 'precio'))) +
+      kpi('conta', 'Saldo insoluto', M(suma(fs, 'saldo')), numero(con.length) + ' lotes todavía deben; ' + numero(fs.length - con.length) + ' ya están liquidados', moneda(suma(fs, 'saldo'))) + '</section>' +
+      panel('Cómo pagan los que todavía deben', 'Retraso promedio de los últimos 6 meses con fecha de ' + (v.fecha === 'dep' ? 'depósito' : 'aplicación') + '. <button class="cob-ir" data-pestana="cumplimiento">Ver el detalle <i data-lucide="arrow-right" class="ico"></i></button>', tarjetasSemaforo(con)) +
+      '<div class="t-rejilla">' +
+      panel('% pagado', 'Lotes por rango de capital pagado.', barras(R.map((x) => ({ clave: x, nombre: x, n: nR[x] })), 'rango', fs.length)) +
+      panel('Vencidas hoy', 'Mensualidades vencidas sin pagar al ' + fechaCorta(v.datos.meta.corte_ti) + ' (reporte de TI).', barras(ADEUDO.map((a) => ({ clave: a.clave, nombre: a.nombre, n: nA[a.clave] })), 'adeudo', fs.length)) +
+      '</div><div class="t-rejilla">' +
+      panel('¿Qué tan listos están para una casa?', 'Cada paso cumple también los anteriores. Clic en un paso para ver esos lotes.', escalera) +
+      panel('Por plaza', 'Lotes por plaza. <button class="cob-ir" data-pestana="plazas">Ver desarrollos <i data-lucide="arrow-right" class="ico"></i></button>', barras(itemsPlaza, 'plaza', fs.length)) +
+      '</div>';
+  }
+
+  // ---------- pestaña: Cumplimiento de pago ----------
+  function pCumplimiento(fs) {
+    const con = conSaldo(fs);
+    const m = v.datos.meta;
+    const niveles = m.rangos.filter((x) => x !== LIQUIDADO).slice().reverse();
+    const total = { nombre: 'Total que todavía debe', lista: con };
+    const plazas = Array.from(new Set(con.map((r) => r.plaza || '(sin plaza)'))).sort((a, b) => con.filter((r) => (r.plaza || '(sin plaza)') === b).length - con.filter((r) => (r.plaza || '(sin plaza)') === a).length);
+    const conRetraso = con.filter((r) => r[campo('prom')] != null);
+    const nRet = Object.fromEntries(RETRASO.map((b) => [b.clave, 0])); conRetraso.forEach((r) => { nRet[valorFiltro(r, 'retraso')]++; });
+    const proms = conRetraso.map((r) => r[campo('prom')]).sort((a, b) => a - b);
+    const mediana = proms.length ? proms[Math.floor(proms.length / 2)] : null;
+    const liq = fs.length - con.length;
+    return panel('Semáforo de cumplimiento', 'Lotes que todavía deben, por su retraso promedio entre el vencimiento de cada mensualidad pagada y la fecha de ' + (v.fecha === 'dep' ? 'depósito' : 'aplicación') +
+        ' (vencimientos del ' + fechaCorta(m.ventana_desde) + ' al ' + fechaCorta(m.corte_neodata) + '). Clic en una tarjeta o celda para filtrar.', tarjetasSemaforo(con) +
+        matrizSemaforo('Cuánto ha pagado', niveles.map((x) => ({ nombre: 'Pagó ' + x, lista: con.filter((r) => r.rango === x), filtro: { rango: x } })), total) +
+        '<p class="cob-nota">% sobre los lotes de cada renglón; saldo en millones de pesos. Se clasifica la costumbre de pago, no si hoy está al corriente: un lote puntual puede tener mensualidades vencidas.' +
+        (liq ? ' No entran ' + numero(liq) + ' lotes liquidados (ya no tienen mensualidades).' : '') + '</p>') +
+      panel('Retraso promedio, en días', numero(conRetraso.length) + ' lotes con mensualidades pagadas en la ventana' + (mediana != null ? ' · la mitad paga a ' + dias(Math.round(mediana)) + ' días o menos' : '') + '.',
+        barras(RETRASO.map((b) => ({ clave: b.clave, nombre: b.nombre, n: nRet[b.clave], tono: b.tono })), 'retraso', conRetraso.length), ' cob-panel-angosto') +
+      panel('Costumbre vs. lo que debe hoy', 'Semáforo de cada grupo de mensualidades vencidas hoy.',
+        matrizSemaforo('Vencidas hoy', ADEUDO.map((a) => ({ nombre: a.nombre, lista: con.filter((r) => ADEUDO.find((x) => x.es(r.meses_adeudo || 0)) === a), filtro: { adeudo: a.clave } })), null)) +
+      panel('Por plaza', 'Clic en una celda para filtrar esa plaza y ese grupo.', matrizSemaforo('Plaza', plazas.map((p) => ({ nombre: p, lista: con.filter((r) => (r.plaza || '(sin plaza)') === p), filtro: { plaza: p } })), total));
+  }
+
+  // ---------- pestaña: Plazas y desarrollos ----------
+  function pPlazas(fs) {
     const R = v.datos.meta.rangos;
     const por = {};
     fs.forEach((r) => { const p = r.plaza || '(sin plaza)'; (por[p] = por[p] || Object.fromEntries(R.map((x) => [x, 0])))[r.rango]++; });
     const plazas = Object.keys(por).sort((a, b) => R.reduce((s, x) => s + por[b][x], 0) - R.reduce((s, x) => s + por[a][x], 0));
     const max = Math.max(1, ...plazas.flatMap((p) => R.map((x) => por[p][x])));
     const tot = (p) => R.reduce((s, x) => s + por[p][x], 0);
-    $('cob-matriz').innerHTML = '<table class="tabla-reporte cob-matriz"><thead><tr><th>Plaza</th>' + R.map((x) => '<th>' + esc(x) + '</th>').join('') + '<th>Total</th></tr></thead><tbody>' +
+    const matriz = '<div class="tabla-envoltura"><table class="tabla-reporte cob-matriz"><thead><tr><th>Plaza</th>' + R.map((x) => '<th>' + esc(x) + '</th>').join('') + '<th>Total</th></tr></thead><tbody>' +
       plazas.map((p) => '<tr><td>' + esc(p) + '</td>' + R.map((x) => {
         const c = por[p][x];
-        return '<td class="num"><button class="cob-celda" data-plaza="' + esc(p) + '" data-rango="' + esc(x) + '" style="--int:' + Math.round(c / max * 60) + '%"' + (c ? '' : ' disabled') + '>' + (c ? numero(c) : '·') + '</button></td>';
+        return '<td class="num"><button class="cob-celda" data-poner="' + esc(JSON.stringify({ plaza: p, rango: x })) + '" style="--int:' + Math.round(c / max * 60) + '%"' + (c ? '' : ' disabled') + '>' + (c ? numero(c) : '·') + '</button></td>';
       }).join('') + '<td class="num"><b>' + numero(tot(p)) + '</b></td></tr>').join('') +
-      '</tbody><tfoot><tr class="fila-subtotal"><td>Total</td>' + R.map((x) => '<td class="num">' + numero(plazas.reduce((s, p) => s + por[p][x], 0)) + '</td>').join('') + '<td class="num">' + numero(fs.length) + '</td></tr></tfoot></table>';
-    $('cob-matriz').querySelectorAll('.cob-celda').forEach((b) => { b.onclick = () => { v.f.plaza = b.dataset.plaza; delete v.f.desarrollo; v.f.rango = b.dataset.rango; v.pagina = 0; pintarTodo(); $('cob-lotes').scrollIntoView({ block: 'start' }); }; });
+      '</tbody><tfoot><tr class="fila-subtotal"><td>Total</td>' + R.map((x) => '<td class="num">' + numero(plazas.reduce((s, p) => s + por[p][x], 0)) + '</td>').join('') + '<td class="num">' + numero(fs.length) + '</td></tr></tfoot></table></div>';
+    // desarrollos (o condominios del desarrollo elegido)
+    const nivel = v.f.desarrollo ? 'condominio' : 'desarrollo';
+    const grupos = {};
+    fs.forEach((r) => { const k = r[nivel] || '(sin ' + nivel + ')'; (grupos[k] = grupos[k] || []).push(r); });
+    const filas = Object.entries(grupos).map(([k, L]) => {
+      const con = conSaldo(L), n = porGrupo(con), N = Math.max(1, con.length);
+      return {
+        clave: k, plaza: L[0].plaza, lotes: L.length, clientes: new Set(L.map((r) => r.cliente)).size, precio: suma(L, 'precio'), saldo: suma(L, 'saldo'),
+        pct: suma(L, 'pagado') / Math.max(1, suma(L, 'precio')), liquidados: L.length - con.length, deben: con.length,
+        puntual: con.length ? n.Puntual / N : null, atr30: con.length ? n['Más de 30 días'] / N : null,
+        venc3: L.filter((r) => (r.meses_adeudo || 0) >= 3).length,
+        listos: L.filter((r) => r.entregado === 'SÍ' && r.obra === 'Baldío' && r.urbanizado === 'URBANIZADO' && r.escriturar === 'SÍ').length,
+      };
+    });
+    const nombreCol = nivel === 'condominio' ? 'Condominio' : 'Desarrollo';
+    const cols = [
+      { k: 'clave', n: nombreCol, t: 's', izq: true, f: (x) => (nivel === 'desarrollo' ? '<button class="cob-lote" data-poner="' + esc(JSON.stringify({ desarrollo: x.clave })) + '">' + esc(x.clave) + '</button>' : '<button class="cob-lote" data-poner="' + esc(JSON.stringify({ condominio: x.clave })) + '">' + esc(x.clave) + '</button>') + '<div class="suave chico">' + esc(x.plaza || '') + '</div>' },
+      { k: 'lotes', n: 'Lotes', t: 'n', f: (x) => numero(x.lotes) },
+      { k: 'clientes', n: 'Clientes', t: 'n', f: (x) => numero(x.clientes) },
+      { k: 'liquidados', n: 'Liquidados', t: 'n', f: (x) => numero(x.liquidados) },
+      { k: 'saldo', n: 'Saldo insoluto', t: 'n', f: (x) => M(x.saldo) },
+      { k: 'pct', n: '% pagado', t: 'n', f: (x) => pct(x.pct) },
+      { k: 'puntual', n: '% puntual', t: 'n', f: (x) => (x.puntual == null ? '—' : '<span class="cob-pct cob-pct--verde">' + pct(x.puntual) + '</span>') },
+      { k: 'atr30', n: '% más de 30 días', t: 'n', f: (x) => (x.atr30 == null ? '—' : '<span class="cob-pct cob-pct--rojo">' + pct(x.atr30) + '</span>') },
+      { k: 'venc3', n: '3+ vencidas hoy', t: 'n', f: (x) => numero(x.venc3) },
+      { k: 'listos', n: 'Listos para casa', t: 'n', f: (x) => numero(x.listos) },
+    ];
+    return panel('Lotes por plaza y % pagado', 'Clic en una celda para filtrar esa plaza y ese rango.', matriz) +
+      panel(nivel === 'condominio' ? 'Condominios de ' + esc(v.f.desarrollo) : 'Desarrollos', (nivel === 'condominio' ? '<button class="cob-ir" data-poner="' + esc(JSON.stringify({ desarrollo: null })) + '"><i data-lucide="arrow-left" class="ico"></i>Volver a todos los desarrollos</button> · ' : 'Clic en un desarrollo para ver sus condominios. ') +
+        '% puntual y % más de 30 días: sobre los lotes que todavía deben. Listos para casa: entregado, baldío, urbanizado y listo para escriturar.',
+        tablaHtml('desarrollos-' + nivel, cols, filas, { col: 'lotes', asc: false }));
   }
 
-  // ---------- filtros ----------
-  function opcionesDe(k) {
-    const base = filtradas(k);
-    const cuenta = new Map();
-    base.forEach((r) => { const x = valorFiltro(r, k); cuenta.set(x, (cuenta.get(x) || 0) + 1); });
-    let orden = Array.from(cuenta.keys());
-    if (k === 'rango') orden = v.datos.meta.rangos.filter((x) => cuenta.has(x));
-    else if (k === 'grupo') orden = GRUPOS.map((g) => g.clave).filter((x) => cuenta.has(x));
-    else if (k === 'adeudo') orden = ADEUDO.map((a) => a.clave).filter((x) => cuenta.has(x));
-    else orden.sort((a, b) => a.localeCompare(b, 'es'));
-    const nombre = (x) => (k === 'adeudo' ? ADEUDO.find((a) => a.clave === x).nombre : k === 'grupo' ? (GRUPOS.find((g) => g.clave === x) || {}).nombre + ' · ' + (GRUPOS.find((g) => g.clave === x) || {}).nota : x);
-    return orden.map((x) => ({ valor: x, texto: nombre(x) + ' (' + numero(cuenta.get(x)) + ')' }));
+  // ---------- pestaña: Clientes ----------
+  function clientesDe(fs) {
+    const g = new Map();
+    fs.forEach((r) => { const k = r.cliente || '(sin nombre)'; if (!g.has(k)) g.set(k, []); g.get(k).push(r); });
+    const sev = (r) => { const i = GRUPOS.findIndex((x) => x.clave === grupoDe(r)); return i === 4 ? -1 : i; };
+    return Array.from(g, ([cliente, L]) => {
+      const peor = L.reduce((a, r) => Math.max(a, sev(r)), -1);
+      const edades = L.map(edadValida).filter((e) => e != null);
+      return {
+        cliente, lotes: L, n: L.length, plazas: Array.from(new Set(L.map((r) => r.plaza).filter(Boolean))).join(', '),
+        precio: suma(L, 'precio'), saldo: suma(L, 'saldo'), pct: suma(L, 'pagado') / Math.max(1, suma(L, 'precio')),
+        peor: peor < 0 ? SIN_PAGOS : GRUPOS[peor].clave, peorN: peor, vencidas: Math.max(0, ...L.map((r) => r.meses_adeudo || 0)),
+        liquidados: L.filter((r) => r.rango === LIQUIDADO).length, edad: edades.length ? edades[0] : null,
+      };
+    });
   }
-  function filtros() {
-    $('cob-filtros').innerHTML = '<label class="cob-buscar"><i data-lucide="search" class="ico"></i><input id="cob-q" type="search" placeholder="Lote o cliente" aria-label="Buscar lote o cliente" value="' + esc(v.buscar) + '"></label>' +
-      FILTROS.map((f) => '<label class="filtro cob-filtro' + (v.f[f.clave] != null ? ' es-activo' : '') + '"><span>' + esc(f.nombre) + '</span><select data-filtro="' + f.clave + '" aria-label="' + esc(f.nombre) + '"><option value="">Todos</option>' +
-        opcionesDe(f.clave).map((o) => '<option value="' + esc(o.valor) + '"' + (v.f[f.clave] === o.valor ? ' selected' : '') + '>' + esc(o.texto) + '</option>').join('') + '</select></label>').join('');
-    $('cob-filtros').querySelectorAll('select').forEach((s) => { s.onchange = () => filtrar(s.dataset.filtro, s.value || null); });
-    let espera;
-    $('cob-q').oninput = (e) => { clearTimeout(espera); espera = setTimeout(() => { v.buscar = e.target.value; v.pagina = 0; pintarTodo(); const q = $('cob-q'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }, 250); };
-    const activos = Object.keys(v.f).filter((k) => v.f[k] != null);
-    $('cob-activos').innerHTML = activos.length || v.buscar ? activos.map((k) => '<button class="etiqueta etiqueta--info cob-chip" data-quitar="' + k + '">' + esc((FILTROS.find((f) => f.clave === k) || {}).nombre) + ': ' + esc(k === 'adeudo' ? ADEUDO.find((a) => a.clave === v.f[k]).nombre : v.f[k]) + ' <i data-lucide="x" class="ico"></i></button>').join('') +
-      '<button class="boton boton--fantasma cob-limpiar" id="cob-limpiar">Quitar filtros</button>' : '';
-    $('cob-activos').querySelectorAll('[data-quitar]').forEach((b) => { b.onclick = () => filtrar(b.dataset.quitar, null); });
-    if ($('cob-limpiar')) $('cob-limpiar').onclick = () => { v.f = {}; v.buscar = ''; v.pagina = 0; pintarTodo(); };
+  function pClientes(fs) {
+    const C = clientesDe(fs);
+    const multi = C.filter((c) => c.n > 1).length;
+    const edades = C.map((c) => c.edad).filter((e) => e != null).sort((a, b) => a - b);
+    const nE = Object.fromEntries(EDAD.map((b) => [b.clave, 0])); let sinEdad = 0;
+    C.forEach((c) => { if (c.edad == null) sinEdad++; else nE[EDAD.find((b) => b.es(c.edad)).clave]++; });
+    const nL = { 1: 0, 2: 0, 3: 0 }; C.forEach((c) => { nL[Math.min(3, c.n)]++; });
+    const todoLiq = C.filter((c) => c.liquidados === c.n).length;
+    const cols = [
+      { k: 'cliente', n: 'Cliente', t: 's', izq: true, f: (c) => '<button class="cob-lote" data-cliente="' + esc(c.cliente) + '">' + esc(c.cliente) + '</button><div class="suave chico">' + esc(c.plazas) + '</div>' },
+      { k: 'n', n: 'Lotes', t: 'n', f: (c) => numero(c.n) + (c.liquidados ? '<div class="suave chico">' + numero(c.liquidados) + ' liquidado' + (c.liquidados > 1 ? 's' : '') + '</div>' : '') },
+      { k: 'precio', n: 'Precio total', t: 'n', f: (c) => '<span title="' + esc(moneda(c.precio)) + '">' + M(c.precio) + '</span>' },
+      { k: 'saldo', n: 'Saldo total', t: 'n', f: (c) => '<span title="' + esc(moneda(c.saldo)) + '">' + M(c.saldo) + '</span>' },
+      { k: 'pct', n: '% pagado', t: 'n', f: (c) => pct(c.pct) },
+      { k: 'peorN', n: 'Puntualidad (su peor lote)', t: 'n', izq: true, f: (c) => etiquetaGrupo(c.peor) },
+      { k: 'vencidas', n: 'Vencidas hoy (máx.)', t: 'n', f: (c) => numero(c.vencidas) },
+      { k: 'edad', n: 'Edad', t: 'n', f: (c) => (c.edad == null ? '—' : numero(c.edad)) },
+    ];
+    return '<section class="t-kpis">' +
+      kpi('neto', 'Clientes', numero(C.length), 'Con al menos un terreno con 50%+ pagado') +
+      kpi('clientes', 'Con más de un lote', numero(multi), pct(multi / Math.max(1, C.length)) + ' de los clientes') +
+      kpi('otros', 'Ya liquidaron todo', numero(todoLiq), 'Todos sus lotes de esta lista están pagados') +
+      kpi('conta', 'Edad típica', edades.length ? numero(edades[Math.floor(edades.length / 2)]) + ' años' : '—', 'La mitad tiene esa edad o menos' + (sinEdad ? ' · ' + numero(sinEdad) + ' sin dato' : '')) + '</section>' +
+      '<div class="t-rejilla">' +
+      panel('Edad del cliente', 'Clic para filtrar.', barras(EDAD.map((b) => ({ clave: b.clave, nombre: b.nombre, n: nE[b.clave] })).concat(sinEdad ? [{ clave: 'sd', nombre: 'Sin dato', n: sinEdad }] : []), 'edad', C.length)) +
+      panel('Lotes por cliente', 'Cuántos terrenos con 50%+ tiene cada cliente. Clic para filtrar.', barras(NLOTES.map((b) => ({ clave: b.clave, nombre: b.nombre, n: nL[b.clave] })), 'nlotes', C.length)) +
+      '</div>' +
+      panel('Clientes', numero(C.length) + ' clientes · se agrupan por nombre tal como viene en NeoData. <button class="cob-ir" data-csv="clientes"><i data-lucide="download" class="ico"></i>Descargar CSV</button>',
+        tablaHtml('clientes', cols, C, { col: 'saldo', asc: false }));
+  }
+  function fichaCliente(nombre) {
+    const L = v.datos.filas.filter((r) => (r.cliente || '(sin nombre)') === nombre);
+    const cuerpo = Detalle.panel(nombre, numero(L.length) + ' terreno' + (L.length > 1 ? 's' : '') + ' con 50%+ pagado · saldo ' + moneda(suma(L, 'saldo')));
+    cuerpo.innerHTML = '<div class="tabla-envoltura"><table class="tabla-reporte cob-tabla"><thead><tr><th class="izq">Lote</th><th>% pagado</th><th>Saldo</th><th class="izq">Puntualidad</th><th>Vencidas hoy</th></tr></thead><tbody>' +
+      L.map((r) => '<tr><td class="izq"><button class="cob-lote" data-lote="' + esc(r.lote) + '">' + esc(r.lote) + '</button><div class="suave chico">' + esc(r.desarrollo || '') + '</div></td><td class="num">' + pct(r.pct) + '</td><td class="num">' + moneda(r.saldo) +
+        '</td><td class="izq">' + etiquetaGrupo(grupoDe(r)) + '</td><td class="num">' + numero(r.meses_adeudo || 0) + '</td></tr>').join('') + '</tbody></table></div><p class="chico suave">Clic en un lote para ver sus mensualidades y depósitos.</p>';
+    cuerpo.querySelectorAll('[data-lote]').forEach((b) => { b.onclick = () => ficha(b.dataset.lote); });
+    UI.iconos();
   }
 
-  // ---------- tabla ----------
-  const COLS = [
+  // ---------- pestaña: Lotes ----------
+  const COLS_LOTES = [
     { k: 'lote', n: 'Lote', t: 's', izq: true, f: (r) => '<button class="cob-lote" data-lote="' + esc(r.lote) + '">' + esc(r.lote) + '</button><div class="suave chico">' + esc(r.desarrollo || '') + '</div>' },
-    { k: 'cliente', n: 'Cliente', t: 's', izq: true, f: (r) => esc(r.cliente || '—') + (r.otros_lotes ? '<div class="suave chico">+' + r.otros_lotes + ' lote' + (r.otros_lotes > 1 ? 's' : '') + '</div>' : '') },
-    { k: 'estatus', n: 'Estatus', t: 's', izq: true, f: (r) => esc(r.estatus) },
-    { k: 'precio', n: 'Precio', t: 'n', f: (r) => Formato.moneda(r.precio) },
-    { k: 'saldo', n: 'Saldo', t: 'n', f: (r) => Formato.moneda(r.saldo) },
+    { k: 'cliente', n: 'Cliente', t: 's', izq: true, f: (r) => esc(r.cliente || '—') + '<div class="suave chico">' + esc(r.estatus) + (r.otros_lotes ? ' · +' + r.otros_lotes + ' lote' + (r.otros_lotes > 1 ? 's' : '') : '') + '</div>' },
+    { k: 'precio', n: 'Precio', t: 'n', f: (r) => '<span title="' + esc(moneda(r.precio)) + '">' + M(r.precio) + '</span>' },
+    { k: 'saldo', n: 'Saldo', t: 'n', f: (r) => '<span title="' + esc(moneda(r.saldo)) + '">' + M(r.saldo) + '</span>' },
     { k: 'pct', n: '% pagado', t: 'n', f: (r) => pct(r.pct) },
-    { k: 'meses_adeudo', n: 'Vencidas hoy', t: 'n', f: (r) => (r.meses_adeudo ? numero(r.meses_adeudo) : '0') },
-    { k: 'prom', n: 'Retraso prom.', t: 'n', dinamica: true, f: (r) => (r[campo('prom')] == null ? '—' : dias(r[campo('prom')]) + ' d') },
-    { k: 'grupo', n: 'Puntualidad', t: 's', dinamica: true, izq: true, f: (r) => { const g = GRUPOS.find((x) => x.clave === grupoDe(r)); return '<span class="cob-sem-etq"><span class="cob-punto cob-punto--' + g.tono + '"><i data-lucide="' + g.icono + '" class="ico"></i></span>' + esc(g.corto) + '</span>'; } },
+    { k: 'meses_adeudo', n: 'Vencidas hoy', t: 'n', f: (r) => numero(r.meses_adeudo || 0) },
+    { k: 'prom', n: 'Retraso prom.', t: 'n', orden: (r) => r[campo('prom')], f: (r) => (r[campo('prom')] == null ? '—' : dias(r[campo('prom')]) + ' d') },
+    { k: 'grupo', n: 'Puntualidad', t: 'n', izq: true, orden: (r) => GRUPOS.findIndex((g) => g.clave === grupoDe(r)), f: (r) => etiquetaGrupo(grupoDe(r)) },
     { k: 'ultimo_pago', n: 'Último pago', t: 's', f: (r) => fechaCorta(r.ultimo_pago) },
     { k: 'obra', n: 'Obra', t: 's', izq: true, f: (r) => esc(r.obra || '—') },
   ];
-  const valorOrden = (r, c) => (c.dinamica ? (c.k === 'grupo' ? GRUPOS.findIndex((g) => g.clave === grupoDe(r)) : r[campo(c.k)]) : r[c.k]);
-  function tabla(fs) {
-    const c = COLS.find((x) => x.k === v.orden.col) || COLS[5];
-    const dir = v.orden.asc ? 1 : -1;
-    const orden = fs.slice().sort((a, b) => {
-      const x = valorOrden(a, c), y = valorOrden(b, c);
-      if (x == null && y == null) return 0;
-      if (x == null) return 1;
-      if (y == null) return -1;
-      return (c.t === 'n' ? x - y : String(x).localeCompare(String(y), 'es')) * dir;
-    });
-    const paginas = Math.max(1, Math.ceil(orden.length / POR_PAGINA));
-    v.pagina = Math.min(v.pagina, paginas - 1);
-    const vista = orden.slice(v.pagina * POR_PAGINA, (v.pagina + 1) * POR_PAGINA);
-    $('cob-lotes-sub').textContent = numero(fs.length) + ' lotes · clic en un lote para ver sus mensualidades y depósitos.';
-    $('cob-tabla').innerHTML = '<thead><tr>' + COLS.map((x) => '<th class="' + (x.izq ? 'izq' : '') + '" aria-sort="' + (x.k === v.orden.col ? (v.orden.asc ? 'ascending' : 'descending') : 'none') + '"><button data-orden="' + x.k + '">' + esc(x.n) +
-      (x.k === v.orden.col ? ' <i data-lucide="' + (v.orden.asc ? 'arrow-up' : 'arrow-down') + '" class="ico"></i>' : '') + '</button></th>').join('') + '</tr></thead><tbody>' +
-      (vista.length ? vista.map((r) => '<tr>' + COLS.map((x) => '<td class="' + (x.izq ? 'izq' : 'num') + '">' + x.f(r) + '</td>').join('') + '</tr>').join('') : '<tr><td colspan="' + COLS.length + '" class="suave">Ningún lote con estos filtros.</td></tr>') + '</tbody>';
-    $('cob-tabla').querySelectorAll('[data-orden]').forEach((b) => { b.onclick = () => { v.orden = { col: b.dataset.orden, asc: v.orden.col === b.dataset.orden ? !v.orden.asc : true }; tabla(filtradas()); UI.iconos(); }; });
-    $('cob-tabla').querySelectorAll('[data-lote]').forEach((b) => { b.onclick = () => ficha(b.dataset.lote); });
-    const ir = (p) => '<button class="boton boton--secundario" data-pagina="' + p + '"' + (p < 0 || p >= paginas ? ' disabled' : '') + '>';
-    $('cob-paginas').innerHTML = paginas > 1 ? ir(v.pagina - 1) + '<i data-lucide="chevron-left" class="ico"></i>Anterior</button><span class="chico suave">Página ' + (v.pagina + 1) + ' de ' + numero(paginas) + '</span>' + ir(v.pagina + 1) + 'Siguiente<i data-lucide="chevron-right" class="ico"></i></button>' : '';
-    $('cob-paginas').querySelectorAll('[data-pagina]').forEach((b) => { b.onclick = () => { v.pagina = Number(b.dataset.pagina); tabla(filtradas()); UI.iconos(); $('cob-lotes').scrollIntoView({ block: 'start' }); }; });
+  function pLotes(fs) {
+    return panel('Lotes', numero(fs.length) + ' lotes · clic en un lote para ver sus mensualidades y depósitos. <button class="cob-ir" data-csv="lotes"><i data-lucide="download" class="ico"></i>Descargar CSV</button>',
+      tablaHtml('lotes', COLS_LOTES, fs, { col: 'pct', asc: true }, 'Ningún lote con estos filtros.'));
   }
 
-  // ---------- CSV (lo filtrado, con las dos fechas) ----------
-  const CSV = [['plaza', 'Plaza'], ['desarrollo', 'Desarrollo'], ['condominio', 'Condominio'], ['lote', 'Lote'], ['cliente', 'Cliente'], ['empresa', 'Empresa'], ['nacimiento', 'Fecha de nacimiento'], ['edad', 'Edad'],
+  // ---------- CSV (lo filtrado) ----------
+  const CSV_LOTES = [['plaza', 'Plaza'], ['desarrollo', 'Desarrollo'], ['condominio', 'Condominio'], ['lote', 'Lote'], ['cliente', 'Cliente'], ['empresa', 'Empresa'], ['nacimiento', 'Fecha de nacimiento'], ['edad', 'Edad'],
     ['estatus', 'Estatus'], ['precio', 'Precio (capital)'], ['pagado', 'Pagado (capital)'], ['saldo', 'Saldo insoluto'], ['pct', '% pagado'], ['rango', 'Rango pagado'], ['mens_pagadas', 'Mensualidades pagadas'],
-    ['meses_adeudo', 'Meses de adeudo'], ['n_mens', 'Mensualidades en la ventana'], ['prom_dep', 'Retraso prom. (depósito)'], ['max_dep', 'Retraso máx. (depósito)'], ['grupo_dep', 'Puntualidad (depósito)'],
+    ['meses_adeudo', 'Mensualidades vencidas hoy'], ['n_mens', 'Mensualidades en la ventana'], ['prom_dep', 'Retraso prom. (depósito)'], ['max_dep', 'Retraso máx. (depósito)'], ['grupo_dep', 'Puntualidad (depósito)'],
     ['prom_apl', 'Retraso prom. (aplicación)'], ['max_apl', 'Retraso máx. (aplicación)'], ['grupo_apl', 'Puntualidad (aplicación)'], ['ultimo_pago', 'Fecha del último pago'], ['entregado', 'Lote entregado'],
     ['obra', 'Obra en el lote'], ['urbanizado', 'Lote urbanizado'], ['escriturar', 'Listo para escriturar'], ['otros_lotes', 'Otros lotes del cliente']];
-  function csv() {
+  const CSV_CLIENTES = [['cliente', 'Cliente'], ['n', 'Lotes'], ['liquidados', 'Lotes liquidados'], ['plazas', 'Plazas'], ['precio', 'Precio total'], ['saldo', 'Saldo total'], ['pct', '% pagado'],
+    ['peor', 'Puntualidad (su peor lote)'], ['vencidas', 'Vencidas hoy (máx.)'], ['edad', 'Edad']];
+  function csv(cual) {
+    const fs = filtradas();
+    const [cols, filas] = cual === 'clientes' ? [CSV_CLIENTES, clientesDe(fs)] : [CSV_LOTES, fs];
     const q = (x) => (x == null ? '' : /[",\n]/.test(String(x)) ? '"' + String(x).replace(/"/g, '""') + '"' : String(x));
-    const txt = '﻿' + CSV.map((c) => q(c[1])).join(',') + '\n' + filtradas().map((r) => CSV.map((c) => q(r[c[0]])).join(',')).join('\n');
+    const txt = '﻿' + cols.map((c) => q(c[1])).join(',') + '\n' + filas.map((r) => cols.map((c) => q(r[c[0]])).join(',')).join('\n');
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([txt], { type: 'text/csv;charset=utf-8' }));
-    a.download = 'terrenos-50-pagado-' + v.datos.meta.corte_neodata + '.csv';
+    a.download = 'terrenos-50-pagado-' + cual + '-' + v.datos.meta.corte_neodata + '.csv';
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   }
@@ -244,14 +418,15 @@ const VistaTerrenos = (function () {
     const cuerpo = Detalle.panel(lote, [r.desarrollo, r.condominio, r.plaza].filter(Boolean).join(' · '));
     const dato = (n, x) => '<div><dt>' + esc(n) + '</dt><dd>' + x + '</dd></div>';
     const otros = r.otros_lotes ? v.datos.filas.filter((x) => x.cliente === r.cliente && x.lote !== lote) : [];
-    const cabeza = '<dl class="cob-datos">' + dato('Cliente', esc(r.cliente || '—')) + dato('Edad', r.edad != null ? numero(r.edad) + ' años' : '—') + dato('Estatus', esc(r.estatus)) + dato('Empresa', esc(r.empresa || '—')) +
+    const cabeza = '<dl class="cob-datos">' + dato('Cliente', esc(r.cliente || '—')) + dato('Edad', edadValida(r) != null ? numero(r.edad) + ' años' : '—') + dato('Estatus', esc(r.estatus)) + dato('Empresa', esc(r.empresa || '—')) +
       dato('Precio (capital)', moneda(r.precio)) + dato('Pagado', moneda(r.pagado) + ' · ' + pct(r.pct)) + dato('Saldo insoluto', moneda(r.saldo)) + dato('Vencidas hoy', esc(ADEUDO.find((a) => a.es(r.meses_adeudo || 0)).nombre)) +
+      dato('Puntualidad (' + (v.fecha === 'dep' ? 'depósito' : 'aplicación') + ')', etiquetaGrupo(grupoDe(r))) +
       dato('Retraso prom. depósito', r.prom_dep == null ? '—' : dias(r.prom_dep) + ' d (máx. ' + dias(r.max_dep) + ')') + dato('Retraso prom. aplicación', r.prom_apl == null ? '—' : dias(r.prom_apl) + ' d (máx. ' + dias(r.max_apl) + ')') +
       dato('Último pago', fechaCorta(r.ultimo_pago)) + dato('Lote entregado', esc(r.entregado || '—')) + dato('Obra', esc(r.obra || '—')) + dato('Urbanizado', esc(r.urbanizado || '—')) + dato('Listo para escriturar', esc(r.escriturar || '—')) + '</dl>' +
       (otros.length ? '<h4 class="cob-h4">Otros lotes del cliente con 50%+</h4><p class="chico">' + otros.map((o) => '<button class="cob-lote" data-lote="' + esc(o.lote) + '">' + esc(o.lote) + '</button> <span class="suave">' + pct(o.pct) + '</span>').join(' · ') + '</p>' : '');
     cuerpo.innerHTML = cabeza + '<div id="cob-ficha-mov"><div class="hueso" style="height:120px;margin-top:16px"></div></div>';
-    const enlazar = () => cuerpo.querySelectorAll('[data-lote]').forEach((b) => { b.onclick = () => ficha(b.dataset.lote); });
-    enlazar();
+    cuerpo.querySelectorAll('[data-lote]').forEach((b) => { b.onclick = () => ficha(b.dataset.lote); });
+    UI.iconos();
     try {
       const d = await CobranzaDatos.lote(lote, v.datos.meta.pedazos);
       const marca = (k) => (v.fecha === k ? ' class="es-elegida"' : '');
@@ -274,32 +449,80 @@ const VistaTerrenos = (function () {
     UI.iconos();
   }
 
-  // ---------- pintar ----------
+  // ---------- filtros ----------
+  function opcionesDe(k) {
+    const cuenta = new Map();
+    filtradas(k).forEach((r) => { const x = valorFiltro(r, k); if (x != null) cuenta.set(x, (cuenta.get(x) || 0) + 1); });
+    const L = FILTROS[k].lista;
+    let orden = k === 'rango' ? v.datos.meta.rangos.filter((x) => cuenta.has(x)) : L ? L().map((o) => o.clave).filter((x) => cuenta.has(x)) : Array.from(cuenta.keys()).sort((a, b) => a.localeCompare(b, 'es'));
+    if (v.f[k] != null && !orden.includes(v.f[k])) orden = [v.f[k]].concat(orden);
+    return orden.map((x) => ({ valor: x, texto: nombreValor(k, x) + ' (' + numero(cuenta.get(x) || 0) + ')' }));
+  }
+  function filtros() {
+    const p = PESTANAS.find((x) => x.clave === v.pestana);
+    const select = (k) => '<label class="filtro cob-filtro' + (v.f[k] != null ? ' es-activo' : '') + '"><span>' + esc(FILTROS[k].nombre) + '</span><select data-select="' + k + '" aria-label="' + esc(FILTROS[k].nombre) + '"><option value="">Todos</option>' +
+      opcionesDe(k).map((o) => '<option value="' + esc(o.valor) + '"' + (v.f[k] === o.valor ? ' selected' : '') + '>' + esc(o.texto) + '</option>').join('') + '</select></label>';
+    $('cob-filtros').innerHTML = GENERALES.map(select).join('') +
+      (p.filtros.length || p.buscar ? '<span class="cob-sep" aria-hidden="true"></span>' : '') +
+      (p.buscar ? '<label class="cob-buscar"><i data-lucide="search" class="ico"></i><input id="cob-q" type="search" placeholder="Buscar lote o cliente" aria-label="Buscar lote o cliente" value="' + esc(v.buscar) + '"></label>' : '') +
+      p.filtros.map(select).join('');
+    $('cob-filtros').querySelectorAll('select').forEach((s) => { s.onchange = () => poner({ [s.dataset.select]: s.value || null }); });
+    if ($('cob-q')) {
+      let espera;
+      $('cob-q').oninput = (e) => { clearTimeout(espera); espera = setTimeout(() => { v.buscar = e.target.value; Object.values(v.tablas).forEach((t) => { t.pagina = 0; }); pintarTodo(); const q = $('cob-q'); if (q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }, 300); };
+    }
+    // todos los filtros activos se ven aquí, también los de otras pestañas
+    const activos = Object.keys(v.f).filter((k) => v.f[k] != null);
+    const n = filtradas().length;
+    $('cob-activos').innerHTML = activos.length || v.buscar ?
+      '<span class="chico suave">' + numero(n) + ' de ' + numero(v.datos.filas.length) + ' lotes:</span>' +
+      activos.map((k) => '<button class="etiqueta etiqueta--info cob-chip" data-quitar="' + k + '" title="Quitar este filtro">' + esc(FILTROS[k].nombre) + ': ' + esc(nombreValor(k, v.f[k])) + ' <i data-lucide="x" class="ico"></i></button>').join('') +
+      (v.buscar ? '<button class="etiqueta etiqueta--info cob-chip" data-quitar="__buscar" title="Quitar la búsqueda">Búsqueda: ' + esc(v.buscar) + ' <i data-lucide="x" class="ico"></i></button>' : '') +
+      '<button class="boton boton--fantasma cob-limpiar" id="cob-limpiar">Quitar todos</button>' +
+      (v.pestana !== 'lotes' ? '<button class="cob-ir" data-pestana="lotes">Ver estos ' + numero(n) + ' lotes <i data-lucide="arrow-right" class="ico"></i></button>' : '') : '';
+    $('cob-activos').querySelectorAll('[data-quitar]').forEach((b) => { b.onclick = () => { if (b.dataset.quitar === '__buscar') { v.buscar = ''; pintarTodo(); } else poner({ [b.dataset.quitar]: null }); }; });
+    if ($('cob-limpiar')) $('cob-limpiar').onclick = () => { v.f = {}; v.buscar = ''; Object.values(v.tablas).forEach((t) => { t.pagina = 0; }); pintarTodo(); };
+  }
+
+  // ---------- pestañas y pintado ----------
+  function pestanas() {
+    $('cob-pestanas').innerHTML = PESTANAS.map((p) => '<button class="pestana" role="tab" id="cob-tab-' + p.clave + '" data-pestana="' + p.clave + '" aria-selected="' + (p.clave === v.pestana) + '" tabindex="' + (p.clave === v.pestana ? 0 : -1) + '">' +
+      '<i data-lucide="' + p.icono + '" class="ico"></i>' + esc(p.nombre) + '</button>').join('');
+    $('cob-panel').setAttribute('aria-labelledby', 'cob-tab-' + v.pestana);
+  }
+  function irA(clave) {
+    v.pestana = clave;
+    localStorage.setItem('cob-pestana', clave);
+    pintarTodo();
+    $('contenido').scrollTop = 0;
+  }
+  const PINTOR = { resumen: pResumen, cumplimiento: pCumplimiento, plazas: pPlazas, clientes: pClientes, lotes: pLotes };
+  function pintarTodo() {
+    const fs = filtradas();
+    pestanas();
+    $('cob-guia').textContent = PESTANAS.find((p) => p.clave === v.pestana).guia;
+    $('cob-panel').innerHTML = PINTOR[v.pestana](fs);
+    filtros();
+    UI.iconos();
+  }
+
   function ceja() {
     const m = v.datos.meta;
     $('cob-ceja').textContent = 'NeoData ' + fechaCorta(m.corte_neodata) + ' · reporte de lotes TI ' + fechaCorta(m.corte_ti) + ' · sistema de casas ' + fechaCorta(m.corte_compa || '');
   }
-  function pintarTodo() {
-    const fs = filtradas();
-    kpis(fs); semaforo(fs); rangos(fs); vencidas(fs); matriz(fs); filtros(); tabla(fs);
-    UI.iconos();
-  }
 
   async function pintar() {
     $('sup-sub').textContent = '';
-    if (v.datos) return;
-    if (v.error) return;
-    $('cob-cuerpo').hidden = true;
+    if (v.datos || v.cargando) return;
+    v.cargando = true;
     try {
       v.datos = await CobranzaDatos.cargar();
       $('cob-cuerpo').hidden = false;
       ceja(); pintarTodo();
     } catch (e) {
-      v.error = e;
       $('cob-ceja').innerHTML = '<span class="etiqueta etiqueta--error"><i data-lucide="alert-octagon" class="ico"></i> ' + esc(e.message) + '</span>';
       UI.iconos();
-      v.error = null;   // la próxima vez que se abra la vista se reintenta
-    }
+    } finally { v.cargando = false; }
   }
 
   function iniciar() {
@@ -309,11 +532,36 @@ const VistaTerrenos = (function () {
         v.fecha = b.dataset.fecha;
         localStorage.setItem('cob-fecha', v.fecha);
         document.querySelectorAll('#cob-fecha [data-fecha]').forEach((x) => x.setAttribute('aria-checked', String(x === b)));
-        if (v.f.grupo) delete v.f.grupo;   // el grupo depende de la fecha
+        delete v.f.grupo; delete v.f.retraso;   // dependen de la fecha
         if (v.datos) pintarTodo();
       };
     });
-    $('cob-csv').onclick = () => { if (v.datos) csv(); };
+    // un solo escucha para toda la vista (los paneles se rehacen en cada cambio)
+    const raiz = document.querySelector('[data-vista="terrenos"]');
+    raiz.addEventListener('click', (e) => {
+      const b = e.target.closest('button');
+      if (!b || !v.datos || b.disabled) return;
+      if (b.dataset.pestana) return irA(b.dataset.pestana);
+      if (b.dataset.poner) return poner(JSON.parse(b.dataset.poner));
+      if (b.dataset.filtro) return filtrar(b.dataset.filtro, b.dataset.valor);
+      if (b.dataset.lote) return ficha(b.dataset.lote);
+      if (b.dataset.cliente) return fichaCliente(b.dataset.cliente);
+      if (b.dataset.csv) return csv(b.dataset.csv);
+      if (b.dataset.orden) {
+        const t = v.tablas[b.dataset.tabla];
+        t.asc = t.col === b.dataset.orden ? !t.asc : false; t.col = b.dataset.orden; t.pagina = 0;
+        return pintarTodo();
+      }
+      if (b.dataset.pagina) { v.tablas[b.dataset.tabla].pagina = Number(b.dataset.pagina); pintarTodo(); b.closest('.t-panel') && $('cob-panel').scrollIntoView({ block: 'start' }); }
+    });
+    // flechas izquierda/derecha entre pestañas
+    $('cob-pestanas').addEventListener('keydown', (e) => {
+      if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+      const i = PESTANAS.findIndex((p) => p.clave === v.pestana);
+      const j = (i + (e.key === 'ArrowRight' ? 1 : PESTANAS.length - 1)) % PESTANAS.length;
+      irA(PESTANAS[j].clave);
+      $('cob-tab-' + PESTANAS[j].clave).focus();
+    });
   }
 
   return { iniciar, pintar };
