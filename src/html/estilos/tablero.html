@@ -216,15 +216,13 @@
   }
 
   /* Filtros: una tarjeta, dos columnas de temas (título a la izquierda) y el conteo a la derecha */
-  .cob-barra-filtros { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; grid-template-areas: "donde pagado pie" "paga lote pie" "cliente atajos pie";
+  .cob-barra-filtros { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; grid-template-areas: "donde pago pie";
     border: 1px solid var(--cob-linea); border-radius: 16px; background: var(--color-superficie); padding: 0 4px; }
-  .cob-fgrupo { display: flex; align-items: center; gap: 10px; padding: 7px 12px 7px 10px; min-width: 0; }
-  .cob-fgrupo[data-g="donde"] { grid-area: donde; } .cob-fgrupo[data-g="pagado"] { grid-area: pagado; }
-  .cob-fgrupo[data-g="paga"] { grid-area: paga; } .cob-fgrupo[data-g="lote"] { grid-area: lote; }
-  .cob-fgrupo[data-g="cliente"] { grid-area: cliente; } .cob-fgrupo[data-g="atajos"] { grid-area: atajos; }
-  .cob-fgrupo[data-g="pagado"], .cob-fgrupo[data-g="lote"], .cob-fgrupo[data-g="atajos"] { border-left: 1px solid var(--cob-linea); }
-  .cob-fgrupo:not([data-g="donde"]):not([data-g="pagado"]) { border-top: 1px solid var(--cob-linea); }
-  .cob-fg-tit { flex: none; width: 96px; display: inline-flex; align-items: center; gap: 5px; font-size: 10.5px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--cob-tenue); white-space: nowrap; }
+  .cob-barra-filtros.con-otros { grid-template-areas: "donde pago pie" "otros otros pie"; }
+  .cob-fgrupo { display: flex; align-items: center; gap: 10px; padding: 8px 12px 8px 10px; min-width: 0; }
+  .cob-fgrupo[data-g="donde"] { grid-area: donde; } .cob-fgrupo[data-g="pago"] { grid-area: pago; border-left: 1px solid var(--cob-linea); }
+  .cob-fgrupo[data-g="otros"] { grid-area: otros; border-top: 1px solid var(--cob-linea); }
+  .cob-fg-tit { flex: none; width: 70px; display: inline-flex; align-items: center; gap: 5px; font-size: 10.5px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--cob-tenue); white-space: nowrap; }
   .cob-fg-tit .ico { width: 14px; height: 14px; color: var(--cob-oro); }
   .cob-fg-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
   .cob-fg-pie { grid-area: pie; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 10px 18px; border-left: 1px solid var(--cob-linea); min-width: 150px; }
@@ -256,12 +254,6 @@
   .cob-busca:focus-within { border-color: var(--cob-oro-vivo); }
   .cob-busca.on input { color: var(--cob-sel-txt); }
 
-  /* Atajos: pastillas de prender/apagar (prendida = rellena) */
-  .cob-chips { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 2px; border-radius: 16px; border: 1px solid var(--cob-ctl-borde); background: var(--cob-ctl-bg); }
-  .cob-chips button { min-height: 24px; padding: 2px 10px; border: 0; border-radius: 99px; background: none; color: var(--cob-ctl-txt); font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; }
-  .cob-chips button:hover { background: var(--cob-ctl-hover); }
-  .cob-chips button[aria-pressed="true"] { background: var(--cob-on-bg); color: var(--cob-on-txt); box-shadow: 0 1px 4px rgba(6, 38, 58, .28); }
-  .cob-chips button:focus-visible { outline: 2px solid var(--cob-oro-vivo); outline-offset: 1px; }
 
   /* Pestañas tipo carpeta, pegadas a su contenido */
   .cob-pestanas { display: flex; align-items: flex-end; gap: 4px; margin: var(--esp-5) 0 -1px; padding-left: 2px; position: relative; z-index: 1; overflow-x: auto; scrollbar-width: none; }

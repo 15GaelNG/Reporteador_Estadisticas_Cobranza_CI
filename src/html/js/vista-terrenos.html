@@ -70,22 +70,13 @@ const VistaTerrenos = (function () {
     edad: { nombre: 'Edad del cliente', lista: () => EDAD.concat([{ clave: 'sd', nombre: 'Sin dato' }]) },
     nlotes: { nombre: 'Lotes del cliente', nota: 'Terrenos con 50%+ del mismo cliente', lista: () => NLOTES },
   };
+  // En la barra solo los filtros esenciales. Los demás (condominio, retraso, entregado, edad…) se ponen con clic en
+  // las gráficas y tablas; si alguno está puesto aparece en «También filtrado por» para poder quitarlo.
   const TEMAS = [
-    { clave: 'donde', nombre: 'Dónde', icono: 'map-pin', ks: ['plaza', 'desarrollo', 'condominio'], buscar: true },
-    { clave: 'pagado', nombre: 'Lo pagado', icono: 'wallet', ks: ['rango', 'estatus', 'adeudo'] },
-    { clave: 'paga', nombre: 'Cómo paga', icono: 'calendar-clock', ks: ['grupo', 'retraso'] },
-    { clave: 'lote', nombre: 'El lote', icono: 'house', ks: ['entregado', 'obra', 'urbanizado', 'escriturar'] },
-    { clave: 'cliente', nombre: 'El cliente', icono: 'user-round', ks: ['edad', 'nlotes'] },
-    { clave: 'atajos', nombre: 'Atajos', icono: 'zap', ks: [] },
+    { clave: 'donde', nombre: 'Dónde', icono: 'map-pin', ks: ['plaza', 'desarrollo'], buscar: true },
+    { clave: 'pago', nombre: 'Pago', icono: 'wallet', ks: ['rango', 'grupo', 'adeudo'] },
   ];
-  // Atajos (como los marcadores de Power BI): combinaciones que se piden seguido. Respetan plaza, desarrollo y condominio.
-  const RAPIDAS = [
-    { nombre: 'Listos para una casa', nota: 'Entregado, baldío, urbanizado, listo para escriturar y al corriente', f: { entregado: 'SÍ', obra: 'Baldío', urbanizado: 'URBANIZADO', escriturar: 'SÍ', adeudo: '0' } },
-    { nombre: 'Puntuales y al corriente', nota: 'Pagan en su fecha y no deben nada hoy', f: { grupo: 'Puntual', adeudo: '0' } },
-    { nombre: 'Atrasados más de 30 días', nota: 'Su retraso promedio pasa de un mes', f: { grupo: 'Más de 30 días' } },
-    { nombre: 'Sin pagos en 6 meses', nota: 'Deben y no pagaron ninguna mensualidad', f: { grupo: SIN_PAGOS } },
-  ];
-  const DONDE = ['plaza', 'desarrollo', 'condominio'];
+  const ESENCIALES = TEMAS.flatMap((t) => t.ks);
   // Cómo se muestran los valores que vienen en mayúsculas o con texto largo en las fuentes
   const BONITO = { 'SÍ': 'Sí', 'SI': 'Sí', 'NO': 'No', 'PROX. ENTREGA': 'Próxima entrega', 'URBANIZADO': 'Urbanizado', 'NO URBANIZADO': 'No urbanizado',
     'CLAVE MADRE': 'Clave madre', 'Condominio no está en el archivo de predial': 'Condominio sin predial', '(vacío)': 'Sin dato' };
@@ -482,12 +473,6 @@ const VistaTerrenos = (function () {
   const activos = () => Object.keys(v.f).filter((k) => v.f[k] != null);
   const reiniciarPaginas = () => Object.values(v.tablas).forEach((t) => { t.pagina = 0; });
   const limpiar = () => { v.f = {}; v.buscar = ''; reiniciarPaginas(); pintarTodo(); };
-  const esAtajo = (q) => { const ks = activos().filter((k) => !DONDE.includes(k)); return ks.length === Object.keys(q.f).length && ks.every((k) => q.f[k] === v.f[k]); };
-  function aplicarAtajo(q) {
-    const f = {}; DONDE.forEach((k) => { if (v.f[k] != null) f[k] = v.f[k]; });
-    v.f = esAtajo(q) ? f : Object.assign(f, q.f);
-    reiniciarPaginas(); pintarTodo();
-  }
 
   /** Pastilla de un filtro: dice su nombre; ya elegido, «Nombre: valor» resaltado y con × para quitarlo. */
   function pastilla(k) {
@@ -501,16 +486,17 @@ const VistaTerrenos = (function () {
   function filtros() {
     const n = filtradas().length, N = v.datos.filas.length;
     const grupo = (t) => '<div class="cob-fgrupo" data-g="' + t.clave + '"><span class="cob-fg-tit"><i data-lucide="' + t.icono + '" class="ico"></i>' + esc(t.nombre) + '</span><div class="cob-fg-ctl">' +
-      (t.clave === 'atajos' ? '<div class="cob-chips" role="group" aria-label="Atajos">' + RAPIDAS.map((q, i) => '<button data-atajo="' + i + '" aria-pressed="' + esAtajo(q) + '" title="' + esc(q.nota) + '">' + esc(q.nombre) + '</button>').join('') + '</div>' :
-        t.ks.map(pastilla).join('') + (t.buscar ? '<span class="cob-pastilla cob-busca' + (v.buscar ? ' on' : '') + '"><i data-lucide="search" class="ico"></i><input id="cob-q" type="search" placeholder="Buscar lote o cliente" aria-label="Buscar lote o cliente" value="' + esc(v.buscar) + '"></span>' : '')) + '</div></div>';
+      t.ks.map(pastilla).join('') + (t.buscar ? '<span class="cob-pastilla cob-busca' + (v.buscar ? ' on' : '') + '"><i data-lucide="search" class="ico"></i><input id="cob-q" type="search" placeholder="Buscar lote o cliente" aria-label="Buscar lote o cliente" value="' + esc(v.buscar) + '"></span>' : '') + '</div></div>';
     const hay = activos().length || v.buscar;
+    const otros = activos().filter((k) => !ESENCIALES.includes(k));
+    $('cob-filtros').classList.toggle('con-otros', otros.length > 0);
     $('cob-filtros').innerHTML = TEMAS.map(grupo).join('') +
+      (otros.length ? grupo({ clave: 'otros', nombre: 'También', icono: 'filter', ks: otros }) : '') +
       '<div class="cob-fg-pie"><span class="cob-conteo" aria-live="polite"><b class="num">' + numero(n) + '</b><small>' + (n === N ? 'lotes' : 'de ' + numero(N) + ' lotes') + '</small></span>' +
       (hay ? '<button class="cob-ir" id="cob-limpiar"><i data-lucide="filter-x" class="ico"></i>Quitar filtros</button>' : '') +
       (hay && v.pestana !== 'lotes' ? '<button class="cob-ir" data-pestana="lotes">Ver la lista <i data-lucide="arrow-right" class="ico"></i></button>' : '') + '</div>';
     $('cob-filtros').querySelectorAll('select').forEach((x) => { x.onchange = () => poner({ [x.dataset.select]: x.value || null }); });
     $('cob-filtros').querySelectorAll('[data-quitar]').forEach((b) => { b.onclick = () => poner({ [b.dataset.quitar]: null }); });
-    $('cob-filtros').querySelectorAll('[data-atajo]').forEach((b) => { b.onclick = () => aplicarAtajo(RAPIDAS[Number(b.dataset.atajo)]); });
     if ($('cob-limpiar')) $('cob-limpiar').onclick = limpiar;
     let espera;
     $('cob-q').oninput = (e) => { clearTimeout(espera); espera = setTimeout(() => { v.buscar = e.target.value; reiniciarPaginas(); pintarTodo(); const q = $('cob-q'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }, 300); };
