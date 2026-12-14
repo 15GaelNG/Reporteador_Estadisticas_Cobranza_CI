@@ -32,3 +32,4 @@ docs/encontrados-*.md
 # Cobranza: config local (rutas e ids)
 tools/cobranza/config.json
 tools/cobranza/__pycache__/
+tools/job/.candado
