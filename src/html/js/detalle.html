@@ -30,6 +30,16 @@ const Detalle = (function () {
     UI.iconos();
   }
 
+  /** Abre el cajón con un título y regresa su cuerpo (en esqueleto) para que otra vista lo llene. */
+  function panel(titulo, sub) {
+    $('cajon-titulo').textContent = titulo;
+    $('cajon-sub').textContent = sub || '';
+    mostrar(true);
+    UI.esqueleto($('cajon-cuerpo'), 8);
+    $('cajon-cuerpo').scrollTop = 0;
+    return $('cajon-cuerpo');
+  }
+
   function mostrar(si) {
     $('cajon').setAttribute('data-abierto', String(si));
     $('cajon').setAttribute('aria-hidden', String(!si));
@@ -42,6 +52,6 @@ const Detalle = (function () {
     $('cajon-fondo').addEventListener('click', () => mostrar(false));
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape') mostrar(false); });
   }
-  return { abrir, iniciar };
+  return { abrir, iniciar, panel };
 })();
 </script>

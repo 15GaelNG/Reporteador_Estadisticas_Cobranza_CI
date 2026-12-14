@@ -1,0 +1,60 @@
+<script>
+// Datos de Cobranza: el servidor manda los artefactos tal cual (JSON → gzip → base64) y aquí se abren
+// con DecompressionStream. El índice se pide una vez; las fichas por lote, por pedazo (crc32(lote) % N),
+// el mismo cálculo que usa tools/cobranza/empaque.py para repartirlos.
+const CobranzaDatos = (function () {
+  let indice = null;
+  const pedazos = new Map();
+
+  async function abrir(b64) {
+    if (!b64) return null;
+    const bin = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+    const flujo = new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'));
+    return JSON.parse(await new Response(flujo).text());
+  }
+
+  const TABLA_CRC = (() => {
+    const t = new Uint32Array(256);
+    for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; }
+    return t;
+  })();
+  function crc32(texto) {
+    const bytes = new TextEncoder().encode(texto);
+    let c = 0xFFFFFFFF;
+    for (let i = 0; i < bytes.length; i++) c = TABLA_CRC[(c ^ bytes[i]) & 0xFF] ^ (c >>> 8);
+    return (c ^ 0xFFFFFFFF) >>> 0;
+  }
+
+  /** Índice: { meta, filas[] (objetos), referencia }. Las columnas vienen por separado: se vuelven filas una vez. */
+  function cargar() {
+    if (!indice) {
+      indice = Servidor.llamar('apiCobranza').then(abrir).then((x) => {
+        if (!x || x.esquema !== 1) throw new Error('Los datos de Cobranza son de una versión que esta pantalla no conoce: actualiza el sistema.');
+        const n = x.cols.length ? x.datos[x.cols[0]].length : 0;
+        const filas = new Array(n);
+        for (let i = 0; i < n; i++) { const f = {}; for (const c of x.cols) f[c] = x.datos[c][i]; filas[i] = f; }
+        return { meta: x.meta, filas, referencia: x.referencia };
+      });
+      indice.catch(() => { indice = null; });
+    }
+    return indice;
+  }
+
+  /** Ficha de un lote: { m: mensualidades de la ventana, d: depósitos del sistema de casas } (o null). */
+  async function lote(clave, n) {
+    const i = crc32(clave) % n;
+    if (!pedazos.has(i)) {
+      const p = Servidor.llamar('apiCobranzaPedazo', i).then(abrir);
+      pedazos.set(i, p);
+      p.catch(() => pedazos.delete(i));
+    }
+    const p = await pedazos.get(i);
+    const l = p && p.lotes[clave];
+    if (!l) return null;
+    const obj = (cols, f) => Object.fromEntries(cols.map((c, k) => [c, f[k]]));
+    return { m: (l.m || []).map((f) => obj(p.cols_m, f)), d: (l.d || []).map((f) => obj(p.cols_d, f)) };
+  }
+
+  return { cargar, lote, crc32, abrir };
+})();
+</script>

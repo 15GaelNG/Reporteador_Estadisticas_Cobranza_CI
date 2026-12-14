@@ -4,7 +4,7 @@
   <base target="_top">
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Reporte de Estadísticas · Control Interno</title>
+  <title>Control Interno · Ciudad Maderas</title>
   <script src="https://unpkg.com/lucide@0.513.0/dist/umd/lucide.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/echarts@6.0.0/dist/echarts.min.js"></script>
   <script>try { var t = localStorage.getItem("rep-tema"); document.documentElement.setAttribute("data-theme", t ? t : (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")); } catch (e) {}</script>
@@ -17,51 +17,67 @@
 </head>
 <body>
   <div id="app">
-    <header class="superior">
-      <button class="marca" data-ir-vista="resumen" title="Ir al tablero">
-        <span class="marca-icono">CI</span>
-        <span class="marca-texto"><b>Estadísticas</b><small>Ciudad Maderas</small></span>
-      </button>
-      <div class="filtros" role="group" aria-label="Filtros (aplican a todo)">
-        <label class="filtro"><i data-lucide="calendar" class="ico"></i><select id="sel-corte" aria-label="Periodo"></select></label>
-        <label class="filtro filtro--rs"><i data-lucide="building-2" class="ico"></i><select id="sel-rs" aria-label="Empresa"></select></label>
-      </div>
-      <div class="superior-acciones">
-        <span id="sup-sub" class="superior-estado">Cargando…</span>
-        <button class="boton-redondo" data-ir-vista="calidad" id="btn-alertas" title="Diferencias por aclarar" aria-label="Diferencias por aclarar">
-          <i data-lucide="bell" class="ico"></i><b class="burbuja" id="nav-calidad" hidden></b>
+    <!-- Cajón de secciones: Ingresos · Egresos · Cobranza. En escritorio fijo (se recoge a íconos); en celular se abre encima. -->
+    <aside class="lateral" id="lateral" aria-label="Secciones">
+      <div class="lateral-cabeza">
+        <button class="marca" data-ir-vista="resumen" title="Ir al tablero de Ingresos">
+          <span class="marca-icono">CI</span>
+          <span class="marca-texto"><b>Control Interno</b><small>Ciudad Maderas</small></span>
         </button>
-        <div class="menu-envoltura">
-          <button class="boton-redondo" id="btn-menu" aria-haspopup="menu" aria-expanded="false" aria-controls="menu" title="Más opciones"><i data-lucide="settings" class="ico"></i></button>
-          <div class="menu" id="menu" role="menu" hidden>
-            <div class="menu-grupo">Consultar</div>
-            <button class="menu-item" role="menuitem" data-ir-vista="resumen"><i data-lucide="layout-dashboard" class="ico"></i>Tablero</button>
-            <button class="menu-item" role="menuitem" data-ir-vista="reporte"><i data-lucide="table-2" class="ico"></i>Reporte completo<small>24 renglones</small></button>
-            <button class="menu-item" role="menuitem" data-ir-vista="producto"><i data-lucide="layers" class="ico"></i>Por producto</button>
-            <button class="menu-item" role="menuitem" data-ir-vista="calidad"><i data-lucide="shield-check" class="ico"></i>Diferencias</button>
-            <div class="menu-grupo">Administrar</div>
-            <button class="menu-item" role="menuitem" data-ir-vista="cortes"><i data-lucide="camera" class="ico"></i>Cortes y fotos</button>
-            <button class="menu-item" role="menuitem" data-ir-vista="carga"><i data-lucide="upload-cloud" class="ico"></i>Carga de archivos</button>
-            <div class="menu-separador"></div>
-            <button class="menu-item" role="menuitemcheckbox" id="btn-tema" aria-checked="false"><i data-lucide="moon" class="ico"></i>Tema oscuro<span class="interruptor" aria-hidden="true"></span></button>
-            <div class="menu-pie" id="menu-usuario"></div>
-          </div>
-        </div>
       </div>
-    </header>
-
-    <main class="contenido" id="contenido">
-      <nav class="migas" id="migas" aria-label="Ubicación" hidden>
-        <button class="migas-volver" data-ir-vista="resumen"><i data-lucide="arrow-left" class="ico"></i>Tablero</button>
-        <h1 id="sup-titulo"></h1>
+      <nav class="lateral-nav">
+        <section class="lateral-seccion" aria-labelledby="sec-ingresos">
+          <h2 class="lateral-grupo" id="sec-ingresos"><i data-lucide="trending-up" class="ico"></i><span>Ingresos</span></h2>
+          <button class="lateral-item" data-ir-vista="resumen" title="Tablero"><i data-lucide="layout-dashboard" class="ico"></i><span>Tablero</span></button>
+          <button class="lateral-item" data-ir-vista="reporte" title="Reporte completo"><i data-lucide="table-2" class="ico"></i><span>Reporte completo</span></button>
+          <button class="lateral-item" data-ir-vista="producto" title="Por producto"><i data-lucide="layers" class="ico"></i><span>Por producto</span></button>
+          <button class="lateral-item" data-ir-vista="calidad" title="Diferencias"><i data-lucide="shield-check" class="ico"></i><span>Diferencias</span><b class="burbuja burbuja--lateral" id="nav-calidad-lateral" hidden></b></button>
+          <button class="lateral-item" data-ir-vista="cortes" title="Cortes y fotos"><i data-lucide="camera" class="ico"></i><span>Cortes y fotos</span></button>
+          <button class="lateral-item" data-ir-vista="carga" title="Carga de archivos"><i data-lucide="upload-cloud" class="ico"></i><span>Carga de archivos</span></button>
+        </section>
+        <section class="lateral-seccion" aria-labelledby="sec-egresos">
+          <h2 class="lateral-grupo" id="sec-egresos"><i data-lucide="trending-down" class="ico"></i><span>Egresos</span></h2>
+          <div class="lateral-item lateral-item--pronto" aria-disabled="true" title="Egresos: próximamente"><i data-lucide="clock" class="ico"></i><span>Próximamente</span></div>
+        </section>
+        <section class="lateral-seccion" aria-labelledby="sec-cobranza">
+          <h2 class="lateral-grupo" id="sec-cobranza"><i data-lucide="hand-coins" class="ico"></i><span>Cobranza</span></h2>
+          <button class="lateral-item" data-ir-vista="terrenos" title="Terrenos con 50% o más pagado"><i data-lucide="map" class="ico"></i><span>Terrenos 50%+ pagado</span></button>
+        </section>
       </nav>
+      <div class="lateral-pie">
+        <button class="lateral-item" role="switch" id="btn-tema" aria-checked="false" title="Tema oscuro"><i data-lucide="moon" class="ico"></i><span>Tema oscuro</span><span class="interruptor" aria-hidden="true"></span></button>
+        <button class="lateral-item solo-escritorio" id="btn-recoger" aria-expanded="true" aria-controls="lateral" title="Recoger el menú"><i data-lucide="panel-left-close" class="ico"></i><span>Recoger</span></button>
+        <p class="lateral-usuario" id="menu-usuario"></p>
+      </div>
+    </aside>
+    <div class="lateral-fondo" id="lateral-fondo"></div>
+
+    <div class="principal">
+      <header class="superior">
+        <button class="boton-redondo solo-movil" id="btn-lateral" aria-controls="lateral" aria-expanded="false" title="Menú" aria-label="Abrir el menú"><i data-lucide="menu" class="ico"></i></button>
+        <div class="superior-titulo"><small id="sup-seccion">Ingresos</small><h1 id="sup-titulo">Tablero</h1></div>
+        <div class="filtros" role="group" aria-label="Filtros (aplican a todo Ingresos)">
+          <label class="filtro"><i data-lucide="calendar" class="ico"></i><select id="sel-corte" aria-label="Periodo"></select></label>
+          <label class="filtro filtro--rs"><i data-lucide="building-2" class="ico"></i><select id="sel-rs" aria-label="Empresa"></select></label>
+        </div>
+        <div class="superior-acciones">
+          <span id="sup-sub" class="superior-estado">Cargando…</span>
+          <button class="boton-redondo" data-ir-vista="calidad" id="btn-alertas" title="Diferencias por aclarar" aria-label="Diferencias por aclarar">
+            <i data-lucide="bell" class="ico"></i><b class="burbuja" id="nav-calidad" hidden></b>
+          </button>
+        </div>
+      </header>
+
+      <main class="contenido" id="contenido">
       <?!= include('html/vistas/resumen'); ?>
       <?!= include('html/vistas/reporte'); ?>
       <?!= include('html/vistas/producto'); ?>
       <?!= include('html/vistas/calidad'); ?>
       <?!= include('html/vistas/cortes'); ?>
       <?!= include('html/vistas/carga'); ?>
-    </main>
+      <?!= include('html/vistas/terrenos'); ?>
+      </main>
+    </div>
   </div>
 
   <aside class="cajon" id="cajon" aria-hidden="true" aria-labelledby="cajon-titulo">
@@ -88,6 +104,8 @@
   <?!= include('html/js/vista-calidad'); ?>
   <?!= include('html/js/vista-cortes'); ?>
   <?!= include('html/js/vista-carga'); ?>
+  <?!= include('html/js/cobranza-datos'); ?>
+  <?!= include('html/js/vista-terrenos'); ?>
   <?!= include('html/js/detalle'); ?>
   <?!= include('html/js/app'); ?>
 </body>

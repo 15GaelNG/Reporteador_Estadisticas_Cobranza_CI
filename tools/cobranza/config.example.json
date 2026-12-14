@@ -1,0 +1,17 @@
+{
+  "neo_depositos": "<carpeta del Downloader: descargas/neo/depositos (subcarpetas AAAA-MM-DD con filas.jsonl)>",
+  "capas": {
+    "base_maestra": "<parquet de la Base Maestra CI>",
+    "megabase": "<parquet de la megabase (nacimiento, listo para escriturar)>",
+    "inventario_crm": "<parquet del inventario del CRM (urbanizado)>",
+    "postventa": "<parquet de GPH Postventa (obra en el lote)>",
+    "reporte_ti": "<reporte de lotes de NeoData de TI (.parquet o .xlsx)>",
+    "reporte_ti_corte": "AAAA-MM-DD"
+  },
+  "compa": {
+    "carpeta": "<id de Drive de la carpeta de datos del sistema de casas (solo lectura)>",
+    "local": "<copia local de esa carpeta>"
+  },
+  "salida": "<carpeta local donde quedan los COB_*.b64>",
+  "drive_carpeta": "cobranza"
+}

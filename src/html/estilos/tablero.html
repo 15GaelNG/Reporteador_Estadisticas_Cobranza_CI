@@ -85,5 +85,93 @@
     .t-kpi-valor { font-size: 26px; }
     .desglose-renglones { padding-left: 8px; }
   }
+
+  /* ---------- Cobranza · Terrenos ---------- */
+  #app[data-seccion="cobranza"] .filtros, #app[data-seccion="cobranza"] .superior-estado { display: none; }
+  .cob-cabeza { display: flex; align-items: center; justify-content: space-between; gap: var(--esp-4); flex-wrap: wrap; }
+  .cob-switch { display: flex; align-items: center; gap: var(--esp-2); }
+  .cob-switch-etiqueta { font-size: var(--texto-xs); color: var(--color-texto-suave); font-weight: 500; }
+  .segmentado button[aria-checked="true"] { background: var(--color-primario); color: var(--color-sobre-primario); }
+  #cob-cuerpo { display: flex; flex-direction: column; gap: var(--esp-5); }
+  .cob .t-kpi-valor { font-size: 28px; }
+
+  /* % pagado: barras horizontales en HTML (una por rango, cifra directa, clic filtra) */
+  .cob-barras { display: flex; flex-direction: column; gap: 6px; }
+  .cob-barra-fila { display: grid; grid-template-columns: 120px minmax(0, 1fr) 118px; align-items: center; gap: var(--esp-3); padding: 5px 6px; border: 0; border-radius: var(--radio-s);
+    background: transparent; font: inherit; color: var(--color-texto); text-align: left; cursor: pointer; }
+  .cob-barra-fila:hover { background: var(--color-fondo); }
+  .cob-barra-fila[aria-pressed="true"] { background: var(--color-acento-suave); }
+  .cob-barra-nombre { font-size: var(--texto-s); }
+  .cob-barra-pista { height: 22px; display: flex; }
+  .cob-barra-valor { min-width: 2px; height: 100%; border-radius: 0 4px 4px 0; background: var(--dato-total); transition: width var(--transicion); }
+  .cob-barra-fila.es-apagado .cob-barra-valor { background: var(--dato-rejilla); }
+  .cob-barra-cifra { font-weight: 700; font-size: var(--texto-s); text-align: right; }
+  .cob-barra-cifra small, .cob-leyenda small { font-weight: 400; color: var(--color-texto-suave); margin-left: 4px; }
+
+  /* puntualidad: barra 100% con huecos de 2 px; el estado va con ícono y texto en la leyenda */
+  .cob-barra { display: flex; gap: 2px; height: 30px; margin: var(--esp-2) 0 var(--esp-3); }
+  .cob-seg { min-width: 3px; border: 0; padding: 0; cursor: pointer; border-radius: 2px; }
+  .cob-seg:first-child { border-radius: 4px 2px 2px 4px; }
+  .cob-seg:last-child { border-radius: 2px 4px 4px 2px; }
+  .cob-seg--bien, .cob-punto--bien { background: var(--estado-bien); }
+  .cob-seg--aviso, .cob-punto--aviso { background: var(--estado-aviso); }
+  .cob-seg--error, .cob-punto--error { background: var(--estado-error); }
+  .cob-seg--neutro, .cob-punto--neutro { background: var(--serie-neutra); }
+  .cob-seg.es-apagado { opacity: .22; }
+  .cob-leyenda { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+  .cob-leyenda button { width: 100%; display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; align-items: center; gap: var(--esp-2); padding: 6px; border: 0; border-radius: var(--radio-s);
+    background: transparent; font: inherit; font-size: var(--texto-s); color: var(--color-texto); text-align: left; cursor: pointer; }
+  .cob-leyenda button:hover { background: var(--color-fondo); }
+  .cob-leyenda button[aria-pressed="true"] { background: var(--color-acento-suave); }
+  .cob-leyenda .num { font-weight: 700; }
+  .cob-punto { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; color: var(--color-superficie); }
+  .cob-punto .ico { width: 13px; height: 13px; stroke-width: 2.5; }
+  .cob-nota { font-size: var(--texto-xs); color: var(--color-texto-suave); margin-top: var(--esp-2); }
+
+  /* plaza × rango: intensidad de un solo tono (más lotes = más oscuro) */
+  .cob-matriz td, .cob-matriz th { text-align: right; }
+  .cob-matriz th:first-child, .cob-matriz td:first-child { text-align: left; white-space: nowrap; }
+  .cob-matriz td.num { padding: 3px; }
+  .cob-celda { width: 100%; min-height: 30px; border: 0; border-radius: var(--radio-s); font: inherit; font-variant-numeric: tabular-nums; color: var(--color-texto);
+    background: color-mix(in srgb, var(--serie-1) var(--int), transparent); cursor: pointer; text-align: right; padding: 0 var(--esp-2); }
+  .cob-celda:hover { outline: 2px solid var(--color-acento); outline-offset: -2px; }
+  .cob-celda:disabled { cursor: default; background: transparent; color: var(--color-texto-suave); }
+
+  /* lotes */
+  .cob-lotes-cabeza { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--esp-3); flex-wrap: wrap; }
+  .cob-filtros { display: flex; flex-wrap: wrap; gap: var(--esp-2); }
+  .cob-filtro.es-activo { border-color: var(--color-acento); background: var(--color-acento-suave); }
+  .cob-filtro select { max-width: 180px; }
+  .cob-buscar { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 var(--esp-3); border: 1px solid var(--color-borde); border-radius: var(--radio-total); background: var(--color-superficie); }
+  .cob-buscar:focus-within { border-color: var(--color-acento); box-shadow: 0 0 0 3px var(--color-acento-suave); }
+  .cob-buscar .ico { width: 15px; height: 15px; color: var(--color-texto-suave); }
+  .cob-buscar input { border: 0; background: transparent; outline: none; width: 190px; font-size: var(--texto-s); }
+  .cob-activos { display: flex; flex-wrap: wrap; gap: var(--esp-2); align-items: center; }
+  .cob-activos:empty { display: none; }
+  .cob-chip { border: 0; cursor: pointer; }
+  .cob-limpiar { min-height: 28px; font-size: var(--texto-xs); }
+  .cob-tabla th button { border: 0; background: none; font: inherit; color: inherit; cursor: pointer; padding: 0; display: inline-flex; align-items: center; gap: 2px; }
+  .cob-tabla th button .ico { width: 13px; height: 13px; }
+  .cob-tabla .izq, .cob-tabla th.izq { text-align: left; }
+  .cob-tabla td { vertical-align: top; white-space: nowrap; }
+  .cob-tabla td:nth-child(2) { white-space: normal; min-width: 180px; max-width: 260px; }
+  .cob-lote { border: 0; background: none; padding: 0; font: inherit; font-weight: 600; color: var(--color-primario-texto); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+  .cob-paginas { display: flex; justify-content: center; align-items: center; gap: var(--esp-3); }
+  .cob-paginas:empty { display: none; }
+
+  /* ficha (cajón) */
+  .cob-datos { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: var(--esp-3) var(--esp-4); margin: 0 0 var(--esp-4); }
+  .cob-datos dt { font-size: var(--texto-2xs); text-transform: uppercase; letter-spacing: .06em; color: var(--color-texto-suave); font-weight: 600; }
+  .cob-datos dd { margin: 2px 0 0; font-size: var(--texto-s); font-weight: 500; }
+  .cob-h4 { font-size: var(--texto-s); font-weight: 700; margin: var(--esp-4) 0 var(--esp-2); }
+  .cob-tabla-ficha .es-elegida { background: color-mix(in srgb, var(--color-acento-suave) 70%, transparent); }
+  .cob-fuentes > summary { cursor: pointer; }
+  .cob-lista { margin: var(--esp-3) 0; padding-left: var(--esp-5); display: flex; flex-direction: column; gap: var(--esp-2); color: var(--color-texto-suave); }
+  .cob-lista b { color: var(--color-texto); }
+
+  @media (max-width: 760px) {
+    .cob-barra-fila { grid-template-columns: 96px minmax(0, 1fr) 96px; }
+    .cob-buscar input { width: 140px; }
+  }
 }
 </style>

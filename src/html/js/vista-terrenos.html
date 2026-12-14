@@ -1,0 +1,308 @@
+<script>
+// Cobranza · Terrenos con 50% o más pagado. Todo se filtra en memoria (unos 26 mil lotes); la tabla pinta
+// solo la página visible. El switch Depósito | Aplicación cambia qué columnas de puntualidad se leen
+// (las dos vienen calculadas del job: tools/cobranza/puntualidad.py); no se recalcula nada aquí.
+const VistaTerrenos = (function () {
+  const $ = (id) => document.getElementById(id);
+  const { esc, moneda, numero, pct } = Formato;
+  const POR_PAGINA = 50;
+  const GRUPOS = [
+    { clave: 'Puntual', nombre: 'Puntual', nota: 'en su fecha o antes', tono: 'bien', icono: 'check-circle-2' },
+    { clave: 'Hasta 30 días', nombre: 'Atrasado', nota: 'hasta 30 días', tono: 'aviso', icono: 'clock' },
+    { clave: 'Más de 30 días', nombre: 'Atrasado', nota: 'más de 30 días', tono: 'error', icono: 'alert-triangle' },
+    { clave: 'Sin mensualidades pagadas', nombre: 'Sin mensualidades', nota: 'pagadas en la ventana', tono: 'neutro', icono: 'minus-circle' },
+  ];
+  const ADEUDO = [
+    { clave: '0', nombre: 'Al corriente', es: (n) => !n },
+    { clave: '1', nombre: '1 mes', es: (n) => n === 1 },
+    { clave: '2', nombre: '2 meses', es: (n) => n === 2 },
+    { clave: '3', nombre: '3 o más meses', es: (n) => n >= 3 },
+  ];
+  const FILTROS = [
+    { clave: 'plaza', nombre: 'Plaza' },
+    { clave: 'desarrollo', nombre: 'Desarrollo' },
+    { clave: 'rango', nombre: '% pagado' },
+    { clave: 'estatus', nombre: 'Estatus' },
+    { clave: 'grupo', nombre: 'Puntualidad' },
+    { clave: 'adeudo', nombre: 'Meses de adeudo' },
+    { clave: 'obra', nombre: 'Obra en el lote' },
+    { clave: 'urbanizado', nombre: 'Urbanizado' },
+    { clave: 'escriturar', nombre: 'Listo para escriturar' },
+  ];
+  const v = { datos: null, error: null, fecha: localStorage.getItem('cob-fecha') === 'apl' ? 'apl' : 'dep', f: {}, buscar: '', pagina: 0, orden: { col: 'pct', asc: true }, iniciada: false };
+
+  const campo = (k) => k + '_' + v.fecha;                 // prom_dep / prom_apl…
+  const grupoDe = (r) => r[campo('grupo')] || 'Sin mensualidades pagadas';
+  const valorFiltro = (r, k) => (k === 'grupo' ? grupoDe(r) : k === 'adeudo' ? (ADEUDO.find((a) => a.es(r.meses_adeudo || 0)) || ADEUDO[0]).clave : r[k] == null || r[k] === '' ? '(vacío)' : String(r[k]));
+  const fechaCorta = (iso) => (iso ? new Date(iso.length > 10 ? iso : iso + 'T12:00:00').toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric' }) : '—');
+  const dias = (d) => (d == null ? '—' : (d > 0 ? '+' : '') + Formato.numero(d));
+
+  // ---------- filtrado ----------
+  function filtradas(sin) {
+    const q = v.buscar.trim().toUpperCase();
+    return v.datos.filas.filter((r) => {
+      for (const k in v.f) if (k !== sin && v.f[k] != null && valorFiltro(r, k) !== v.f[k]) return false;
+      if (q && !(String(r.lote).toUpperCase().includes(q) || String(r.cliente || '').toUpperCase().includes(q))) return false;
+      return true;
+    });
+  }
+  function filtrar(k, valor) {
+    if (valor == null || v.f[k] === valor) delete v.f[k]; else v.f[k] = valor;
+    if (k === 'plaza') delete v.f.desarrollo;
+    v.pagina = 0;
+    pintarTodo();
+  }
+
+  // ---------- piezas ----------
+  function kpis(fs) {
+    const clientes = new Set(fs.map((r) => r.cliente)).size;
+    const precio = fs.reduce((s, r) => s + r.precio, 0), saldo = fs.reduce((s, r) => s + r.saldo, 0);
+    const t = (clase, etiqueta, valor, nota, titulo) => '<div class="t-kpi t-kpi--' + clase + '"' + (titulo ? ' title="' + esc(titulo) + '"' : '') + '><span class="t-kpi-etiqueta">' + etiqueta + '</span>' +
+      '<span class="t-kpi-valor num">' + valor + '</span><span class="t-kpi-nota">' + nota + '</span></div>';
+    $('cob-kpis').innerHTML =
+      t('neto', 'Lotes', numero(fs.length), 'Terrenos sin casa con 50% o más de capital pagado') +
+      t('clientes', 'Clientes', numero(clientes), numero(fs.length - clientes) + ' lotes son de clientes con más de uno') +
+      t('otros', 'Precio (capital)', Formato.m(precio), 'Capital pagado + pendiente', moneda(precio)) +
+      t('conta', 'Saldo insoluto', Formato.m(saldo), 'Capital pendiente de pago', moneda(saldo));
+  }
+
+  function rangos(fs) {
+    const R = v.datos.meta.rangos;
+    const n = Object.fromEntries(R.map((x) => [x, 0]));
+    fs.forEach((r) => { n[r.rango]++; });
+    const max = Math.max(1, ...Object.values(n));
+    const el = $('cob-g-rangos');
+    el.setAttribute('aria-label', 'Lotes por % pagado: ' + R.map((x) => x + ' ' + n[x]).join(', '));
+    el.innerHTML = '<div class="cob-barras">' + R.map((x) => {
+      const apagado = v.f.rango && v.f.rango !== x;
+      return '<button class="cob-barra-fila' + (apagado ? ' es-apagado' : '') + '" data-rango="' + esc(x) + '" aria-pressed="' + (v.f.rango === x) + '">' +
+        '<span class="cob-barra-nombre">' + esc(x) + '</span><span class="cob-barra-pista"><span class="cob-barra-valor" style="width:' + (n[x] / max * 100).toFixed(1) + '%"></span></span>' +
+        '<span class="cob-barra-cifra num">' + numero(n[x]) + ' <small>' + pct(n[x] / Math.max(1, fs.length)) + '</small></span></button>';
+    }).join('') + '</div>';
+    el.querySelectorAll('[data-rango]').forEach((b) => { b.onclick = () => filtrar('rango', b.dataset.rango); });
+  }
+
+  function puntualidad(fs) {
+    const n = Object.fromEntries(GRUPOS.map((g) => [g.clave, 0]));
+    fs.forEach((r) => { n[grupoDe(r)]++; });
+    const tot = Math.max(1, fs.length);
+    const m = v.datos.meta;
+    $('cob-punt-sub').textContent = 'Promedio de días entre el vencimiento de cada mensualidad pagada y su fecha de ' + (v.fecha === 'dep' ? 'depósito' : 'aplicación') +
+      ' (vencimientos del ' + fechaCorta(m.ventana_desde) + ' al ' + fechaCorta(m.corte_neodata) + '). Clic para filtrar.';
+    $('cob-punt').innerHTML = GRUPOS.filter((g) => n[g.clave]).map((g) =>
+      '<button class="cob-seg cob-seg--' + g.tono + (v.f.grupo && v.f.grupo !== g.clave ? ' es-apagado' : '') + '" data-grupo="' + esc(g.clave) + '" style="flex-grow:' + n[g.clave] + '" title="' + esc(g.nombre + ' ' + g.nota + ': ' + numero(n[g.clave]) + ' lotes') + '" aria-label="' + esc(g.nombre + ' ' + g.nota + ': ' + numero(n[g.clave]) + ' lotes') + '"></button>').join('');
+    $('cob-punt-leyenda').innerHTML = GRUPOS.map((g) =>
+      '<li><button data-grupo="' + esc(g.clave) + '" aria-pressed="' + (v.f.grupo === g.clave) + '"><span class="cob-punto cob-punto--' + g.tono + '"><i data-lucide="' + g.icono + '" class="ico"></i></span>' +
+      '<span><b>' + esc(g.nombre) + '</b> ' + esc(g.nota) + '</span><span class="num">' + numero(n[g.clave]) + ' <small>' + pct(n[g.clave] / tot) + '</small></span></button></li>').join('');
+    document.querySelectorAll('#cob-punt [data-grupo], #cob-punt-leyenda [data-grupo]').forEach((b) => { b.onclick = () => filtrar('grupo', b.dataset.grupo); });
+    const sin = fs.filter((r) => grupoDe(r) === GRUPOS[3].clave);
+    const liq = sin.filter((r) => r.rango === '100% (liquidado)').length;
+    $('cob-punt-nota').textContent = sin.length ? numero(liq) + ' de los ' + numero(sin.length) + ' lotes sin mensualidades pagadas ya están liquidados (no tienen mensualidades que pagar).' : '';
+  }
+
+  function matriz(fs) {
+    const R = v.datos.meta.rangos;
+    const por = {};
+    fs.forEach((r) => { const p = r.plaza || '(sin plaza)'; (por[p] = por[p] || Object.fromEntries(R.map((x) => [x, 0])))[r.rango]++; });
+    const plazas = Object.keys(por).sort((a, b) => R.reduce((s, x) => s + por[b][x], 0) - R.reduce((s, x) => s + por[a][x], 0));
+    const max = Math.max(1, ...plazas.flatMap((p) => R.map((x) => por[p][x])));
+    const tot = (p) => R.reduce((s, x) => s + por[p][x], 0);
+    $('cob-matriz').innerHTML = '<table class="tabla-reporte cob-matriz"><thead><tr><th>Plaza</th>' + R.map((x) => '<th>' + esc(x) + '</th>').join('') + '<th>Total</th></tr></thead><tbody>' +
+      plazas.map((p) => '<tr><td>' + esc(p) + '</td>' + R.map((x) => {
+        const c = por[p][x];
+        return '<td class="num"><button class="cob-celda" data-plaza="' + esc(p) + '" data-rango="' + esc(x) + '" style="--int:' + Math.round(c / max * 60) + '%"' + (c ? '' : ' disabled') + '>' + (c ? numero(c) : '·') + '</button></td>';
+      }).join('') + '<td class="num"><b>' + numero(tot(p)) + '</b></td></tr>').join('') +
+      '</tbody><tfoot><tr class="fila-subtotal"><td>Total</td>' + R.map((x) => '<td class="num">' + numero(plazas.reduce((s, p) => s + por[p][x], 0)) + '</td>').join('') + '<td class="num">' + numero(fs.length) + '</td></tr></tfoot></table>';
+    $('cob-matriz').querySelectorAll('.cob-celda').forEach((b) => { b.onclick = () => { v.f.plaza = b.dataset.plaza; delete v.f.desarrollo; v.f.rango = b.dataset.rango; v.pagina = 0; pintarTodo(); $('cob-lotes').scrollIntoView({ block: 'start' }); }; });
+  }
+
+  // ---------- filtros ----------
+  function opcionesDe(k) {
+    const base = filtradas(k);
+    const cuenta = new Map();
+    base.forEach((r) => { const x = valorFiltro(r, k); cuenta.set(x, (cuenta.get(x) || 0) + 1); });
+    let orden = Array.from(cuenta.keys());
+    if (k === 'rango') orden = v.datos.meta.rangos.filter((x) => cuenta.has(x));
+    else if (k === 'grupo') orden = GRUPOS.map((g) => g.clave).filter((x) => cuenta.has(x));
+    else if (k === 'adeudo') orden = ADEUDO.map((a) => a.clave).filter((x) => cuenta.has(x));
+    else orden.sort((a, b) => a.localeCompare(b, 'es'));
+    const nombre = (x) => (k === 'adeudo' ? ADEUDO.find((a) => a.clave === x).nombre : k === 'grupo' ? (GRUPOS.find((g) => g.clave === x) || {}).nombre + ' · ' + (GRUPOS.find((g) => g.clave === x) || {}).nota : x);
+    return orden.map((x) => ({ valor: x, texto: nombre(x) + ' (' + numero(cuenta.get(x)) + ')' }));
+  }
+  function filtros() {
+    $('cob-filtros').innerHTML = '<label class="cob-buscar"><i data-lucide="search" class="ico"></i><input id="cob-q" type="search" placeholder="Lote o cliente" aria-label="Buscar lote o cliente" value="' + esc(v.buscar) + '"></label>' +
+      FILTROS.map((f) => '<label class="filtro cob-filtro' + (v.f[f.clave] != null ? ' es-activo' : '') + '"><span>' + esc(f.nombre) + '</span><select data-filtro="' + f.clave + '" aria-label="' + esc(f.nombre) + '"><option value="">Todos</option>' +
+        opcionesDe(f.clave).map((o) => '<option value="' + esc(o.valor) + '"' + (v.f[f.clave] === o.valor ? ' selected' : '') + '>' + esc(o.texto) + '</option>').join('') + '</select></label>').join('');
+    $('cob-filtros').querySelectorAll('select').forEach((s) => { s.onchange = () => filtrar(s.dataset.filtro, s.value || null); });
+    let espera;
+    $('cob-q').oninput = (e) => { clearTimeout(espera); espera = setTimeout(() => { v.buscar = e.target.value; v.pagina = 0; pintarTodo(); const q = $('cob-q'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }, 250); };
+    const activos = Object.keys(v.f).filter((k) => v.f[k] != null);
+    $('cob-activos').innerHTML = activos.length || v.buscar ? activos.map((k) => '<button class="etiqueta etiqueta--info cob-chip" data-quitar="' + k + '">' + esc((FILTROS.find((f) => f.clave === k) || {}).nombre) + ': ' + esc(k === 'adeudo' ? ADEUDO.find((a) => a.clave === v.f[k]).nombre : v.f[k]) + ' <i data-lucide="x" class="ico"></i></button>').join('') +
+      '<button class="boton boton--fantasma cob-limpiar" id="cob-limpiar">Quitar filtros</button>' : '';
+    $('cob-activos').querySelectorAll('[data-quitar]').forEach((b) => { b.onclick = () => filtrar(b.dataset.quitar, null); });
+    if ($('cob-limpiar')) $('cob-limpiar').onclick = () => { v.f = {}; v.buscar = ''; v.pagina = 0; pintarTodo(); };
+  }
+
+  // ---------- tabla ----------
+  const COLS = [
+    { k: 'lote', n: 'Lote', t: 's', izq: true, f: (r) => '<button class="cob-lote" data-lote="' + esc(r.lote) + '">' + esc(r.lote) + '</button><div class="suave chico">' + esc(r.desarrollo || '') + '</div>' },
+    { k: 'cliente', n: 'Cliente', t: 's', izq: true, f: (r) => esc(r.cliente || '—') + (r.otros_lotes ? '<div class="suave chico">+' + r.otros_lotes + ' lote' + (r.otros_lotes > 1 ? 's' : '') + '</div>' : '') },
+    { k: 'estatus', n: 'Estatus', t: 's', izq: true, f: (r) => esc(r.estatus) },
+    { k: 'precio', n: 'Precio', t: 'n', f: (r) => Formato.moneda(r.precio) },
+    { k: 'saldo', n: 'Saldo', t: 'n', f: (r) => Formato.moneda(r.saldo) },
+    { k: 'pct', n: '% pagado', t: 'n', f: (r) => pct(r.pct) },
+    { k: 'meses_adeudo', n: 'Meses de adeudo', t: 'n', f: (r) => (r.meses_adeudo ? numero(r.meses_adeudo) : '0') },
+    { k: 'prom', n: 'Retraso prom.', t: 'n', dinamica: true, f: (r) => (r[campo('prom')] == null ? '—' : dias(r[campo('prom')]) + ' d') },
+    { k: 'grupo', n: 'Puntualidad', t: 's', dinamica: true, izq: true, f: (r) => { const g = GRUPOS.find((x) => x.clave === grupoDe(r)); return '<span class="etiqueta etiqueta--' + (g.tono === 'neutro' ? 'info' : g.tono) + '"><i data-lucide="' + g.icono + '" class="ico"></i>' + esc(g.nombre) + (g.tono === 'aviso' ? ' ≤30' : g.tono === 'error' ? ' >30' : '') + '</span>'; } },
+    { k: 'ultimo_pago', n: 'Último pago', t: 's', f: (r) => fechaCorta(r.ultimo_pago) },
+    { k: 'obra', n: 'Obra', t: 's', izq: true, f: (r) => esc(r.obra || '—') },
+  ];
+  const valorOrden = (r, c) => (c.dinamica ? (c.k === 'grupo' ? GRUPOS.findIndex((g) => g.clave === grupoDe(r)) : r[campo(c.k)]) : r[c.k]);
+  function tabla(fs) {
+    const c = COLS.find((x) => x.k === v.orden.col) || COLS[5];
+    const dir = v.orden.asc ? 1 : -1;
+    const orden = fs.slice().sort((a, b) => {
+      const x = valorOrden(a, c), y = valorOrden(b, c);
+      if (x == null && y == null) return 0;
+      if (x == null) return 1;
+      if (y == null) return -1;
+      return (c.t === 'n' ? x - y : String(x).localeCompare(String(y), 'es')) * dir;
+    });
+    const paginas = Math.max(1, Math.ceil(orden.length / POR_PAGINA));
+    v.pagina = Math.min(v.pagina, paginas - 1);
+    const vista = orden.slice(v.pagina * POR_PAGINA, (v.pagina + 1) * POR_PAGINA);
+    $('cob-lotes-sub').textContent = numero(fs.length) + ' lotes · clic en un lote para ver sus mensualidades y depósitos.';
+    $('cob-tabla').innerHTML = '<thead><tr>' + COLS.map((x) => '<th class="' + (x.izq ? 'izq' : '') + '" aria-sort="' + (x.k === v.orden.col ? (v.orden.asc ? 'ascending' : 'descending') : 'none') + '"><button data-orden="' + x.k + '">' + esc(x.n) +
+      (x.k === v.orden.col ? ' <i data-lucide="' + (v.orden.asc ? 'arrow-up' : 'arrow-down') + '" class="ico"></i>' : '') + '</button></th>').join('') + '</tr></thead><tbody>' +
+      (vista.length ? vista.map((r) => '<tr>' + COLS.map((x) => '<td class="' + (x.izq ? 'izq' : 'num') + '">' + x.f(r) + '</td>').join('') + '</tr>').join('') : '<tr><td colspan="' + COLS.length + '" class="suave">Ningún lote con estos filtros.</td></tr>') + '</tbody>';
+    $('cob-tabla').querySelectorAll('[data-orden]').forEach((b) => { b.onclick = () => { v.orden = { col: b.dataset.orden, asc: v.orden.col === b.dataset.orden ? !v.orden.asc : true }; tabla(filtradas()); UI.iconos(); }; });
+    $('cob-tabla').querySelectorAll('[data-lote]').forEach((b) => { b.onclick = () => ficha(b.dataset.lote); });
+    const ir = (p) => '<button class="boton boton--secundario" data-pagina="' + p + '"' + (p < 0 || p >= paginas ? ' disabled' : '') + '>';
+    $('cob-paginas').innerHTML = paginas > 1 ? ir(v.pagina - 1) + '<i data-lucide="chevron-left" class="ico"></i>Anterior</button><span class="chico suave">Página ' + (v.pagina + 1) + ' de ' + numero(paginas) + '</span>' + ir(v.pagina + 1) + 'Siguiente<i data-lucide="chevron-right" class="ico"></i></button>' : '';
+    $('cob-paginas').querySelectorAll('[data-pagina]').forEach((b) => { b.onclick = () => { v.pagina = Number(b.dataset.pagina); tabla(filtradas()); UI.iconos(); $('cob-lotes').scrollIntoView({ block: 'start' }); }; });
+  }
+
+  // ---------- CSV (lo filtrado, con las dos fechas) ----------
+  const CSV = [['plaza', 'Plaza'], ['desarrollo', 'Desarrollo'], ['condominio', 'Condominio'], ['lote', 'Lote'], ['cliente', 'Cliente'], ['empresa', 'Empresa'], ['nacimiento', 'Fecha de nacimiento'], ['edad', 'Edad'],
+    ['estatus', 'Estatus'], ['precio', 'Precio (capital)'], ['pagado', 'Pagado (capital)'], ['saldo', 'Saldo insoluto'], ['pct', '% pagado'], ['rango', 'Rango pagado'], ['mens_pagadas', 'Mensualidades pagadas'],
+    ['meses_adeudo', 'Meses de adeudo'], ['n_mens', 'Mensualidades en la ventana'], ['prom_dep', 'Retraso prom. (depósito)'], ['max_dep', 'Retraso máx. (depósito)'], ['grupo_dep', 'Puntualidad (depósito)'],
+    ['prom_apl', 'Retraso prom. (aplicación)'], ['max_apl', 'Retraso máx. (aplicación)'], ['grupo_apl', 'Puntualidad (aplicación)'], ['ultimo_pago', 'Fecha del último pago'], ['entregado', 'Lote entregado'],
+    ['obra', 'Obra en el lote'], ['urbanizado', 'Lote urbanizado'], ['escriturar', 'Listo para escriturar'], ['otros_lotes', 'Otros lotes del cliente']];
+  function csv() {
+    const q = (x) => (x == null ? '' : /[",\n]/.test(String(x)) ? '"' + String(x).replace(/"/g, '""') + '"' : String(x));
+    const txt = '﻿' + CSV.map((c) => q(c[1])).join(',') + '\n' + filtradas().map((r) => CSV.map((c) => q(r[c[0]])).join(',')).join('\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([txt], { type: 'text/csv;charset=utf-8' }));
+    a.download = 'terrenos-50-pagado-' + v.datos.meta.corte_neodata + '.csv';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  }
+
+  // ---------- ficha del lote (cajón) ----------
+  async function ficha(lote) {
+    const r = v.datos.filas.find((x) => x.lote === lote);
+    if (!r) return;
+    const cuerpo = Detalle.panel(lote, [r.desarrollo, r.condominio, r.plaza].filter(Boolean).join(' · '));
+    const dato = (n, x) => '<div><dt>' + esc(n) + '</dt><dd>' + x + '</dd></div>';
+    const otros = r.otros_lotes ? v.datos.filas.filter((x) => x.cliente === r.cliente && x.lote !== lote) : [];
+    const cabeza = '<dl class="cob-datos">' + dato('Cliente', esc(r.cliente || '—')) + dato('Edad', r.edad != null ? numero(r.edad) + ' años' : '—') + dato('Estatus', esc(r.estatus)) + dato('Empresa', esc(r.empresa || '—')) +
+      dato('Precio (capital)', moneda(r.precio)) + dato('Pagado', moneda(r.pagado) + ' · ' + pct(r.pct)) + dato('Saldo insoluto', moneda(r.saldo)) + dato('Meses de adeudo', numero(r.meses_adeudo || 0)) +
+      dato('Retraso prom. depósito', r.prom_dep == null ? '—' : dias(r.prom_dep) + ' d (máx. ' + dias(r.max_dep) + ')') + dato('Retraso prom. aplicación', r.prom_apl == null ? '—' : dias(r.prom_apl) + ' d (máx. ' + dias(r.max_apl) + ')') +
+      dato('Último pago', fechaCorta(r.ultimo_pago)) + dato('Lote entregado', esc(r.entregado || '—')) + dato('Obra', esc(r.obra || '—')) + dato('Urbanizado', esc(r.urbanizado || '—')) + dato('Listo para escriturar', esc(r.escriturar || '—')) + '</dl>' +
+      (otros.length ? '<h4 class="cob-h4">Otros lotes del cliente con 50%+</h4><p class="chico">' + otros.map((o) => '<button class="cob-lote" data-lote="' + esc(o.lote) + '">' + esc(o.lote) + '</button> <span class="suave">' + pct(o.pct) + '</span>').join(' · ') + '</p>' : '');
+    cuerpo.innerHTML = cabeza + '<div id="cob-ficha-mov"><div class="hueso" style="height:120px;margin-top:16px"></div></div>';
+    const enlazar = () => cuerpo.querySelectorAll('[data-lote]').forEach((b) => { b.onclick = () => ficha(b.dataset.lote); });
+    enlazar();
+    try {
+      const d = await CobranzaDatos.lote(lote, v.datos.meta.pedazos);
+      const marca = (k) => (v.fecha === k ? ' class="es-elegida"' : '');
+      const m = (d && d.m) || [];
+      const mens = '<h4 class="cob-h4">Mensualidades que vencieron en los últimos 6 meses</h4>' + (m.length ?
+        '<div class="tabla-envoltura"><table class="tabla-reporte cob-tabla-ficha"><thead><tr><th>Mensualidad</th><th>Vence</th><th>Monto</th><th' + marca('dep') + '>Depósito</th><th' + marca('dep') + '>Días</th><th' + marca('apl') + '>Aplicación</th><th' + marca('apl') + '>Días</th></tr></thead><tbody>' +
+        m.map((x) => '<tr' + (x.exigible ? '' : ' class="fila-informativa"') + '><td>' + esc(x.doc) + (x.traspaso ? ' <span class="etiqueta">traspaso</span>' : '') + (x.pagada ? '' : ' <span class="etiqueta etiqueta--error">sin pagar</span>') + '</td><td>' + fechaCorta(x.venc) + '</td><td class="num">' + moneda(x.monto) +
+          '</td><td' + marca('dep') + '>' + fechaCorta(x.fecha_dep) + '</td><td class="num"' + marca('dep') + '>' + dias(x.dias_dep) + '</td><td' + marca('apl') + '>' + fechaCorta(x.fecha_apl) + '</td><td class="num"' + marca('apl') + '>' + dias(x.dias_apl) + '</td></tr>').join('') +
+        '</tbody></table></div><p class="chico suave">Días = fecha de pago − vencimiento (negativo: pagó antes). En gris: no cuenta para la puntualidad (traspaso o sin monto).</p>'
+        : '<p class="chico suave">Sin mensualidades de la ventana en los depósitos de NeoData (lote liquidado o pagado antes del ' + fechaCorta(v.datos.meta.ventana_desde) + ').</p>');
+      const dep = (d && d.d) || [];
+      const hist = '<h4 class="cob-h4">Depósitos del cliente en este lote · sistema de casas</h4>' + (dep.length ?
+        '<div class="tabla-envoltura"><table class="tabla-reporte"><thead><tr><th>Depósito</th><th>Folio</th><th>Concepto</th><th>Mens.</th><th>Monto</th></tr></thead><tbody>' +
+        dep.slice(0, 36).map((x) => '<tr><td>' + fechaCorta(x.fecha_dep) + '</td><td class="num">' + esc(x.folio) + '</td><td class="izq chico">' + esc(x.plan || '') + '</td><td class="num">' + esc(x.mensualidades || '') + '</td><td class="num">' + moneda(x.monto) + '</td></tr>').join('') +
+        '</tbody></table></div>' + (dep.length > 36 ? '<p class="chico suave">Se muestran los 36 más recientes de ' + numero(dep.length) + '.</p>' : '') : '<p class="chico suave">Sin depósitos en el sistema de casas.</p>');
+      $('cob-ficha-mov').innerHTML = mens + hist;
+    } catch (e) {
+      $('cob-ficha-mov').innerHTML = '<div class="aviso aviso--aviso"><i data-lucide="alert-triangle" class="ico"></i><div>' + esc(e.message) + '</div></div>';
+    }
+    UI.iconos();
+  }
+
+  // ---------- fuentes y conciliación ----------
+  let difCargada = false;
+  async function fuentes() {
+    const m = v.datos.meta;
+    const el = $('cob-fuentes');
+    el.innerHTML = '<ul class="cob-lista chico">' +
+      '<li><b>Universo:</b> ' + numero(m.universo) + ' terrenos habitacionales sin casa, con estatus Venta, Liquidado, Jurídico o Reestructura y capital en NeoData (reporte de lotes de TI del ' + fechaCorta(m.corte_ti) + '). Aquí se muestran los que tienen 50% o más del capital pagado.</li>' +
+      '<li><b>Puntualidad:</b> mensualidades que vencieron del ' + fechaCorta(m.ventana_desde) + ' al ' + fechaCorta(m.corte_neodata) + ' (NeoData «Depósitos por lote»). Una mensualidad se paga cuando su saldo llega a cero; su fecha es la del depósito más tardío de los abonos que la pagaron (o la de aplicación del último). No cuentan abonos a capital ni mensualidades pagadas por traspaso (un folio que liquida 12 o más vencidas hace más de 30 días). Grupo por promedio redondeado: 0 o menos puntual, 1 a 30, más de 30.</li>' +
+      '<li><b>Depósitos del sistema de casas:</b> copia del ' + fechaCorta(m.corte_compa || '') + '. Su fecha es la de depósito (cruzada contra NeoData por folio y contrato).</li>' +
+      '<li><b>Referencia de toda la cartera</b> (también menos de 50%): ' + v.datos.referencia.map((x) => esc(x[0]) + ' ' + numero(x[1])).join(' · ') + '.</li></ul><div id="cob-dif" class="chico suave">Abre para ver la conciliación…</div>';
+    el.closest('details').ontoggle = async (e) => {
+      if (!e.target.open || difCargada) return;
+      difCargada = true;
+      try {
+        const d = await CobranzaDatos.abrir(await Servidor.llamar('apiCobranzaDif'));
+        const i = (c) => d.columnas.indexOf(c);
+        $('cob-dif').innerHTML = '<h4 class="cob-h4">Conciliación sistema de casas ↔ NeoData (' + fechaCorta(d.desde) + ' a ' + fechaCorta(d.hasta) + ')</h4>' +
+          '<div class="tabla-envoltura"><table class="tabla-reporte"><thead><tr><th>Mes</th><th>Sistema de casas</th><th>NeoData</th><th>Cruzan (folio + contrato)</th><th>Misma fecha de depósito</th><th>Monto sistema de casas</th><th>Monto NeoData</th></tr></thead><tbody>' +
+          d.por_mes.map((r) => '<tr><td>' + esc(Formato.mesCorto(r[i('mes')])) + '</td><td class="num">' + numero(r[i('compa')]) + '</td><td class="num">' + numero(r[i('neo')]) + '</td><td class="num">' + numero(r[i('cruzan')]) + '</td><td class="num">' +
+            pct(r[i('misma_fecha')] / Math.max(1, r[i('cruzan')])) + '</td><td class="num">' + moneda(r[i('monto_compa')]) + '</td><td class="num">' + moneda(r[i('monto_neo')]) + '</td></tr>').join('') + '</tbody></table></div>' +
+          '<p>Mantenimiento (GPH) no está en «Depósitos por lote» de NeoData: ' + numero(d.mantenimiento.n) + ' depósitos, ' + moneda(d.mantenimiento.monto) + ', van aparte.' +
+          (d.montos_raros && d.montos_raros.length ? ' Fuera de las sumas por monto imposible (error de captura): ' + d.montos_raros.length + '.' : '') + '</p>';
+      } catch (err) { $('cob-dif').textContent = err.message; }
+    };
+  }
+
+  // ---------- pintar ----------
+  function ceja() {
+    const m = v.datos.meta;
+    $('cob-ceja').textContent = 'NeoData ' + fechaCorta(m.corte_neodata) + ' · reporte de lotes TI ' + fechaCorta(m.corte_ti) + ' · sistema de casas ' + fechaCorta(m.corte_compa || '');
+  }
+  function pintarTodo() {
+    const fs = filtradas();
+    kpis(fs); rangos(fs); puntualidad(fs); matriz(fs); filtros(); tabla(fs);
+    UI.iconos();
+  }
+
+  async function pintar() {
+    $('sup-sub').textContent = '';
+    if (v.datos) return;
+    if (v.error) return;
+    $('cob-cuerpo').hidden = true;
+    try {
+      v.datos = await CobranzaDatos.cargar();
+      $('cob-cuerpo').hidden = false;
+      ceja(); fuentes(); pintarTodo();
+    } catch (e) {
+      v.error = e;
+      $('cob-ceja').innerHTML = '<span class="etiqueta etiqueta--error"><i data-lucide="alert-octagon" class="ico"></i> ' + esc(e.message) + '</span>';
+      UI.iconos();
+      v.error = null;   // la próxima vez que se abra la vista se reintenta
+    }
+  }
+
+  function iniciar() {
+    document.querySelectorAll('#cob-fecha [data-fecha]').forEach((b) => {
+      b.setAttribute('aria-checked', String(b.dataset.fecha === v.fecha));
+      b.onclick = () => {
+        v.fecha = b.dataset.fecha;
+        localStorage.setItem('cob-fecha', v.fecha);
+        document.querySelectorAll('#cob-fecha [data-fecha]').forEach((x) => x.setAttribute('aria-checked', String(x === b)));
+        if (v.f.grupo) delete v.f.grupo;   // el grupo depende de la fecha
+        if (v.datos) pintarTodo();
+      };
+    });
+    $('cob-csv').onclick = () => { if (v.datos) csv(); };
+  }
+
+  return { iniciar, pintar };
+})();
+</script>

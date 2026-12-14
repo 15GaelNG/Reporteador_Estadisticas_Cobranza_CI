@@ -1,7 +1,7 @@
 /**
  * Capturas de la vista previa (Chrome sin ventana) para revisar diseño sin publicar:
  *   node tools/capturar.cjs [vista…] [--oscuro] [--ancho 1440]
- * Vistas: resumen, producto, calidad, cortes, carga, detalle. Salida: tools/salida/<vista>-<ancho>[-oscuro].png
+ * Vistas: resumen, producto, calidad, cortes, carga, detalle, terrenos, ficha. Salida: tools/salida/<vista>-<ancho>[-oscuro].png
  * Falla si la página tiene errores de JS o algo se sale de lo ancho.
  */
 const path = require('path');
@@ -27,10 +27,15 @@ const PAGINA = 'file:///' + path.join(__dirname, 'salida', 'index.html').replace
       page.on('console', (m) => { if (m.type() === 'error') errores.push(v + ' (consola): ' + m.text()); });
       await page.setViewport({ width: ancho, height: ancho < 700 ? 844 : 900, deviceScaleFactor: 1 });
       await page.evaluateOnNewDocument((t) => localStorage.setItem('rep-tema', t), oscuro ? 'dark' : 'light');
-      const vista = v === 'detalle' ? 'producto' : v;
+      const vista = v === 'detalle' ? 'producto' : v === 'ficha' ? 'terrenos' : v;
       const extra = v === 'producto' || v === 'detalle' ? '&producto=CASAS&compara=VIVO_2026-07' : '';
       await page.goto(PAGINA + '#' + vista + '?corte=VIVO_2026-10' + extra, { waitUntil: 'networkidle0', timeout: 60000 });
       await new Promise((r) => setTimeout(r, 900));
+      if (vista === 'terrenos') await page.waitForSelector('#cob-tabla tbody tr', { timeout: 60000 });
+      if (v === 'ficha') {
+        await page.click('#cob-tabla .cob-lote');
+        await page.waitForSelector('#cob-ficha-mov h4', { timeout: 30000 });
+      }
       if (v === 'detalle') {
         await page.click('#prod-tabla .celda-clic');
         await new Promise((r) => setTimeout(r, 700));

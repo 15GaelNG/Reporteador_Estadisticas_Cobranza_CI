@@ -28,3 +28,7 @@ docs/encontrados-*.md
 *.jsonl
 *.json.gz
 *.pdf
+
+# Cobranza: config local (rutas e ids)
+tools/cobranza/config.json
+tools/cobranza/__pycache__/

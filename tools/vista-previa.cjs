@@ -76,13 +76,39 @@ function servidorFalso(modelo) {
     'window.VistaPrevia = (function () {\n' +
     '  const D = window.__DATOS_VISTA_PREVIA__;\n' +
     '  const copia = (x) => JSON.parse(JSON.stringify(x));\n' +
+    '  window.__COB__ = {};\n' +
+    '  const cob = (nombre) => window.__COB__[nombre] != null ? Promise.resolve(window.__COB__[nombre]) : new Promise((ok, mal) => {\n' +
+    '    const s = document.createElement("script"); s.src = "cob/" + nombre + ".js";\n' +
+    '    s.onload = () => ok(window.__COB__[nombre]); s.onerror = () => mal(new Error("Sin datos de Cobranza en la vista previa: corre tools/cobranza/cargar.py"));\n' +
+    '    document.head.appendChild(s);\n' +
+    '  });\n' +
     '  return {\n' +
     '    apiInicio: () => copia(D.inicio),\n' +
     '    apiCorte: (id) => { if (!D.porCorte[id]) throw new Error("No existe el corte " + id); return copia(D.porCorte[id]); },\n' +
     '    apiDetalle: (f) => { const g = (D.detalle[f.corte || ("VIVO_" + f.mes)] || {})[(f.rs || "TODAS") + "|" + (f.producto || "TODOS") + "|" + f.renglon] || { total: 0, filas: [] }; return copia(g); },\n' +
     '    apiTomarFoto: () => { throw new Error("En la vista previa no se toman fotos (solo en Google)."); },\n' +
+    // Cobranza: los .b64 de tools/cobranza/config.json › salida, cada uno como <script> junto a la página
+    // (file:// no deja usar fetch); se cargan solo cuando se piden, como en Google
+    '    apiCobranza: () => cob("COB_INDICE"),\n' +
+    '    apiCobranzaPedazo: (n) => cob("COB_LOTE-" + String(n).padStart(2, "0")),\n' +
+    '    apiCobranzaDif: () => cob("COB_DIF"),\n' +
     '  };\n' +
     '})();\n</script>\n';
+}
+
+/** Copia los COB_*.b64 como scripts (tools/salida/cob/*.js) para la vista previa. */
+function copiarCobranza() {
+  const conf = path.join(__dirname, 'cobranza', 'config.json');
+  const dir = path.join(SALIDA, 'cob');
+  fs.rmSync(dir, { recursive: true, force: true });
+  if (!fs.existsSync(conf)) return;
+  const salida = JSON.parse(fs.readFileSync(conf, 'utf8')).salida;
+  if (!salida || !fs.existsSync(salida)) return;
+  fs.mkdirSync(dir, { recursive: true });
+  for (const n of fs.readdirSync(salida).filter((x) => /^COB_.*\.b64$/.test(x))) {
+    const nombre = n.replace(/\.b64$/, '');
+    fs.writeFileSync(path.join(dir, nombre + '.js'), 'window.__COB__[' + JSON.stringify(nombre) + ']=' + JSON.stringify(fs.readFileSync(path.join(salida, n), 'ascii').trim()) + ';');
+  }
 }
 
 function construir() {
@@ -93,6 +119,7 @@ function construir() {
   fs.mkdirSync(SALIDA, { recursive: true });
   const destino = path.join(SALIDA, 'index.html');
   fs.writeFileSync(destino, html, 'utf8');
+  copiarCobranza();
   return { destino, cortes: modelo.inicio.cortes.length, kb: Math.round(Buffer.byteLength(html) / 1024) };
 }
 

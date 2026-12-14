@@ -4,9 +4,13 @@
 // son globales: todas las vistas los respetan.
 const App = (function () {
   const $ = (id) => document.getElementById(id);
-  const VISTAS = { resumen: VistaResumen, reporte: VistaReporte, producto: VistaProducto, calidad: VistaCalidad, cortes: VistaCortes, carga: VistaCarga };
-  const TITULOS = { resumen: 'Tablero', reporte: 'Reporte completo · 24 renglones', producto: 'Por producto', calidad: 'Diferencias por aclarar', cortes: 'Cortes y fotos', carga: 'Carga de archivos' };
-  const SIN_CORTE = { cortes: true, carga: true };
+  const VISTAS = { resumen: VistaResumen, reporte: VistaReporte, producto: VistaProducto, calidad: VistaCalidad, cortes: VistaCortes, carga: VistaCarga, terrenos: VistaTerrenos };
+  const TITULOS = { resumen: 'Tablero', reporte: 'Reporte completo · 24 renglones', producto: 'Por producto', calidad: 'Diferencias por aclarar', cortes: 'Cortes y fotos', carga: 'Carga de archivos', terrenos: 'Terrenos con 50% o más pagado' };
+  // sección del cajón a la que pertenece cada vista (Ingresos por omisión)
+  const SECCION = { terrenos: 'Cobranza' };
+  // vistas que no dependen de un corte de Ingresos (no esperan ni muestran el periodo)
+  const SIN_CORTE = { cortes: true, carga: true, terrenos: true };
+  const movil = () => matchMedia('(max-width: 900px)').matches;
 
   function etiquetaCorte(c) {
     return Formato.mesCorto(c.mes) + (c.tipo === 'foto' ? ' · foto ' + Formato.fechaHora(c.fecha) : ' · en vivo');
@@ -22,19 +26,20 @@ const App = (function () {
     const est = Estado.leer();
     document.querySelectorAll('.vista').forEach((v) => { v.hidden = v.dataset.vista !== est.vista; });
     $('app').dataset.vista = est.vista;
-    document.querySelectorAll('.menu-item[data-ir-vista]').forEach((b) => { if (b.dataset.irVista === est.vista) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
-    $('migas').hidden = est.vista === 'resumen';
+    document.querySelectorAll('.lateral-item[data-ir-vista]').forEach((b) => { if (b.dataset.irVista === est.vista) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+    const seccion = SECCION[est.vista] || 'Ingresos';
+    $('app').dataset.seccion = seccion.toLowerCase();
+    $('sup-seccion').textContent = seccion;
     if (est.vista !== 'producto') $('sup-titulo').textContent = TITULOS[est.vista] || '';
-    document.title = (TITULOS[est.vista] || '') + ' · Estadísticas';
+    document.title = (TITULOS[est.vista] || '') + ' · ' + seccion + ' · Control Interno';
     $('app').toggleAttribute('data-sin-filtros', !!SIN_CORTE[est.vista]);
     if (est.inicio) pintarFiltros(est);
-    if (est.corte) {
+    if (est.corte && seccion === 'Ingresos') {
       const c = est.corte.corte;
       $('sup-sub').textContent = c.tipo === 'foto' ? 'Foto del ' + Formato.fechaHora(c.fecha) : 'Actualizado ' + Formato.hace(c.fecha);
       $('sup-sub').title = (c.tipo === 'foto' ? 'Foto tomada ' : 'Último recálculo ') + Formato.fechaHora(c.fecha);
       const errores = VistaCalidad.contarErrores(est);
-      $('nav-calidad').hidden = !errores;
-      $('nav-calidad').textContent = errores;
+      ['nav-calidad', 'nav-calidad-lateral'].forEach((id) => { $(id).hidden = !errores; $(id).textContent = errores; });
     }
     const vista = VISTAS[est.vista];
     if (vista && (est.corte || SIN_CORTE[est.vista])) vista.pintar(est);
@@ -58,11 +63,30 @@ const App = (function () {
     return inicio;
   }
 
-  /** Abre o cierra el menú del engrane. */
-  function menu(abrir) {
-    $('menu').hidden = !abrir;
-    $('btn-menu').setAttribute('aria-expanded', String(!!abrir));
+  /**
+   * Cajón de secciones. Escritorio: 'abierto' o 'recogido' (solo íconos; se recuerda).
+   * Celular: se abre encima; cerrado queda inerte (ni el teclado ni el lector lo recorren).
+   */
+  function lateral(estado) {
+    const app = $('app');
+    if (movil()) {
+      const abrir = estado === 'abierto';
+      app.dataset.lateral = abrir ? 'abierto' : 'cerrado';
+      $('lateral').inert = !abrir;
+      $('btn-lateral').setAttribute('aria-expanded', String(abrir));
+      if (abrir) { const a = $('lateral').querySelector('[aria-current="page"]') || $('lateral').querySelector('.lateral-item'); if (a) a.focus(); }
+      return;
+    }
+    $('lateral').inert = false;
+    app.dataset.lateral = estado === 'recogido' ? 'recogido' : 'abierto';
+    localStorage.setItem('rep-lateral', app.dataset.lateral);
+    const recogido = app.dataset.lateral === 'recogido';
+    $('btn-recoger').setAttribute('aria-expanded', String(!recogido));
+    $('btn-recoger').title = recogido ? 'Mostrar el menú' : 'Recoger el menú';
+    $('btn-recoger').querySelector('span').textContent = recogido ? 'Mostrar' : 'Recoger';
+    setTimeout(Graficas.ajustar, 220);
   }
+  const lateralInicial = () => lateral(movil() ? 'cerrado' : (localStorage.getItem('rep-lateral') || 'abierto'));
 
   function tema() {
     const guardado = localStorage.getItem('rep-tema');
@@ -79,11 +103,20 @@ const App = (function () {
     Estado.escuchar(pintar);
     document.addEventListener('click', (e) => {
       const ir = e.target.closest('[data-ir-vista]');
-      if (ir) { menu(false); Estado.cambiar({ vista: ir.dataset.irVista }); $('contenido').scrollTop = 0; return; }
-      if (!e.target.closest('.menu-envoltura')) menu(false);
+      if (ir) { if (movil()) lateral('cerrado'); Estado.cambiar({ vista: ir.dataset.irVista }); $('contenido').scrollTop = 0; return; }
     });
-    $('btn-menu').addEventListener('click', () => menu($('menu').hidden));
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') menu(false); });
+    lateralInicial();
+    matchMedia('(max-width: 900px)').addEventListener('change', lateralInicial);
+    $('btn-lateral').addEventListener('click', () => lateral('abierto'));
+    $('lateral-fondo').addEventListener('click', () => { lateral('cerrado'); $('btn-lateral').focus(); });
+    $('btn-recoger').addEventListener('click', () => lateral($('app').dataset.lateral === 'recogido' ? 'abierto' : 'recogido'));
+    // flechas arriba/abajo recorren las opciones del cajón; Esc lo cierra en celular
+    $('lateral').addEventListener('keydown', (e) => {
+      const items = Array.from($('lateral').querySelectorAll('button.lateral-item'));
+      const i = items.indexOf(document.activeElement);
+      if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && i >= 0) { e.preventDefault(); items[(i + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length].focus(); }
+    });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && movil() && $('app').dataset.lateral === 'abierto') { lateral('cerrado'); $('btn-lateral').focus(); } });
     $('sel-corte').addEventListener('change', (e) => abrirCorte(e.target.value));
     $('sel-rs').addEventListener('change', (e) => Estado.cambiar({ rs: e.target.value }));
     $('btn-tema').addEventListener('click', () => {
@@ -101,7 +134,7 @@ const App = (function () {
       Estado.cambiar({ inicio });
       $('menu-usuario').textContent = inicio.usuario ? inicio.usuario.correo : '';
       const primero = inicio.cortes.find((c) => c.id === url.corteId) || inicio.cortes.find((c) => c.tipo === 'vivo') || inicio.cortes[0];
-      if (!primero) { Estado.cambiar({ vista: 'carga' }); $('sup-sub').textContent = 'Sin datos todavía: falta correr la carga'; return; }
+      if (!primero) { if (!SIN_CORTE[Estado.leer().vista]) Estado.cambiar({ vista: 'carga' }); $('sup-sub').textContent = 'Sin datos todavía: falta correr la carga'; return; }
       await abrirCorte(primero.id);
     } catch (e) {
       $('sup-sub').textContent = 'No se pudo cargar';

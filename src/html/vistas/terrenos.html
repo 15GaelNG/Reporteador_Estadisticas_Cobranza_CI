@@ -1,0 +1,61 @@
+<!--
+  Cobranza · Terrenos con 50% o más pagado (posibles clientes de casa). Una pantalla:
+  ceja de cortes y switch de fecha → 4 cifras → % pagado y puntualidad → plaza × rango → filtros y lotes.
+  Todo responde a los filtros; el switch decide con qué fecha se mide la puntualidad (depósito o aplicación).
+-->
+<section class="vista tablero cob" data-vista="terrenos" hidden>
+  <header class="cob-cabeza">
+    <p class="t-ceja" id="cob-ceja">Cargando…</p>
+    <div class="cob-switch" role="radiogroup" aria-label="Fecha con la que se mide la puntualidad">
+      <span class="cob-switch-etiqueta">Puntualidad con fecha de</span>
+      <div class="segmentado" id="cob-fecha">
+        <button role="radio" data-fecha="dep" aria-checked="true">Depósito</button>
+        <button role="radio" data-fecha="apl" aria-checked="false">Aplicación</button>
+      </div>
+    </div>
+  </header>
+
+  <div id="cob-cuerpo">
+    <section class="t-kpis" id="cob-kpis" aria-label="Cifras de los terrenos filtrados"></section>
+
+    <div class="t-rejilla">
+      <article class="t-panel">
+        <h2 class="t-panel-titulo">% pagado</h2>
+        <p class="t-panel-sub">Lotes por rango de capital pagado. Clic en una barra para filtrar.</p>
+        <div class="t-grafica" id="cob-g-rangos" role="img"></div>
+      </article>
+      <article class="t-panel">
+        <h2 class="t-panel-titulo">Puntualidad · últimos 6 meses</h2>
+        <p class="t-panel-sub" id="cob-punt-sub"></p>
+        <div class="cob-barra" id="cob-punt" role="group" aria-label="Lotes por puntualidad"></div>
+        <ul class="cob-leyenda" id="cob-punt-leyenda"></ul>
+        <p class="cob-nota" id="cob-punt-nota"></p>
+      </article>
+    </div>
+
+    <article class="t-panel">
+      <h2 class="t-panel-titulo">Lotes por plaza y % pagado</h2>
+      <p class="t-panel-sub">Clic en una celda para ver esos lotes.</p>
+      <div class="tabla-envoltura" id="cob-matriz"></div>
+    </article>
+
+    <article class="t-panel" id="cob-lotes">
+      <div class="cob-lotes-cabeza">
+        <div>
+          <h2 class="t-panel-titulo">Lotes</h2>
+          <p class="t-panel-sub" id="cob-lotes-sub"></p>
+        </div>
+        <button class="boton boton--secundario" id="cob-csv"><i data-lucide="download" class="ico"></i>Descargar CSV</button>
+      </div>
+      <div class="cob-filtros" id="cob-filtros" role="group" aria-label="Filtros de lotes"></div>
+      <div class="cob-activos" id="cob-activos"></div>
+      <div class="tabla-envoltura"><table class="tabla-reporte cob-tabla" id="cob-tabla"></table></div>
+      <nav class="cob-paginas" id="cob-paginas" aria-label="Páginas"></nav>
+    </article>
+
+    <details class="t-panel cob-fuentes">
+      <summary class="t-panel-titulo">Fuentes, reglas y conciliación</summary>
+      <div id="cob-fuentes"></div>
+    </details>
+  </div>
+</section>
