@@ -274,32 +274,6 @@ const VistaTerrenos = (function () {
     UI.iconos();
   }
 
-  // ---------- fuentes y conciliación ----------
-  let difCargada = false;
-  async function fuentes() {
-    const m = v.datos.meta;
-    const el = $('cob-fuentes');
-    el.innerHTML = '<ul class="cob-lista chico">' +
-      '<li><b>Universo:</b> ' + numero(m.universo) + ' terrenos habitacionales sin casa, con estatus Venta, Liquidado, Jurídico o Reestructura y capital en NeoData (reporte de lotes de TI del ' + fechaCorta(m.corte_ti) + '). Aquí se muestran los que tienen 50% o más del capital pagado.</li>' +
-      '<li><b>Puntualidad:</b> mensualidades que vencieron del ' + fechaCorta(m.ventana_desde) + ' al ' + fechaCorta(m.corte_neodata) + ' (NeoData «Depósitos por lote»). Una mensualidad se paga cuando su saldo llega a cero; su fecha es la del depósito más tardío de los abonos que la pagaron (o la de aplicación del último). No cuentan abonos a capital ni mensualidades pagadas por traspaso (un folio que liquida 12 o más vencidas hace más de 30 días). Semáforo por promedio redondeado (como el reporte de cumplimiento de pago): 0 o menos puntual, 1 a 15, 16 a 30 y más de 30 días.</li>' +
-      '<li><b>Depósitos del sistema de casas:</b> copia del ' + fechaCorta(m.corte_compa || '') + '. Su fecha es la de depósito (cruzada contra NeoData por folio y contrato).</li>' +
-      '<li><b>Referencia de toda la cartera</b> (también menos de 50%): ' + v.datos.referencia.map((x) => esc(x[0]) + ' ' + numero(x[1])).join(' · ') + '.</li></ul><div id="cob-dif" class="chico suave">Abre para ver la conciliación…</div>';
-    el.closest('details').ontoggle = async (e) => {
-      if (!e.target.open || difCargada) return;
-      difCargada = true;
-      try {
-        const d = await CobranzaDatos.abrir(await Servidor.llamar('apiCobranzaDif'));
-        const i = (c) => d.columnas.indexOf(c);
-        $('cob-dif').innerHTML = '<h4 class="cob-h4">Conciliación sistema de casas ↔ NeoData (' + fechaCorta(d.desde) + ' a ' + fechaCorta(d.hasta) + ')</h4>' +
-          '<div class="tabla-envoltura"><table class="tabla-reporte"><thead><tr><th>Mes</th><th>Sistema de casas</th><th>NeoData</th><th>Cruzan (folio + contrato)</th><th>Misma fecha de depósito</th><th>Monto sistema de casas</th><th>Monto NeoData</th></tr></thead><tbody>' +
-          d.por_mes.map((r) => '<tr><td>' + esc(Formato.mesCorto(r[i('mes')])) + '</td><td class="num">' + numero(r[i('compa')]) + '</td><td class="num">' + numero(r[i('neo')]) + '</td><td class="num">' + numero(r[i('cruzan')]) + '</td><td class="num">' +
-            pct(r[i('misma_fecha')] / Math.max(1, r[i('cruzan')])) + '</td><td class="num">' + moneda(r[i('monto_compa')]) + '</td><td class="num">' + moneda(r[i('monto_neo')]) + '</td></tr>').join('') + '</tbody></table></div>' +
-          '<p>Mantenimiento (GPH) no está en «Depósitos por lote» de NeoData: ' + numero(d.mantenimiento.n) + ' depósitos, ' + moneda(d.mantenimiento.monto) + ', van aparte.' +
-          (d.montos_raros && d.montos_raros.length ? ' Fuera de las sumas por monto imposible (error de captura): ' + d.montos_raros.length + '.' : '') + '</p>';
-      } catch (err) { $('cob-dif').textContent = err.message; }
-    };
-  }
-
   // ---------- pintar ----------
   function ceja() {
     const m = v.datos.meta;
@@ -319,7 +293,7 @@ const VistaTerrenos = (function () {
     try {
       v.datos = await CobranzaDatos.cargar();
       $('cob-cuerpo').hidden = false;
-      ceja(); fuentes(); pintarTodo();
+      ceja(); pintarTodo();
     } catch (e) {
       v.error = e;
       $('cob-ceja').innerHTML = '<span class="etiqueta etiqueta--error"><i data-lucide="alert-octagon" class="ico"></i> ' + esc(e.message) + '</span>';
