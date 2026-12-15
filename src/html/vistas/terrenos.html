@@ -6,23 +6,21 @@
   Inventario de lotes y el Sistema integral de casas.
 -->
 <section class="vista tablero cob" data-vista="terrenos" hidden>
-  <header class="cob-cabeza">
-    <p class="t-ceja" id="cob-ceja">Cargando…</p>
-    <div class="cob-switch" role="radiogroup" aria-label="Fecha con la que se mide la puntualidad">
-      <span class="cob-switch-etiqueta">Puntualidad con fecha de</span>
-      <div class="segmentado" id="cob-fecha">
-        <button role="radio" data-fecha="dep" aria-checked="true">Depósito</button>
-        <button role="radio" data-fecha="apl" aria-checked="false">Aplicación</button>
-      </div>
-    </div>
-  </header>
-
+  <p class="cob-cargando" id="cob-cargando">Cargando…</p>
   <div id="cob-cuerpo" hidden>
     <div class="cob-barra-filtros" id="cob-filtros" role="region" aria-label="Filtros"></div>
     <div class="pestanas-grupo">
-    <div class="pestanas-carpeta" id="cob-pestanas" role="tablist" aria-label="Secciones de Terrenos"></div>
+    <div class="cob-pestanas-fila">
+      <div class="pestanas-carpeta" id="cob-pestanas" role="tablist" aria-label="Secciones de Cumplimiento"></div>
+      <div class="cob-switch" role="radiogroup" aria-label="Fecha con la que se mide la puntualidad">
+        <span class="cob-switch-etiqueta">Puntualidad con fecha de</span>
+        <div class="segmentado" id="cob-fecha">
+          <button role="radio" data-fecha="dep" aria-checked="true">Depósito</button>
+          <button role="radio" data-fecha="apl" aria-checked="false">Aplicación</button>
+        </div>
+      </div>
+    </div>
     <div class="carpeta">
-      <p class="cob-guia" id="cob-guia"></p>
       <div id="cob-panel" role="tabpanel"></div>
     </div>
     </div>

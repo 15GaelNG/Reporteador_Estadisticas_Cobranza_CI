@@ -73,7 +73,7 @@
   }
 
   /* ---------- Cobranza · Terrenos ---------- */
-  #app[data-seccion="cobranza"] .filtros, #app[data-seccion="cobranza"] .superior-estado { display: none; }
+  #app[data-seccion="cobranza"] .filtros { display: none; }
   .cob-cabeza { display: flex; align-items: center; justify-content: space-between; gap: var(--esp-4); flex-wrap: wrap; }
   .cob-switch { display: flex; align-items: center; gap: var(--esp-2); min-width: 0; max-width: 100%; }
   .cob-switch-etiqueta { font-size: var(--texto-xs); color: var(--color-texto-suave); font-weight: 500; }
@@ -212,7 +212,7 @@
   .sid-filtros .cob-fgrupo[data-g="uno"] { grid-area: uno; }
   .sid-filtros .cob-fgrupo[data-g="dos"] { grid-area: dos; border-left: 1px solid var(--cob-linea); }
   .sid-panel { display: flex; flex-direction: column; gap: var(--esp-5); }
-  .sid .cob-guia { margin: var(--esp-4) 0; }
+  #sid-cuerpo { display: flex; flex-direction: column; gap: var(--esp-4); }
   .sid .cob-busca input { width: 230px; }
   /* tabla tipo hoja: el renglón del ERP y la propuesta al final */
   .sid-tabla td, .sid-tabla td.izq { white-space: nowrap; }
@@ -268,7 +268,13 @@
   .cob-busca.on input { color: var(--cob-sel-txt); }
 
 
-  .cob .pestanas-grupo { margin-top: var(--esp-5); }
+  .cob .pestanas-grupo { margin-top: var(--esp-2); }
+  /* pestañas y, a la derecha, el switch de fecha (antes era un renglón propio arriba) */
+  .cob-pestanas-fila { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--esp-3); flex-wrap: wrap; }
+  .cob-pestanas-fila .pestanas-carpeta { min-width: 0; }
+  .cob-pestanas-fila .cob-switch { align-self: center; padding-bottom: 4px; }
+  .cob-cargando { font-size: var(--texto-s); color: var(--color-texto-suave); }
+  .cob-cargando:empty { display: none; }
 
   /* Cifras unidas (como los KPI del Inventario) y tablas con encabezado marino */
   .cob .t-kpis { gap: 1px; background: var(--cob-linea); border: 1px solid var(--cob-linea); border-radius: 16px; overflow: hidden; }

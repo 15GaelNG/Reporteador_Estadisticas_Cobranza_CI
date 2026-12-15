@@ -511,7 +511,8 @@ const VistaTerrenos = (function () {
 
   // ---------- pestañas y pintado ----------
   function pestanas() {
-    Pestanas.pintar($('cob-pestanas'), PESTANAS, v.pestana, irA, { prefijo: 'cob-tab-', panel: $('cob-panel') });
+    // la guía de cada pestaña aparece al pasar el mouse (antes era un renglón fijo arriba del contenido)
+    Pestanas.pintar($('cob-pestanas'), PESTANAS.map((p) => Object.assign({ ayuda: p.guia }, p)), v.pestana, irA, { prefijo: 'cob-tab-', panel: $('cob-panel') });
   }
   function irA(clave) {
     v.pestana = clave;
@@ -523,7 +524,6 @@ const VistaTerrenos = (function () {
   function pintarTodo() {
     const fs = filtradas();
     pestanas();
-    $('cob-guia').textContent = PESTANAS.find((p) => p.clave === v.pestana).guia;
     $('cob-panel').innerHTML = PINTOR[v.pestana](fs);
     filtros();
     UI.iconos();
@@ -531,19 +531,22 @@ const VistaTerrenos = (function () {
 
   function ceja() {
     const m = v.datos.meta;
-    $('cob-ceja').textContent = 'NeoData ' + fechaCorta(m.corte_neodata) + ' · reporte de lotes TI ' + fechaCorta(m.corte_ti) + ' · sistema de casas ' + fechaCorta(m.corte_compa || '');
+    // las fechas de los datos van en la barra de arriba (el detalle de cada fuente al pasar el mouse)
+    $('sup-sub').textContent = 'Datos al ' + fechaCorta(m.corte_neodata);
+    $('sup-sub').title = 'NeoData ' + fechaCorta(m.corte_neodata) + ' · reporte de lotes TI ' + fechaCorta(m.corte_ti) + ' · sistema de casas ' + fechaCorta(m.corte_compa || '');
   }
 
   async function pintar() {
-    $('sup-sub').textContent = '';
-    if (v.datos || v.cargando) return;
+    $('sup-sub').textContent = ''; $('sup-sub').title = '';
+    if (v.datos) return ceja();
+    if (v.cargando) return;
     v.cargando = true;
     try {
       v.datos = await CobranzaDatos.cargar();
-      $('cob-cuerpo').hidden = false;
+      $('cob-cuerpo').hidden = false; $('cob-cargando').hidden = true;
       ceja(); pintarTodo();
     } catch (e) {
-      $('cob-ceja').innerHTML = '<span class="etiqueta etiqueta--error"><i data-lucide="alert-octagon" class="ico"></i> ' + esc(e.message) + '</span>';
+      $('cob-cargando').innerHTML = '<span class="etiqueta etiqueta--error"><i data-lucide="alert-octagon" class="ico"></i> ' + esc(e.message) + '</span>';
       UI.iconos();
     } finally { v.cargando = false; }
   }

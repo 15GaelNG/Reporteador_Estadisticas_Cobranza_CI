@@ -189,15 +189,19 @@ const VistaSinId = (function () {
     UI.iconos();
   }
 
+  // las fuentes van en la barra de arriba (el detalle al pasar el mouse)
+  function fuentes() { $('sup-sub').textContent = 'Datos de ' + v.datos.meta.meses.length + ' meses'; $('sup-sub').title = 'Fuentes: ' + v.datos.meta.fuentes; }
   async function pintar() {
-    $('sup-sub').textContent = '';
-    if (v.datos || v.cargando) return;
+    $('sup-sub').textContent = ''; $('sup-sub').title = '';
+    if (v.datos) return fuentes();
+    if (v.cargando) return;
     v.cargando = true;
     try {
       v.datos = await CobranzaDatos.sinIdentificar();
       const ms = v.datos.meta.meses;
       if (!ms.includes(v.mes)) v.mes = ms[ms.length - 1];
-      $('sid-ceja').textContent = v.datos.meta.fuentes;
+      $('sid-ceja').textContent = '';
+      fuentes();
       $('sid-cuerpo').hidden = false;
       pintarTodo();
     } catch (e) {
