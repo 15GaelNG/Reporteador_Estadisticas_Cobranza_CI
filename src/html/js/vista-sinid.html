@@ -96,7 +96,7 @@ const VistaSinId = (function () {
     const vista = orden.slice(t.pagina * POR_PAGINA, (t.pagina + 1) * POR_PAGINA);
     const ir = (p, cuerpo) => '<button class="boton boton--secundario" data-pagina="' + p + '"' + (p < 0 || p >= paginas ? ' disabled' : '') + '>' + cuerpo + '</button>';
     const nErp = COLS.filter((x) => x.g === 'erp').length;
-    return '<div class="tabla-envoltura"><table class="tabla-reporte cob-tabla sid-tabla"><thead><tr class="sid-grupos"><th colspan="' + nErp + '" class="izq">Como viene en el ERP (Hoja1)</th><th class="izq sid-th-prop sid-prop">Propuesta</th></tr><tr>' + COLS.map((x) =>
+    return '<div class="tabla-envoltura"><table class="tabla-reporte cob-tabla sid-tabla"><thead><tr class="sid-grupos"><th colspan="' + nErp + '" class="izq">Como viene en el ERP</th><th class="izq sid-th-prop sid-prop">Propuesta</th></tr><tr>' + COLS.map((x) =>
       '<th class="' + (x.izq ? 'izq' : '') + (x.g === 'prop' ? ' sid-prop' : '') + '" aria-sort=""' + (x.k === t.col ? (t.asc ? 'ascending' : 'descending') : 'none') + '"><button data-orden="' + x.k + '">' + esc(x.n) +
       (x.k === t.col ? ' <i data-lucide="' + (t.asc ? 'arrow-up' : 'arrow-down') + '" class="ico"></i>' : '') + '</button></th>').join('') + '</tr></thead><tbody>' +
       (vista.length ? vista.map((r) => '<tr>' + COLS.map((x) => '<td class="' + (x.izq ? 'izq' : 'num') + (x.ancho ? ' sid-ancho' : '') + (x.g === 'prop' ? ' sid-prop' : '') + '">' + x.f(r) + '</td>').join('') + '</tr>').join('') : '<tr><td colspan="' + COLS.length + '" class="suave">Ningún pago con estos filtros.</td></tr>') +
@@ -116,7 +116,7 @@ const VistaSinId = (function () {
       kpi('clientes', 'Con propuesta', pct(suma(conProp) / Math.max(1, total)), numero(conProp.length) + ' pagos tienen a quién aplicarlo') +
       kpi('otros', 'Confianza alta', M(suma(alta)), numero(alta.length) + ' pagos donde las fuentes coinciden') +
       kpi('conta', 'Para revisar a mano', M(suma(revisar)), numero(revisar.length) + ' con confianza baja o sin propuesta') + '</section>' +
-      panel('Pagos', numero(fs.length) + ' pagos tal como vienen en Hoja1 del ERP, con la propuesta al final. Clic en la póliza para ver su evidencia. <button class="cob-ir" id="sid-csv"><i data-lucide="download" class="ico"></i>Descargar CSV</button>', tabla(fs));
+      panel('Pagos', numero(fs.length) + ' pagos tal como vienen en el ERP, con la propuesta al final. Clic en la póliza para ver su evidencia. <button class="cob-ir" id="sid-csv"><i data-lucide="download" class="ico"></i>Descargar CSV</button>', tabla(fs));
   }
 
   // ---------- ficha de un pago ----------
