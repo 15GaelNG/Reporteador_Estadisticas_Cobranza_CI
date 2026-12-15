@@ -1,8 +1,7 @@
 <script>
 // Tablero de UN mes, en una pantalla. Cuenta la historia en este orden (lo que pidió Dirección General):
 //   1. ceja del corte   2. cuatro cifras: neto, clientes, otros ingresos, Contabilidad
-//   3. de qué producto y en qué empresa   4. de dónde sale el neto (grupos → renglones → movimientos)
-//   5. ¿es confiable?
+//   3. de qué producto y en qué empresa   4. qué pagaron los clientes (concepto × producto)
 // Filtros: el producto (pestañas) y la empresa (arriba) aplican a todo. Nunca compara contra otro mes.
 // Cifras con Formato.m (completas o resumidas según Formato.CIFRAS).
 const VistaResumen = (function () {
@@ -55,8 +54,8 @@ const VistaResumen = (function () {
     kpis(d);
     productos(d);
     empresas(d);
-    desglose(d);
     porConcepto(d);
+    UI.iconos();
   }
 
   // ---------- pestañas de producto ----------
@@ -105,28 +104,6 @@ const VistaResumen = (function () {
       activo: d.rs === r.clave, apagado: d.rs !== 'TODAS' && d.rs !== r.clave }));
     $('t-empresas').innerHTML = TablaCifras.html(filas, { titulo: 'Empresa', valor: 'Ingreso neto', formato: m, total: 'Total' });
     $('t-empresas').querySelectorAll('[data-tc-rs]').forEach((b) => { b.onclick = () => Estado.cambiar({ rs: d.rs === b.dataset.tcRs ? 'TODAS' : b.dataset.tcRs }); });
-  }
-
-  // ---------- desglose: grupos → renglones ----------
-  function desglose(d) {
-    const fila = (f, signo) => '<button class="desglose-renglon" data-renglon="' + esc(f.clave) + '"' + (Math.abs(f.monto) < 0.005 ? ' disabled' : '') + ' title="' + esc(moneda(f.monto)) + '">' +
-      '<span class="desglose-n">' + f.n + '</span><span class="desglose-nombre">' + esc(f.nombre) + '</span><span class="num">' + (signo < 0 && f.monto ? '−' : '') + (Math.abs(f.monto) < 0.005 ? '—' : m(f.monto)) + '</span></button>';
-    const grupos = d.grupos.map((g) => {
-      const filas = d.tabla.filas.filter((f) => g.ns.includes(f.n));
-      if (g.clave === 'clientes' && d.repartidos.length) {
-        // en los meses con desglose, los pagos de clientes se leen por concepto (ya no por renglón contable)
-        const v = d.g[g.clave];
-        return '<details class="desglose-grupo desglose-grupo--' + g.clave + '"><summary><span class="desglose-signo">+</span>' +
-          '<span class="desglose-nombre"><b>' + g.nombre + '</b><small>' + g.nota + '</small></span><span class="num" title="' + esc(moneda(v)) + '">' + m(v) + '</span></summary>' +
-          '<div class="desglose-renglones">' + d.conceptos.map((x) => '<div class="desglose-renglon desglose-renglon--concepto"><span class="desglose-n"></span><span class="desglose-nombre">' + esc(x.nombre) + '</span><span class="num" title="' + esc(moneda(x.monto)) + '">' + m(x.monto) + '</span></div>').join('') + '</div></details>';
-      }
-      const v = d.g[g.clave];
-      return '<details class="desglose-grupo desglose-grupo--' + g.clave + '"><summary><span class="desglose-signo">' + (g.signo < 0 ? '−' : '+') + '</span>' +
-        '<span class="desglose-nombre"><b>' + g.nombre + '</b><small>' + g.nota + '</small></span><span class="num" title="' + esc(moneda(v)) + '">' + (g.signo < 0 && v ? '−' : '') + m(v) + '</span></summary>' +
-        '<div class="desglose-renglones">' + filas.map((f) => fila(f, g.signo)).join('') + '</div></details>';
-    }).join('');
-    $('t-desglose').innerHTML = grupos + '<div class="desglose-total"><span class="desglose-signo">=</span><span class="desglose-nombre"><b>Ingreso neto</b></span><span class="num" title="' + esc(moneda(d.neto)) + '">' + m(d.neto) + '</span></div>';
-    $('t-desglose').querySelectorAll('[data-renglon]').forEach((b) => { b.onclick = () => Detalle.abrir({ renglon: b.dataset.renglon, producto: d.producto, rs: d.rs }); });
   }
 
   // ---------- producto → concepto (con clic: el concepto abre su detalle) ----------

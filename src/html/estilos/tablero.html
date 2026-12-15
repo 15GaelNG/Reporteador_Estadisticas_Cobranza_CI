@@ -35,30 +35,6 @@
   .t-panel-titulo { font-size: var(--texto-l); font-weight: 700; }
   .t-panel-sub { font-size: var(--texto-s); color: var(--color-texto-suave); margin-bottom: var(--esp-2); }
 
-  /* desglose */
-  .desglose { display: flex; flex-direction: column; border-top: 1px solid var(--color-borde); }
-  .desglose-grupo { border-bottom: 1px solid var(--color-borde); }
-  .desglose-grupo > summary, .desglose-total { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; gap: var(--esp-3); padding: var(--esp-3) var(--esp-2); }
-  .desglose-grupo > summary { cursor: pointer; list-style: none; border-radius: var(--radio-s); }
-  .desglose-grupo > summary::-webkit-details-marker { display: none; }
-  .desglose-grupo > summary:hover { background: var(--color-fondo); }
-  .desglose-signo { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; font-weight: 700; background: var(--color-fondo); color: var(--color-texto-suave); }
-  .desglose-grupo--restas .desglose-signo { color: var(--dato-resta); }
-  .desglose-nombre { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-  .desglose-nombre small { font-size: var(--texto-xs); color: var(--color-texto-suave); font-weight: 400; }
-  .desglose .num { font-size: var(--texto-m); font-weight: 700; white-space: nowrap; }
-  .desglose-grupo--restas > summary .num { color: var(--dato-resta); }
-  .desglose-grupo[open] > summary .desglose-signo { background: var(--marca-navy-900); color: #fff; }
-  .desglose-renglones { display: flex; flex-direction: column; padding: 0 0 var(--esp-3) 40px; }
-  .desglose-renglon { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: var(--esp-3); align-items: center; padding: 6px var(--esp-2); border: 0; background: none;
-    text-align: left; font: inherit; color: var(--color-texto); border-radius: var(--radio-s); cursor: pointer; }
-  .desglose-renglon:hover:not(:disabled) { background: var(--color-fondo); }
-  .desglose-renglon:disabled { color: var(--color-texto-suave); cursor: default; }
-  .desglose-renglon .num { font-size: var(--texto-s); font-weight: 500; }
-  .desglose-n { font-size: var(--texto-xs); color: var(--color-texto-suave); text-align: right; }
-  .desglose-total { border-top: 2px solid var(--color-texto); margin-top: -1px; }
-  .desglose-total .desglose-signo { background: var(--color-acento); color: var(--marca-navy-900); }
-  .desglose-total .num { font-size: var(--texto-xl); }
 
   /* ¿es confiable? */
   .checks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--esp-3); list-style: none; padding: 0; margin: 0; }
@@ -80,7 +56,6 @@
   @media (max-width: 520px) {
     .t-kpis { grid-template-columns: minmax(0, 1fr); }
     .t-kpi-valor { font-size: 26px; }
-    .desglose-renglones { padding-left: 8px; }
   }
 
   /* ---------- Cobranza · Terrenos ---------- */
@@ -218,7 +193,6 @@
   .t-concepto-sub { margin: 0 0 6px 26px; padding: 4px 10px; border-left: 2px solid var(--color-acento); display: flex; flex-direction: column; gap: 2px; }
   .t-concepto-sub-fila { display: flex; justify-content: space-between; gap: 12px; font-size: var(--texto-s); }
   .t-concepto-sub-fila small { color: var(--color-texto-suave); }
-  .desglose-renglon--concepto { cursor: default; }
   /* Sin identificar: dos grupos (Pago | Propuesta) y el conteo */
   .cob-barra-filtros.sid-filtros { grid-template-areas: "uno dos pie"; }
   .sid-filtros .cob-fgrupo[data-g="uno"] { grid-area: uno; }
