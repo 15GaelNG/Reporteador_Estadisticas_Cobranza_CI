@@ -70,10 +70,21 @@ const VistaCuentas = (function () {
       { clave: 'pc', nombre: 'Por conciliar con Contabilidad / sin archivos', valor: pc, tono: 'gris' },
     ];
     return '<article class="t-panel t-panel--plano"><header class="t-panel-cabeza"><h2 class="t-panel-titulo">¿Qué pagaron los clientes?</h2><p class="t-panel-sub">' +
-        (v.repartir ? 'Aplicado en Comer más la propuesta para lo no aplicado.' : 'Solo lo aplicado en Comer (dato oficial).') + '</p></header>' +
+        (v.repartir ? 'Aplicado en Comer más la propuesta para lo no aplicado.' + notaEstimado(D) : 'Solo lo aplicado en Comer (dato oficial).') + '</p></header>' +
         (filas.length ? TablaCruce.html(filas, cols, { titulo: 'Concepto', formato: m, total: 'Total pagos de clientes', pctFila: '% del total' }) : '<p class="suave">Sin pagos de clientes este mes todavía.</p>') + '</article>' +
       '<article class="t-panel t-panel--plano"><header class="t-panel-cabeza"><h2 class="t-panel-titulo">Del INFORME a los productos</h2><p class="t-panel-sub">La suma da exacto el ingreso del mes.</p></header>' +
         TablaCifras.html(puente, { titulo: '', valor: 'Monto', formato: m, total: 'Ingresos del mes (= TOTAL INGRESOS del INFORME)' }) + '</article>';
+  }
+
+  // pagos del ERP cuyo concepto no tenía evidencia: se asigna el más probable (nunca «Por revisar») y se dice cuánto es
+  function notaEstimado(D) {
+    const capas = D.cuentas.flatMap((c) => c.capas).filter((x) => x.capa === 'erp');
+    const est = capas.filter((x) => x.confianza === 'estimado'), ec = capas.filter((x) => /^estado de cuenta/.test(x.confianza || ''));
+    const e = D.meta.estimador || {}, s = D.meta.estados || {};
+    const partes = [];
+    if (ec.length) partes.push('<span class="cob-ayuda" title="' + esc('Concepto sacado de los estados de cuenta de Neodata: exacto si el depósito ya se aplicó; si no, calculado con los recibos pendientes a la fecha del depósito (del más viejo al más nuevo).' + (s.depositos ? ' Probado contra ' + Formato.numero(s.depositos) + ' depósitos ya aplicados: acierta ' + pct(s.aciertos || 0) + ' (' + pct(s.aciertosMonto || 0) + ' del monto).' : '')) + '">' + esc(m(suma(ec, 'monto'))) + ' por estado de cuenta</span>');
+    if (est.length) partes.push('<span class="cob-ayuda" title="' + esc('Sin estado de cuenta, a estos pagos se les asignó el concepto más frecuente entre los pagos aplicados del mismo producto y monto parecido. Probado contra ' + Formato.numero(e.depositos || 0) + ' depósitos de Comer: acierta ' + pct(e.aciertos || 0) + ' (' + pct(e.aciertosMonto || 0) + ' del monto).') + '">' + esc(m(suma(est, 'monto'))) + ' estimado</span>');
+    return partes.length ? ' Concepto: ' + partes.join(' · ') : '';
   }
 
   // ---------- pestaña: por cuenta ----------
