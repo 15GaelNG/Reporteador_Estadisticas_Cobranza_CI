@@ -119,7 +119,7 @@ const VistaResumen = (function () {
     const vsOficial = cal.filter((x) => x.regla === 'VS_OFICIAL' && x.nivel === 'error');
     if (!(d.c.oficial || []).length) out.push(item('info', 'file-question', 'Sin reporte oficial', 'Este mes todavía no hay reporte por observaciones para comparar.'));
     else if (!vsOficial.length) out.push(item('bien', 'badge-check', 'Igual al reporte oficial', 'Los 24 renglones coinciden al centavo con el reporte por observaciones.'));
-    else out.push(item('error', 'alert-octagon', vsOficial.length + (vsOficial.length === 1 ? ' renglón difiere' : ' renglones difieren') + ' del oficial', 'Revísalos en Diferencias.'));
+    else out.push(item('error', 'alert-octagon', vsOficial.length + (vsOficial.length === 1 ? ' renglón difiere' : ' renglones difieren') + ' del oficial', 'Revísalos en el Reporte completo.'));
 
     const ctas = cal.filter((x) => x.regla === 'CUENTA_BANCO' && (d.rs === 'TODAS' || x.rs === d.rs));
     if ((d.c.banco || []).length) out.push(ctas.length ? item('aviso', 'alert-triangle', ctas.length + (ctas.length === 1 ? ' cuenta no cuadra' : ' cuentas no cuadran') + ' en la conciliación', 'La hoja Banco de Contabilidad tiene diferencia en esas cuentas.')

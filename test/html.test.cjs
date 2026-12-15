@@ -21,7 +21,7 @@ test('ningún .html tiene textos con // o /* ni scriptlets sueltos', () => {
 
 test('todos los include() de Index existen y cada vista tiene su sección', () => {
   const pagina = resolver('html/Index');
-  for (const v of ['resumen', 'producto', 'calidad', 'cortes', 'carga']) {
+  for (const v of ['resumen', 'producto', 'cortes', 'carga', 'terrenos']) {
     assert.ok(pagina.includes('data-vista="' + v + '"'), 'falta la vista ' + v);
   }
   assert.ok(!/include\(/.test(pagina.replace(/function include/g, '')), 'quedó un include sin resolver');

@@ -31,7 +31,6 @@
           <button class="lateral-item" data-ir-vista="resumen" title="Tablero"><i data-lucide="layout-dashboard" class="ico"></i><span>Tablero</span></button>
           <button class="lateral-item" data-ir-vista="reporte" title="Reporte completo"><i data-lucide="table-2" class="ico"></i><span>Reporte completo</span></button>
           <button class="lateral-item" data-ir-vista="producto" title="Por producto"><i data-lucide="layers" class="ico"></i><span>Por producto</span></button>
-          <button class="lateral-item" data-ir-vista="calidad" title="Diferencias"><i data-lucide="shield-check" class="ico"></i><span>Diferencias</span><b class="burbuja burbuja--lateral" id="nav-calidad-lateral" hidden></b></button>
           <button class="lateral-item" data-ir-vista="cortes" title="Cortes y fotos"><i data-lucide="camera" class="ico"></i><span>Cortes y fotos</span></button>
           <button class="lateral-item" data-ir-vista="carga" title="Carga de archivos"><i data-lucide="upload-cloud" class="ico"></i><span>Carga de archivos</span></button>
         </section>
@@ -62,9 +61,6 @@
         </div>
         <div class="superior-acciones">
           <span id="sup-sub" class="superior-estado">Cargando…</span>
-          <button class="boton-redondo" data-ir-vista="calidad" id="btn-alertas" title="Diferencias por aclarar" aria-label="Diferencias por aclarar">
-            <i data-lucide="bell" class="ico"></i><b class="burbuja" id="nav-calidad" hidden></b>
-          </button>
         </div>
       </header>
 
@@ -72,7 +68,6 @@
       <?!= include('html/vistas/resumen'); ?>
       <?!= include('html/vistas/reporte'); ?>
       <?!= include('html/vistas/producto'); ?>
-      <?!= include('html/vistas/calidad'); ?>
       <?!= include('html/vistas/cortes'); ?>
       <?!= include('html/vistas/carga'); ?>
       <?!= include('html/vistas/terrenos'); ?>
@@ -101,7 +96,6 @@
   <?!= include('html/js/vista-resumen'); ?>
   <?!= include('html/js/vista-reporte'); ?>
   <?!= include('html/js/vista-producto'); ?>
-  <?!= include('html/js/vista-calidad'); ?>
   <?!= include('html/js/vista-cortes'); ?>
   <?!= include('html/js/vista-carga'); ?>
   <?!= include('html/js/cobranza-datos'); ?>

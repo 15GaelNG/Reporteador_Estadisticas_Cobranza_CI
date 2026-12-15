@@ -4,8 +4,8 @@
 // son globales: todas las vistas los respetan.
 const App = (function () {
   const $ = (id) => document.getElementById(id);
-  const VISTAS = { resumen: VistaResumen, reporte: VistaReporte, producto: VistaProducto, calidad: VistaCalidad, cortes: VistaCortes, carga: VistaCarga, terrenos: VistaTerrenos };
-  const TITULOS = { resumen: 'Tablero', reporte: 'Reporte completo · 24 renglones', producto: 'Por producto', calidad: 'Diferencias por aclarar', cortes: 'Cortes y fotos', carga: 'Carga de archivos', terrenos: 'Terrenos con 50% o más pagado' };
+  const VISTAS = { resumen: VistaResumen, reporte: VistaReporte, producto: VistaProducto, cortes: VistaCortes, carga: VistaCarga, terrenos: VistaTerrenos };
+  const TITULOS = { resumen: 'Tablero', reporte: 'Reporte completo · 24 renglones', producto: 'Por producto', cortes: 'Cortes y fotos', carga: 'Carga de archivos', terrenos: 'Terrenos con 50% o más pagado' };
   // sección del cajón a la que pertenece cada vista (Ingresos por omisión)
   const SECCION = { terrenos: 'Cobranza' };
   // vistas que no dependen de un corte de Ingresos (no esperan ni muestran el periodo)
@@ -38,8 +38,6 @@ const App = (function () {
       const c = est.corte.corte;
       $('sup-sub').textContent = c.tipo === 'foto' ? 'Foto del ' + Formato.fechaHora(c.fecha) : 'Actualizado ' + Formato.hace(c.fecha);
       $('sup-sub').title = (c.tipo === 'foto' ? 'Foto tomada ' : 'Último recálculo ') + Formato.fechaHora(c.fecha);
-      const errores = VistaCalidad.contarErrores(est);
-      ['nav-calidad', 'nav-calidad-lateral'].forEach((id) => { $(id).hidden = !errores; $(id).textContent = errores; });
     }
     const vista = VISTAS[est.vista];
     if (vista && (est.corte || SIN_CORTE[est.vista])) vista.pintar(est);

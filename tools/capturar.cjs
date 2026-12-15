@@ -1,7 +1,7 @@
 /**
  * Capturas de la vista previa (Chrome sin ventana) para revisar diseño sin publicar:
  *   node tools/capturar.cjs [vista…] [--oscuro] [--ancho 1440]
- * Vistas: resumen, producto, calidad, cortes, carga, detalle, cob-resumen, cob-cumplimiento, cob-plazas, cob-clientes, cob-lotes, ficha. Salida: tools/salida/<vista>-<ancho>[-oscuro].png
+ * Vistas: resumen, producto, cortes, carga, detalle, cob-resumen, cob-cumplimiento, cob-plazas, cob-clientes, cob-lotes, ficha. Salida: tools/salida/<vista>-<ancho>[-oscuro].png
  * Falla si la página tiene errores de JS o algo se sale de lo ancho.
  */
 const path = require('path');
@@ -21,7 +21,7 @@ const PAGINA = 'file:///' + path.join(__dirname, 'salida', 'index.html').replace
   const browser = await puppeteer.launch({ executablePath: exe, headless: true, args: ['--allow-file-access-from-files'] });
   const errores = [];
   try {
-    for (const v of (vistas.length ? vistas : ['resumen', 'producto', 'calidad', 'cortes', 'carga'])) {
+    for (const v of (vistas.length ? vistas : ['resumen', 'producto', 'cortes', 'carga'])) {
       const page = await browser.newPage();
       page.on('pageerror', (e) => errores.push(v + ': ' + e.message));
       page.on('console', (m) => { if (m.type() === 'error') errores.push(v + ' (consola): ' + m.text()); });
