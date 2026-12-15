@@ -41,7 +41,13 @@ const TablaCifras = (function () {
       (o.total ? '<tfoot><tr class="fila-subtotal"><td>' + esc(o.total) + '</td>' + (conNota ? '<td></td>' : '') + '<td class="num">' + o.formato(tot) + '</td>' + (o.pct ? '<td class="num">' + pct(1) + '</td>' : '') + '</tr></tfoot>' : '') +
       '</table></div>';
   }
-  return { html };
+  /** Cifras sueltas dentro de una tarjeta (p. ej. predial · gastos admon · deslinde): cada una en su renglón, sin sumarlas. */
+  function lista(items, formato) {
+    return '<span class="t-kpi-lista">' + items.map((x) => '<span class="t-kpi-lista-fila"><span>' + esc(x.nombre) + '</span><b class="num">' +
+      (Math.abs(x.valor) < 0.005 ? '—' : formato(x.valor)) + '</b></span>').join('') + '</span>';
+  }
+
+  return { html, lista };
 })();
 
 /**

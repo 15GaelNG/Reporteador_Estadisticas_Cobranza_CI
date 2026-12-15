@@ -22,9 +22,13 @@ var Clasifica = (function () {
     { fuente: 'hoja1', etiqueta: 'No Especificado', renglon: 'NO ESPECIFICADOS' },
     { fuente: 'hoja1', etiqueta: 'No Encontrado', renglon: 'NO ESPECIFICADOS', nota: 'variante vista en IPQ oct-26' },
     { fuente: 'hoja1', etiqueta: 'Seguros', renglon: 'NO APLICADOS', nota: 'póliza manual de Protección Maderas; no pasa por Comer' },
+    { fuente: 'hoja1', etiqueta: 'Memorial', renglon: 'NO APLICADOS', nota: 'nov-2026: el ERP ya etiqueta Memorial' },
+    { fuente: 'hoja1', etiqueta: 'OOAM', renglon: 'NO APLICADOS', nota: 'nov-2026: cobros en cuentas de OOAM' },
+    { fuente: 'hoja1', etiqueta: 'Intereses de inversion *', renglon: 'IGNORAR', nota: 'inversiones: van por Contabilidad' },
     { fuente: 'hoja1', etiqueta: 'OK', renglon: 'IGNORAR', nota: 'ya está aplicado en Comer' },
     { fuente: 'hoja1', etiqueta: 'Poliza Inversa', renglon: 'IGNORAR', nota: 'viene en cero' },
     { fuente: 'comer', etiqueta: 'NO IDENTIFICADO', renglon: 'IGNORAR', nota: 'no entra al reporte' },
+    { fuente: 'comer', etiqueta: '.', renglon: 'IGNORAR', nota: 'nov-2026: cuentas de EUA con fecha 01/nov; igual que NO IDENTIFICADO' },
     { fuente: 'comer', etiqueta: 'POLIZA INVERSA', renglon: 'IGNORAR', nota: 'no entra al reporte' },
   ];
 
@@ -110,11 +114,14 @@ var Clasifica = (function () {
    * El producto lo decide ProductoErp con la evidencia del mes (libros de Admon, Neodata, catálogo,
    * CRM Casas, revisión a mano) si el job la armó; sin evidencia, con las reglas de texto.
    */
+  var SIN_PRODUCTO = { PREDIALES: true, 'GASTOS ADMON': true, DESLINDES: true };
   function hoja1(filas, cfg, acc, evidencia) {
     filas.forEach(function (f) {
       var r = renglonDe(cfg.etiquetas, 'hoja1', f.etiqueta);
       if (!r) { acc.sinEtiqueta('hoja1', f.rs, String(f.etiqueta || '(vacía)').trim(), f.cargo); return; }
       if (r === 'IGNORAR') return;
+      // prediales, gastos admon y deslindes no son de ningún producto (Ayrton, 15-dic-2026): cada uno es su propia línea
+      if (SIN_PRODUCTO[r]) { acc.sumar(f.rs, 'SIN PRODUCTO', r, { monto: f.cargo }, 1, f, 'hoja1'); return; }
       var d = ProductoErp.decidir(f, evidencia ? evidencia[ProductoErp.llave(f)] : null, cfg.reglas);
       acc.sumar(f.rs, d.producto, r, { monto: f.cargo }, 1, Object.assign({ decision: d }, f), 'hoja1');
     });

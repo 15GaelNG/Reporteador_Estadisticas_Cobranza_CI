@@ -41,6 +41,10 @@
   .t-kpi--clientes { --kpi-color: var(--dato-total); }
   .t-kpi--otros { --kpi-color: var(--serie-neutra); }
   .t-kpi--conta { --kpi-color: var(--serie-neutra); }
+  /* cifras sueltas dentro de una tarjeta (predial · gastos admon · deslinde): cada una en su renglón */
+  .t-kpi-lista { display: flex; flex-direction: column; gap: 1px; margin-top: 2px; }
+  .t-kpi-lista-fila { display: flex; justify-content: space-between; gap: var(--esp-3); font-size: var(--texto-s); color: var(--color-texto-suave); }
+  .t-kpi-lista-fila b { color: var(--color-texto); font-weight: 650; }
   .t-kpi-etiqueta { font-size: var(--texto-xs); font-weight: 600; color: var(--color-texto-suave); }
   .t-kpi-valor { font-size: 30px; font-weight: 700; line-height: 1.05; letter-spacing: -.02em; white-space: nowrap; }
   .t-kpi-nota { font-size: var(--texto-xs); color: var(--color-texto-suave); line-height: 1.35; }

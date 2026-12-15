@@ -32,6 +32,7 @@ var ProductoErp = (function () {
     R8: 'Reglas de texto (pestaña REGLAS)',
     R9: 'Sin evidencia',
   };
+  var ETIQUETA_PRODUCTO = { SEGUROS: 'SEGUROS', MEMORIAL: 'MEMORIAL', OOAM: 'OOAM' };
   var POR_LETRA = { H: 'LOTES', C: 'LOTES', O: 'OOAM', S: 'SEGUROS', M: 'MANTENIMIENTO' };
   // Conceptos del libro de Admon que dicen el producto (R3). El orden importa.
   var CONCEPTO_PRODUCTO = [
@@ -97,8 +98,9 @@ var ProductoErp = (function () {
     var d = (function () {
       // R1 · lo que se decidió a mano con evidencia gana siempre
       if (e.revision) return r('R1', e.revision.producto, ['revision'], e.revision.comentario || '');
-      // Contabilidad registra los cobros de Protección Maderas en una póliza manual etiquetada «Seguros» (nov-2026)
-      if (mayus(f.etiqueta) === 'SEGUROS') return r('R3', 'SEGUROS', ['etiqueta'], 'Póliza de Seguros de Contabilidad');
+      // Desde nov-2026 la etiqueta del ERP ya nombra el producto: «Seguros» (póliza manual de Protección Maderas),
+      // «Memorial» y «OOAM» (cobros en las cuentas de OOAM)
+      if (ETIQUETA_PRODUCTO[mayus(f.etiqueta)]) return r('R3', ETIQUETA_PRODUCTO[mayus(f.etiqueta)], ['etiqueta'], 'Etiqueta del ERP: ' + texto(f.etiqueta));
 
       // R2 · Memorial: el proyecto contable termina en -MEM, la póliza dice MMCQRO, o Admon lo marcó Memorial
       var memorial = [];

@@ -24,7 +24,7 @@ const VistaCuentas = (function () {
   function delMes() {
     const d = v.datos, cc = d.cols.cuentas, ck = d.cols.capas;
     const ix = (cols, n) => cols.indexOf(n);
-    const cuentas = d.cuentas.map((c, i) => ({ i, mes: c[ix(cc, 'mes')], bloque: c[ix(cc, 'bloque')], cuenta: c[ix(cc, 'cuenta')], reportes: c[ix(cc, 'reportes')], hoja: c[ix(cc, 'cuenta_hoja_banco')], comer: 0, erp: 0, propios: 0, capas: [] }))
+    const cuentas = d.cuentas.map((c, i) => ({ i, mes: c[ix(cc, 'mes')], bloque: c[ix(cc, 'bloque')], cuenta: c[ix(cc, 'cuenta')], reportes: c[ix(cc, 'reportes')], hoja: c[ix(cc, 'cuenta_hoja_banco')], comer: 0, erp: 0, propios: 0, PREDIALES: 0, 'GASTOS ADMON': 0, DESLINDES: 0, capas: [] }))
       .filter((c) => c.mes === v.mes);
     const porI = new Map(cuentas.map((c) => [c.i, c]));
     for (const k of d.capas) {
@@ -32,21 +32,26 @@ const VistaCuentas = (function () {
       if (!c) continue;
       const x = { capa: k[ix(ck, 'capa')], producto: k[ix(ck, 'producto')], concepto: k[ix(ck, 'concepto')], confianza: k[ix(ck, 'confianza')], monto: k[ix(ck, 'monto')], n: k[ix(ck, 'n')] };
       c.capas.push(x); c[x.capa] += x.monto;
+      if (x.capa === 'propios') c[x.producto] = (c[x.producto] || 0) + x.monto;   // cada uno por separado
     }
     // pagos de clientes = aplicado en Comer + no aplicado del ERP (ya con producto y concepto: propuesta y estado de cuenta)
     cuentas.forEach((c) => { c.clientes = c.comer + c.erp; c.porConciliar = c.reportes - c.clientes - c.propios; });
     return { cuentas, meta: d.meta.porMes[v.mes] || {} };
   }
   const suma = (L, k) => L.reduce((s, x) => s + (Number(x[k]) || 0), 0);
+  // predial, gastos admon y deslinde: no son de ningún producto y van siempre por separado
+  const PROPIOS = [['PREDIALES', 'Predial'], ['GASTOS ADMON', 'Gastos admon'], ['DESLINDES', 'Deslinde']];
+  const COLS = ['reportes', 'clientes', 'PREDIALES', 'GASTOS ADMON', 'DESLINDES', 'porConciliar'];
 
   // ---------- cifras ----------
   function kpis(D) {
-    const C = D.cuentas, total = suma(C, 'reportes'), comer = suma(C, 'comer'), erp = suma(C, 'erp'), cl = comer + erp, propios = suma(C, 'propios'), pc = suma(C, 'porConciliar');
+    const C = D.cuentas, total = suma(C, 'reportes'), comer = suma(C, 'comer'), erp = suma(C, 'erp'), cl = comer + erp, pc = suma(C, 'porConciliar');
     const t = (clase, etiqueta, valor, nota, ayuda) => '<div class="t-kpi t-kpi--' + clase + '" title="' + esc(ayuda) + '"><span class="t-kpi-etiqueta">' + etiqueta + '</span><span class="t-kpi-valor num">' + m(valor) + '</span><span class="t-kpi-nota">' + nota + '</span></div>';
     $('cta-kpis').innerHTML =
       t('neto', 'Ingresos del mes (INFORME)', total, 'Igual a REPORTES, cuenta por cuenta', 'Suma de la columna REPORTES del INFORME del mes: ' + C.length + ' cuentas.') +
       t('clientes', 'Pagos de clientes', cl, pct(cl / Math.max(1, total)) + ' del total · por producto', 'Aplicados en Comer (' + m(comer) + ') y no aplicados del ERP, ya con producto y concepto (' + m(erp) + ').') +
-      t('otros', 'Prediales, gastos y deslindes', propios, 'En el ERP · no son de ningún producto', 'Pólizas del ERP marcadas como predial, gastos admon o deslinde.') +
+      '<div class="t-kpi t-kpi--otros" title="Pólizas del ERP marcadas como predial, gastos admon o deslinde: no son de ningún producto"><span class="t-kpi-etiqueta">En el ERP, sin producto</span>' +
+        TablaCifras.lista(PROPIOS.map(([k, n]) => ({ nombre: n, valor: suma(C, k) })), m) + '</div>' +
       t('conta', 'Por conciliar', pc, 'Contabilidad o sin archivos', 'Lo que no es pago de clientes: ingresos y movimientos de Contabilidad que solo explica su cuadre, y las empresas que todavía no mandan archivos.');
   }
 
@@ -63,11 +68,11 @@ const VistaCuentas = (function () {
       .map((c) => Object.assign(c, { tono: c.clave === 'POR REVISAR' ? 'rojo' : null }));
     const cols = Array.from(totProd.entries()).filter(([, x]) => Math.abs(x) >= 0.005).sort((a, b) => b[1] - a[1])
       .map(([k]) => ({ clave: k, nombre: CORTO[k] || nombreProd(k), producto: k, ayuda: nombreProd(k) }));
-    const C = D.cuentas, comer = suma(C, 'comer'), erp = suma(C, 'erp'), propios = suma(C, 'propios'), pc = suma(C, 'porConciliar');
+    const C = D.cuentas, comer = suma(C, 'comer'), erp = suma(C, 'erp'), pc = suma(C, 'porConciliar');
     const puente = [
       { clave: 'comer', nombre: 'Pagos de clientes aplicados en Comer', valor: comer },
       { clave: 'erp', nombre: 'Pagos de clientes no aplicados (ERP), con producto y concepto', valor: erp },
-      { clave: 'propios', nombre: 'Prediales, gastos admon y deslindes', valor: propios },
+      ...PROPIOS.map(([k, n]) => ({ clave: k, nombre: n + ' (ERP, sin producto)', valor: suma(C, k) })),
       { clave: 'pc', nombre: 'Por conciliar con Contabilidad / sin archivos', valor: pc, tono: 'gris' },
     ];
     return '<article class="t-panel t-panel--plano"><header class="t-panel-cabeza"><h2 class="t-panel-titulo">¿Qué pagaron los clientes?</h2><p class="t-panel-sub">' +
@@ -96,19 +101,19 @@ const VistaCuentas = (function () {
       '<button role="radio" data-bloque="' + b + '" aria-checked="' + (v.bloque === b) + '">' + esc(b === 'TODAS' ? 'Todas' : NOMBRE_BLOQUE[b] || b) + '</button>').join('') + '</div>';
     const sin = new Set(D.meta.bloquesSinArchivos || []);
     const fila = (c) => '<tr><td class="izq"><span class="cob-1l" title="' + esc(c.cuenta + (c.hoja && c.hoja !== c.cuenta ? ' · hoja Banco: ' + c.hoja : '')) + '">' + esc(c.cuenta) + '</span></td>' +
-      ['reportes', 'clientes', 'propios', 'porConciliar'].map((k) => '<td class="num' + (k === 'reportes' ? ' tx-total' : '') + (k === 'porConciliar' && c[k] < -0.005 ? ' cta-neg' : '') + '"' +
+      COLS.map((k) => '<td class="num' + (k === 'reportes' ? ' tx-total' : '') + (k === 'porConciliar' && c[k] < -0.005 ? ' cta-neg' : '') + '"' +
         (k === 'clientes' && c.erp ? ' title="' + esc('Aplicado en Comer ' + m(c.comer) + ' + no aplicado del ERP ' + m(c.erp)) + '"' : '') + '>' + (Math.abs(c[k]) < 0.005 ? '<span class="tx-cero">—</span>' : m(c[k])) + '</td>').join('') + '</tr>';
     const grupos = (v.bloque === 'TODAS' ? bloques : [v.bloque]).map((b) => {
       const L = D.cuentas.filter((c) => c.bloque === b && (Math.abs(c.reportes) > 0.005 || c.capas.length));
-      const tot = { reportes: suma(L, 'reportes'), clientes: suma(L, 'clientes'), propios: suma(L, 'propios'), porConciliar: suma(L, 'porConciliar') };
-      return '<tr class="cta-grupo"><td class="izq" colspan="5"><b>' + esc(NOMBRE_BLOQUE[b] || b) + '</b>' + (sin.has(b) ? ' <span class="cta-sin">sin archivos todavía: va completo en «Por conciliar»</span>' : '') + '</td></tr>' +
+      const tot = Object.fromEntries(COLS.map((k) => [k, suma(L, k)]));
+      return '<tr class="cta-grupo"><td class="izq" colspan="7"><b>' + esc(NOMBRE_BLOQUE[b] || b) + '</b>' + (sin.has(b) ? ' <span class="cta-sin">sin archivos todavía: va completo en «Por conciliar»</span>' : '') + '</td></tr>' +
         L.map(fila).join('') +
-        '<tr class="fila-subtotal"><td class="izq">Total ' + esc(NOMBRE_BLOQUE[b] || b) + '</td>' + ['reportes', 'clientes', 'propios', 'porConciliar'].map((k) => '<td class="num">' + m(tot[k]) + '</td>').join('') + '</tr>';
+        '<tr class="fila-subtotal"><td class="izq">Total ' + esc(NOMBRE_BLOQUE[b] || b) + '</td>' + COLS.map((k) => '<td class="num">' + m(tot[k]) + '</td>').join('') + '</tr>';
     }).join('');
     const huer = (D.meta.huerfanos || []);
     const nota = huer.length ? '<p class="cta-nota" title="' + esc(huer.map(([k, x]) => k + ': ' + m(x)).join('\n')) + '">' + huer.length + ' pagos (' + m(huer.reduce((s, x) => s + x[1], 0)) + ') vienen de cuentas que no están en el INFORME; no entran al cuadre. Pasa el mouse para verlos.</p>' : '';
     return '<article class="t-panel t-panel--plano"><header class="t-panel-cabeza"><h2 class="t-panel-titulo">Cuentas del INFORME</h2>' + filtro + '</header>' +
-      '<div class="tabla-envoltura"><table class="tabla-reporte tx cta-tabla"><thead><tr><th class="izq">Cuenta</th><th class="num">REPORTES</th><th class="num" title="Aplicados en Comer y no aplicados del ERP (con producto y concepto)">Pagos de clientes</th><th class="num">Prediales y gastos</th><th class="num">Por conciliar</th></tr></thead><tbody>' + grupos + '</tbody></table></div>' + nota + '</article>';
+      '<div class="tabla-envoltura"><table class="tabla-reporte tx cta-tabla"><thead><tr><th class="izq">Cuenta</th><th class="num">REPORTES</th><th class="num" title="Aplicados en Comer y no aplicados del ERP (con producto y concepto)">Pagos de clientes</th><th class="num">Predial</th><th class="num">Gastos admon</th><th class="num">Deslinde</th><th class="num">Por conciliar</th></tr></thead><tbody>' + grupos + '</tbody></table></div>' + nota + '</article>';
   }
 
   // ---------- pintado ----------

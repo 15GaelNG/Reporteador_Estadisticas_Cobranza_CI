@@ -24,6 +24,8 @@ from empaque import empacar  # noqa: E402
 ESQUEMA = 1
 RENGLON = {"Encontrados": "NO APLICADOS", "No Especificado": "NO ESPECIFICADOS", "No Encontrado": "NO ESPECIFICADOS"}
 CONCEPTOS = {"ENGANCHE", "ABONO A CAPITAL", "MES CORRIENTE", "MES ADELANTADO", "MES VENCIDO", "PAGO DE CONTADO", "POR REVISAR"}
+# conceptos de los pagos aplicados (renglones 1–7): base para estimar lo que no trae propuesta
+APLICADOS = ("ENGANCHE", "ABONO A CAPITAL", "MES CORRIENTE", "MES ADELANTADO", "MES VENCIDO", "PAGO DE CONTADO", "CESIÓN DE DERECHOS")
 COLS = ["mes", "rs", "renglon", "producto", "concepto", "subconcepto", "monto", "n"]
 MESES = {"01": "Enero", "02": "Febrero", "03": "Marzo", "04": "Abril", "05": "Mayo", "06": "Junio", "07": "Julio",
          "08": "Agosto", "09": "Septiembre", "10": "Octubre", "11": "Noviembre", "12": "Diciembre"}
@@ -58,6 +60,19 @@ def tipos_gph(copia_local: str, mes: str) -> list:
     return [[mes, ren, tipo, round(v, 2)] for (ren, tipo), v in sorted(acc.items())]
 
 
+def reparto(base: dict, rs: str, producto: str) -> list:
+    """[(concepto, fracción)] de los pagos aplicados: empresa y producto → producto → todo el mes."""
+    for filtro in (lambda r, p: r == rs and p == producto, lambda r, p: p == producto, lambda r, p: True):
+        acc = collections.defaultdict(float)
+        for (r, p, c), m in base.items():
+            if filtro(r, p) and m > 0:
+                acc[c] += m
+        t = sum(acc.values())
+        if t > 0:
+            return [(c, m / t) for c, m in acc.items()]
+    return [("POR REVISAR", 1.0)]
+
+
 def cuadra(vivo: dict) -> bool:
     return not any(c.get("regla") == "VS_OFICIAL" and c.get("nivel") == "error" for c in vivo.get("calidad", []))
 
@@ -71,7 +86,8 @@ def main():
     for ruta in sorted(glob.glob(os.path.join(cortes, "VIVO_????-??.json"))):
         mes = re.search(r"(\d{4}-\d{2})", ruta).group(1)
         vivo = json.load(open(ruta, encoding="utf-8"))
-        if not vivo.get("oficial") or not cuadra(vivo):
+        # con reporte oficial, solo si cuadra; sin él (nov-2026 en adelante ya no se hace), con lo que haya
+        if vivo.get("oficial") and not cuadra(vivo):
             continue
         arch = next((a for a in (f"propuestas-unidas-{mes}.csv", f"propuestas-no-aplicados-{mes}.csv") if os.path.exists(os.path.join(carpeta, a))), None)
         if not arch:
@@ -84,6 +100,10 @@ def main():
         for h in vivo["hechos"]:
             if h[i["renglon"]] in ("NO APLICADOS", "NO ESPECIFICADOS") + ren_comer:
                 sistema[(h[i["rs"]], h[i["renglon"]], h[i["producto"]])] += h[i["monto"]]
+        base = collections.defaultdict(float)
+        for h in vivo["hechos"]:
+            if h[i["renglon"]] in APLICADOS:
+                base[(h[i["rs"]], h[i["producto"]], h[i["renglon"]])] += h[i["monto"]]
         p = pl.read_csv(os.path.join(carpeta, arch), infer_schema_length=0)
         agg = collections.defaultdict(lambda: [0.0, 0])
         prop = collections.defaultdict(float)
@@ -96,8 +116,10 @@ def main():
             concepto = concepto if concepto in CONCEPTOS else "POR REVISAR"
             sub = (r.get("subconcepto") or "").strip()
             m = float(r["monto"])
-            a = agg[(r["empresa"], ren, producto, concepto, sub)]
-            a[0] += m; a[1] += 1
+            # sin concepto en la propuesta: el más probable (reparto de los aplicados), marcado «estimado»
+            for c, f in (reparto(base, r["empresa"], producto) if concepto == "POR REVISAR" else [(concepto, 1.0)]):
+                a = agg[(r["empresa"], ren, producto, c, "estimado" if concepto == "POR REVISAR" else sub)]
+                a[0] += m * f; a[1] += 1 if c == concepto or concepto != "POR REVISAR" else 0
             prop[(r["empresa"], ren, producto)] += m
         # Seguros: la póliza «Seguros» de Contabilidad no está en las propuestas; su concepto sale de concepto-seguros.py
         # (libro de Admon: observación; sin ella, mensualidad del mes)
@@ -112,17 +134,22 @@ def main():
             SUB = {"TRASPASO INTERNO": "Vino por traspaso interno", "IDENTIFICADO DEL MES": "Identificado del mes",
                    "OOAM": "Pagado en cuenta de OOAM", "MODIFICACIÓN DE PAGOS": "Modificación de pagos"}
             for r in json.load(open(comer, encoding="utf-8"))["reparto"]:
-                c = r["concepto"] if r["concepto"] in CONCEPTOS else "POR REVISAR"
-                a = agg[(r["rs"], r["renglon"], r["producto"], c, SUB[r["renglon"]])]
-                a[0] += r["monto"]; a[1] += 0
+                c0 = r["concepto"] if r["concepto"] in CONCEPTOS and r["concepto"] != "POR REVISAR" else None
+                for c, f in ([(c0, 1.0)] if c0 else reparto(base, r["rs"], r["producto"])):
+                    a = agg[(r["rs"], r["renglon"], r["producto"], c, SUB[r["renglon"]])]
+                    a[0] += r["monto"] * f; a[1] += 0
                 prop[(r["rs"], r["renglon"], r["producto"])] += r["monto"]
         for k in set(sistema) | set(prop):
             d = round(sistema.get(k, 0) - prop.get(k, 0), 2)
             if abs(d) >= 0.01:
                 diferencias.append({"mes": mes, "rs": k[0], "renglon": k[1], "producto": k[2], "sistema": round(sistema.get(k, 0), 2), "propuestas": round(prop.get(k, 0), 2)})
-                if d > 0:  # lo que el sistema tiene y las propuestas no: por revisar
-                    a = agg[(k[0], k[1], k[2], "POR REVISAR", "sin propuesta")]
-                    a[0] += d; a[1] += 0
+                if d > 0:
+                    # lo que el sistema tiene y las propuestas no (Ayrton, 15-dic: nada se queda «Por revisar»): se
+                    # reparte como se reparten los pagos aplicados de esa empresa y producto en el mes; si no hay, los
+                    # del producto; si tampoco, los de todo el mes. Va marcado «estimado».
+                    for c, f in reparto(base, k[0], k[2]):
+                        a = agg[(k[0], k[1], k[2], c, "estimado")]
+                        a[0] += d * f; a[1] += 0
         for (rs, ren, producto, concepto, sub), (m, n) in sorted(agg.items()):
             filas.append([mes, rs, ren, producto, concepto, sub, round(m, 2), n])
         meses.append(mes); fuente[mes] = arch + (" + concepto-comer" if ren_comer else "")

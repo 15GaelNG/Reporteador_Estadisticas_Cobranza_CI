@@ -43,7 +43,9 @@ const VistaResumen = (function () {
     });
     // en «Todos» es un vistazo general: cada concepto se abre por producto; en un producto, por su detalle
     const conceptos = Conceptos.lista(c.hechos, desg, mes, { rs, producto, sub: producto === 'TODOS' ? 'producto' : 'detalle' });
-    return { c, rs, producto, tabla, g, grupos, repartidos, mes, conceptos, neto: tabla.totales.neto, porProducto };
+    // prediales, gastos y deslindes no tienen producto: se ven igual en cualquier pestaña
+    const tablaTodos = producto === 'TODOS' ? tabla : Agrega.tabla(c.hechos, { rs, producto: 'TODOS' });
+    return { c, rs, producto, tabla, tablaTodos, g, grupos, repartidos, mes, conceptos, neto: tabla.totales.neto, porProducto };
   }
 
   function pintar(est) {
@@ -92,8 +94,11 @@ const VistaResumen = (function () {
         'Lo que entró menos lo que no es ingreso nuevo: ' + m(restas) + ' de traspasos entre cuentas propias, ajustes de Contabilidad y pólizas inversas (renglones 22–24)') +
       tarjeta('clientes', 'Pagos de clientes', d.g.clientes, d.repartidos.length ? 'Aplicados y por aplicar' : 'Aplicados · renglones 1–12',
         d.repartidos.length ? 'Aplicados en los sistemas de cobranza y los que entraron al banco sin aplicar, ya con su producto y concepto' : 'Lo que los clientes pagaron y Neodata ya aplicó (renglones 1–12)') +
-      tarjeta('otros', d.repartidos.length ? 'Prediales, gastos y deslindes' : 'Otros ingresos', d.g.otros, d.repartidos.length ? 'En el ERP · renglones 14–16' : 'En el ERP · renglones 13–17',
-        d.repartidos.length ? 'Registrados en el ERP; no son de ningún producto, por eso no se reparten' : 'Depositado y registrado en el ERP, todavía sin aplicar: no aplicados, prediales, gastos de administración, deslindes, no especificados') +
+      // prediales, gastos admon y deslindes: no son de ningún producto y cada uno va por separado (nunca sumados).
+      // Sin desglose por concepto, los no aplicados del ERP (13 y 17) van en su propio renglón.
+      '<div class="t-kpi t-kpi--otros" title="Registrados en el ERP; predial, gastos admon y deslinde no son de ningún producto (renglones 14–16)"><span class="t-kpi-etiqueta">En el ERP' + (d.repartidos.length ? ', sin producto' : '') + '</span>' +
+        TablaCifras.lista((d.repartidos.length ? [] : [{ nombre: 'No aplicados', valor: suma(d.tabla, [13, 17]) }])
+          .concat([{ nombre: 'Predial', valor: suma(d.tablaTodos, [14]) }, { nombre: 'Gastos admon', valor: suma(d.tablaTodos, [15]) }, { nombre: 'Deslinde', valor: suma(d.tablaTodos, [16]) }]), m) + '</div>' +
       tarjeta('conta', 'Contabilidad', d.g.conta, 'Inversiones · renglones 18–20', 'Registros de Contabilidad que suman: inversiones, OOAM de Contabilidad, INVEX (renglones 18–20)');
   }
 

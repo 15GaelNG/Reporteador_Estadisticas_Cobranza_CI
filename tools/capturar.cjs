@@ -13,7 +13,9 @@ const args = process.argv.slice(2);
 const oscuro = args.includes('--oscuro');
 const iAncho = args.indexOf('--ancho');
 const ancho = iAncho >= 0 ? Number(args[iAncho + 1]) : 1440;
-const vistas = args.filter((a, i) => !a.startsWith('--') && args[i - 1] !== '--ancho');
+const iCorte = args.indexOf('--corte');
+const CORTE = iCorte >= 0 ? args[iCorte + 1] : 'VIVO_2026-10';
+const vistas = args.filter((a, i) => !a.startsWith('--') && args[i - 1] !== '--ancho' && args[i - 1] !== '--corte');
 const PAGINA = 'file:///' + path.join(__dirname, 'salida', 'index.html').replace(/\\/g, '/');
 
 (async () => {
@@ -32,7 +34,7 @@ const PAGINA = 'file:///' + path.join(__dirname, 'salida', 'index.html').replace
       const vista = v === 'detalle' ? 'producto' : cob ? 'terrenos' : v;
       if (cob) await page.evaluateOnNewDocument((p) => localStorage.setItem('cob-pestana', p), cob);
       const extra = v === 'producto' || v === 'detalle' ? '&producto=CASAS&compara=VIVO_2026-07' : '';
-      await page.goto(PAGINA + '#' + vista + '?corte=VIVO_2026-10' + extra, { waitUntil: 'networkidle0', timeout: 60000 });
+      await page.goto(PAGINA + '#' + vista + '?corte=' + CORTE + extra, { waitUntil: 'networkidle0', timeout: 60000 });
       await new Promise((r) => setTimeout(r, 900));
       if (vista === 'terrenos') await page.waitForSelector('#cob-panel .t-panel', { timeout: 60000 });
       if (vista === 'sinid') await page.waitForSelector('#sid-panel .t-panel', { timeout: 60000 });

@@ -67,7 +67,7 @@ const Conceptos = (function () {
   const VIA = { 'OOAM': 'En cuenta de OOAM', 'MODIFICACIÓN DE PAGOS': 'Modificación de pagos', 'TRASPASO INTERNO': 'Traspaso interno',
     'IDENTIFICADO DEL MES': 'Identificado del mes', 'NO APLICADOS': 'Por aplicar (ERP)', 'NO ESPECIFICADOS': 'Por aplicar (ERP)' };
   const ORDEN_VIA = ['Aplicado en sistema', 'Por aplicar (ERP)', 'Traspaso interno', 'Identificado del mes', 'Modificación de pagos', 'En cuenta de OOAM'];
-  const NO_ES_TIPO = new Set(['', 'Vino por traspaso interno', 'Identificado del mes', 'Pagado en cuenta de OOAM', 'Modificación de pagos', 'sin propuesta', DEL_SISTEMA, PEND_ERP]);
+  const NO_ES_TIPO = new Set(['', 'Vino por traspaso interno', 'Identificado del mes', 'Pagado en cuenta de OOAM', 'Modificación de pagos', 'sin propuesta', 'estimado', DEL_SISTEMA, PEND_ERP]);
   const SIN_TIPO = 'Sin tipo';
   const bonitoTipo = (t) => (t === t.toUpperCase() ? t.charAt(0) + t.slice(1).toLowerCase() : t).replace(/jardin/i, 'jardín');
 

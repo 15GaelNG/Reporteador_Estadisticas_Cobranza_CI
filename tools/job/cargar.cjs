@@ -6,6 +6,9 @@
  *   node tools/job/cargar.cjs 2026-10         un mes
  *   node tools/job/cargar.cjs --forzar        recalcula aunque la huella no haya cambiado
  *   node tools/job/cargar.cjs --seco          calcula todo pero no sube nada
+ *   node tools/job/cargar.cjs 2026-11 --local "<carpeta>"
+ *                                             ese mes con los .xlsx de una carpeta local (cuando en Drive vienen como
+ *                                             hojas de Google y no hay Excel que bajar); las corridas normales lo conservan
  *
  * Reglas de seguridad:
  *   - "01. Estadisticas" se usa SOLO con el token de lectura (listar y bajar).
@@ -29,6 +32,8 @@ const args = process.argv.slice(2);
 const SECO = args.includes('--seco');
 const FORZAR = args.includes('--forzar');
 const PEDIDOS = args.filter((a) => /^\d{4}-\d{2}$/.test(a));
+const LOCAL = args.includes('--local') ? args[args.indexOf('--local') + 1] : null;
+if (LOCAL && (PEDIDOS.length !== 1 || !fs.existsSync(LOCAL))) { console.error('--local va con UN mes y una carpeta que exista'); process.exit(2); }
 const DIR_LOGS = path.join(__dirname, 'logs');
 const CANDADO = path.join(__dirname, '.candado');
 
@@ -118,9 +123,43 @@ async function main() {
   const huellas = Object.assign({}, previo && previo.huellas);
   for (const c of (previo && previo.cortes) || []) resultado[c.mes] = { corte: c, serie: (previo.serie || []).find((s) => s.mes === c.mes) || { mes: c.mes, filas: [] } };
 
+  async function calcularMes(mes, archivos, partes, tm, huella) {
+    const fuentesErp = Evidencia.fuentesDe(CONF, RAIZ);
+    const tablas = Fuentes.juntar(partes);
+    if (fuentesErp && tablas.hoja1.length) {
+      const ev = Evidencia.construir(tablas.hoja1, mes, fuentesErp);
+      tablas.evidenciaErp = ev.porLlave;
+      const s = ev.resumen;
+      log(mes + ': evidencia ERP · ' + s.polizas + ' pólizas · libro ' + s.libro + ' · Neodata ' + s.neodata + ' · referencia ' + s.referencia + ' · a mano ' + s.revision + ' · fuentes: ' + s.fuentes.join(', '));
+    }
+    const config = Calcular.configDe(N, crudo, mes);
+    const r = Calcular.mes(N, mes, tablas, config, {
+      fecha: new Date().toISOString(),
+      archivos: archivos.map((f) => ({ id: f.id, nombre: f.name, md5: f.md5Checksum, modificado: f.modifiedTime })),
+    });
+    const vivo = JSON.stringify(r.vivo);
+    const detalle = zlib.gzipSync(JSON.stringify(r.detalle), { level: 9 });
+    const e1 = await publicar('VIVO_' + mes + '.json', vivo, 'application/json');
+    const e2 = await publicar('DETALLE_' + mes + '.json.gz', detalle, 'application/gzip');
+    for (const c of r.vivo.calidad.filter((x) => x.nivel === 'error')) log('   ' + mes + ' calidad ' + c.regla + ' ' + (c.rs || '') + ' ' + (c.detalle || '') + ' esperado ' + c.esperado + ' obtenido ' + c.obtenido + ' dif ' + c.diferencia);
+    huellas[mes] = huella || sha(huellaBase + archivos.map((f) => f.name + ':' + f.md5Checksum).sort().join('|'));
+    resultado[mes] = { corte: r.vivo.corte, serie: r.serie };
+    log(mes + ': neto ' + r.resumen.neto.toLocaleString('es-MX', { minimumFractionDigits: 2 }) + ' · ' + r.resumen.hechos + ' hechos · ' + r.resumen.errores + ' errores de calidad · VIVO ' + (vivo.length / 1024).toFixed(0) + ' KB (' + e1 + ') · DETALLE ' + (detalle.length / 1024).toFixed(0) + ' KB (' + e2 + ') · ' + ((Date.now() - tm) / 1000).toFixed(1) + ' s');
+  }
+
   for (const mes of aProcesar) {
     const tm = Date.now();
     try {
+      if (LOCAL) {
+        // mes desde una carpeta local: mismos cálculos, la huella sale de los md5 locales
+        const locales = fs.readdirSync(LOCAL).filter((n) => !n.startsWith('~') && Fuentes.reconocer(n));
+        if (!locales.length) { log(mes + ': la carpeta local no tiene Excel reconocibles.'); continue; }
+        const archivosL = locales.map((n) => ({ id: 'local', name: n, md5Checksum: md5Archivo(path.join(LOCAL, n)), modifiedTime: fs.statSync(path.join(LOCAL, n)).mtime.toISOString() }));
+        const partesL = archivosL.map((f) => Fuentes.leer(path.join(LOCAL, f.name), f.name, N));
+        log(mes + ': ' + locales.length + ' Excel de la carpeta local');
+        await calcularMes(mes, archivosL, partesL, tm);
+        continue;
+      }
       const archivos = (await lectura.hijos(meses[mes].id)).filter((f) => Fuentes.reconocer(f.name));
       if (!archivos.length) { log(mes + ': sin Excel reconocibles; se omite.'); continue; }
       const recientes = archivos.filter((f) => Date.now() - new Date(f.modifiedTime).getTime() < CONF.minutos_estable * 60000);
@@ -144,26 +183,7 @@ async function main() {
         }
         partes.push(Fuentes.leer(local, f.name, N));
       }
-      const tablas = Fuentes.juntar(partes);
-      if (fuentesErp && tablas.hoja1.length) {
-        const ev = Evidencia.construir(tablas.hoja1, mes, fuentesErp);
-        tablas.evidenciaErp = ev.porLlave;
-        const s = ev.resumen;
-        log(mes + ': evidencia ERP · ' + s.polizas + ' pólizas · libro ' + s.libro + ' · Neodata ' + s.neodata + ' · referencia ' + s.referencia + ' · a mano ' + s.revision + ' · fuentes: ' + s.fuentes.join(', '));
-      }
-      const config = Calcular.configDe(N, crudo, mes);
-      const r = Calcular.mes(N, mes, tablas, config, {
-        fecha: new Date().toISOString(),
-        archivos: archivos.map((f) => ({ id: f.id, nombre: f.name, md5: f.md5Checksum, modificado: f.modifiedTime })),
-      });
-      const vivo = JSON.stringify(r.vivo);
-      const detalle = zlib.gzipSync(JSON.stringify(r.detalle), { level: 9 });
-      const e1 = await publicar('VIVO_' + mes + '.json', vivo, 'application/json');
-      const e2 = await publicar('DETALLE_' + mes + '.json.gz', detalle, 'application/gzip');
-      for (const c of r.vivo.calidad.filter((x) => x.nivel === 'error')) log('   ' + mes + ' calidad ' + c.regla + ' ' + (c.rs || '') + ' ' + (c.detalle || '') + ' esperado ' + c.esperado + ' obtenido ' + c.obtenido + ' dif ' + c.diferencia);
-      huellas[mes] = huella;
-      resultado[mes] = { corte: r.vivo.corte, serie: r.serie };
-      log(mes + ': neto ' + r.resumen.neto.toLocaleString('es-MX', { minimumFractionDigits: 2 }) + ' · ' + r.resumen.hechos + ' hechos · ' + r.resumen.errores + ' errores de calidad · VIVO ' + (vivo.length / 1024).toFixed(0) + ' KB (' + e1 + ') · DETALLE ' + (detalle.length / 1024).toFixed(0) + ' KB (' + e2 + ') · ' + ((Date.now() - tm) / 1000).toFixed(1) + ' s');
+      await calcularMes(mes, archivos, partes, tm, huella);
     } catch (e) {
       errores.push({ mes, error: String(e.message || e) });
       log(mes + ': ERROR ' + (e.message || e));

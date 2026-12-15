@@ -27,6 +27,8 @@ test('R3: el concepto de Admon que nombra OOAM o Seguros decide', () => {
 test('Póliza etiquetada «Seguros» por Contabilidad → Seguros aunque no traiga lote ni texto', () => {
   const d = decide({ etiqueta: 'Seguros', desc_poliza: 'PERSONA DE PRUEBA 1234 NOVIEMBRE 2026' }, {});
   assert.strictEqual(d.producto, 'SEGUROS'); assert.strictEqual(d.regla, 'R3');
+  assert.strictEqual(decide({ etiqueta: 'Memorial' }, {}).producto, 'MEMORIAL');
+  assert.strictEqual(decide({ etiqueta: 'OOAM' }, libro({ concepto: 'INGRESOS LOTES (MENS)', lote: 'AAAJAL-UNOH-001' })).producto, 'OOAM');
 });
 
 test('R4: lote M (mantenimiento) que Admon pasa a GPH', () => {

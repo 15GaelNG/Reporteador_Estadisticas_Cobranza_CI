@@ -89,7 +89,13 @@ for (const mes of mesesDisponibles()) {
     const t = tablasDelMes(mes);
     const { hechos } = Clasifica.mes(t);
     const esperadoMov = {}, vistos = new Set();
+    const propios = {};   // 15-dic-2026: prediales, gastos admon y deslindes (14–16) ya no llevan producto
     for (const e of t.esperado) {
+      if ([14, 15, 16].includes(e.n)) {
+        if (!vistos.has(e.n + '|' + e.producto)) propios[e.n] = (propios[e.n] || 0) + e.monto;
+        vistos.add(e.n + '|' + e.producto);
+        continue;
+      }
       if (MOVIDOS.includes(e.producto)) {
         if (!vistos.has(e.n + '|' + e.producto)) esperadoMov[e.n] = (esperadoMov[e.n] || 0) + e.monto;   // el esperado repite algunos renglones (21)
         vistos.add(e.n + '|' + e.producto);
@@ -101,6 +107,9 @@ for (const mes of mesesDisponibles()) {
     for (const [n, monto] of Object.entries(esperadoMov)) {
       const v = MOVIDOS.reduce((sum, p) => sum + Agrega.tabla(hechos, { producto: p }).filas[n - 1].monto, 0);
       assert.equal(centavos(v), centavos(monto), `${n}. Lotes + Casas + OOAM (+ Flex)`);
+    }
+    for (const [n, monto] of Object.entries(propios)) {
+      assert.equal(centavos(Agrega.tabla(hechos, { producto: 'SIN PRODUCTO' }).filas[n - 1].monto), centavos(monto), `${n}. sin producto`);
     }
   });
 
