@@ -6,7 +6,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Control Interno · Ciudad Maderas</title>
   <script src="https://unpkg.com/lucide@0.513.0/dist/umd/lucide.min.js"></script>
-  <script defer src="https://cdn.jsdelivr.net/npm/echarts@6.0.0/dist/echarts.min.js"></script>
   <script>try { var t = localStorage.getItem("rep-tema"); document.documentElement.setAttribute("data-theme", t ? t : (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")); } catch (e) {}</script>
   <?!= include('html/estilos/tokens'); ?>
   <?!= include('html/estilos/base'); ?>
@@ -92,8 +91,8 @@
   <script>window.__ARRANQUE__ = <?!= arranque ?>;</script>
   <?!= include('html/js/servidor'); ?>
   <?!= include('html/js/estado'); ?>
-  <?!= include('html/js/graficas'); ?>
   <?!= include('html/js/componentes'); ?>
+  <?!= include('html/js/tabla-cifras'); ?>
   <?!= include('html/js/tabla'); ?>
   <?!= include('html/js/vista-resumen'); ?>
   <?!= include('html/js/vista-reporte'); ?>

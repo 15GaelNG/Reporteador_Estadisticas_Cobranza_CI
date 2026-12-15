@@ -147,8 +147,14 @@ const VistaTerrenos = (function () {
   function panel(titulo, sub, cuerpo, extra) {
     return '<article class="t-panel' + (extra || '') + '"><h2 class="t-panel-titulo">' + titulo + '</h2>' + (sub ? '<p class="t-panel-sub">' + sub + '</p>' : '') + cuerpo + '</article>';
   }
-  /** Barras horizontales: items [{clave, nombre, n, tono?, nota?}]; clic filtra por k (si k). */
-  function barras(items, k, total) {
+  /** Conteos por categoría como tabla (TablaCifras): items [{clave, nombre, n}]; clic filtra por k. */
+  function barras(items, k, total, unidad) {
+    return TablaCifras.html(items.map((x) => ({ clave: x.clave, nombre: x.nombre, valor: x.n, tono: x.tono,
+      attrs: k ? 'data-filtro="' + k + '" data-valor="' + esc(x.clave) + '"' : null, activo: !!k && v.f[k] === x.clave, apagado: !!k && v.f[k] != null && v.f[k] !== x.clave })),
+    { titulo: '', valor: unidad || 'Lotes', formato: numero, total: 'Total' });
+  }
+  /** Barras horizontales (solo donde la forma importa: la distribución del retraso). */
+  function barrasGrafica(items, k, total) {
     const max = Math.max(1, ...items.map((x) => x.n));
     return '<div class="cob-barras">' + items.map((x) =>
       '<button class="cob-barra-fila' + (k && v.f[k] != null && v.f[k] !== x.clave ? ' es-apagado' : '') + '"' + (k ? ' data-filtro="' + k + '" data-valor="' + esc(x.clave) + '" aria-pressed="' + (v.f[k] === x.clave) + '"' : ' disabled') + '>' +
@@ -171,7 +177,7 @@ const VistaTerrenos = (function () {
         '<span class="cob-tarjeta-valor num">' + pct(tot[g.clave] / N) + '</span>' +
         '<span class="cob-tarjeta-nota">' + numero(tot[g.clave]) + ' lotes · ' + M(saldoDe(g.clave)) + ' de saldo</span></button>').join('') + '</div>';
   }
-  /** Matriz «renglones × semáforo» con % del renglón, lotes, saldo y barrita. filas: [{nombre, lista, filtro: {k: valor}}]. */
+  /** Matriz «renglones × semáforo» con % del renglón, lotes y saldo. filas: [{nombre, lista, filtro: {k: valor}}]. */
   function matrizSemaforo(titulo, filas, total) {
     const fila = (f, esTotal) => {
       const n = porGrupo(f.lista), L = Math.max(1, f.lista.length);
@@ -182,13 +188,12 @@ const VistaTerrenos = (function () {
           (n[g.clave] ? '' : ' disabled') + ' title="' + esc(numero(n[g.clave]) + ' lotes · ' + moneda(f.lista.filter((r) => grupoDe(r) === g.clave).reduce((s, r) => s + r.saldo, 0)) + ' de saldo') + '">' +
           (f.lista.length ? pct(p) : '—') + '<small>' + numero(n[g.clave]) + '</small></button></td>';
       }).join('');
-      const barra = '<div class="cob-mini">' + GRUPOS.filter((g) => n[g.clave]).map((g) => '<span class="cob-mini-seg cob-mini-seg--' + g.tono + '" style="flex-grow:' + n[g.clave] + '" title="' + esc(g.corto + ': ' + numero(n[g.clave])) + '"></span>').join('') + '</div>';
       return '<tr' + (esTotal ? ' class="fila-subtotal"' : '') + '><td>' + esc(f.nombre) + '</td><td class="num">' + numero(f.lista.length) + '</td>' + celdas +
-        '<td class="num">' + M(suma(f.lista, 'saldo')) + '</td><td class="cob-mini-celda">' + barra + '</td></tr>';
+        '<td class="num">' + M(suma(f.lista, 'saldo')) + '</td></tr>';
     };
     return '<div class="tabla-envoltura"><table class="tabla-reporte cob-sem"><thead><tr><th>' + esc(titulo) + '</th><th>Lotes</th>' +
       GRUPOS.map((g) => '<th><span class="cob-sem-th">' + punto(g, true) + esc(g.corto) + '</span></th>').join('') +
-      '<th>Saldo insoluto</th><th>Cómo se reparte</th></tr></thead><tbody>' + filas.filter((f) => f.lista.length).map((f) => fila(f)).join('') + '</tbody>' +
+      '<th>Saldo insoluto</th></tr></thead><tbody>' + filas.filter((f) => f.lista.length).map((f) => fila(f)).join('') + '</tbody>' +
       (total ? '<tfoot>' + fila(total, true) + '</tfoot>' : '') + '</table></div>';
   }
 
@@ -275,7 +280,7 @@ const VistaTerrenos = (function () {
         '<p class="cob-nota">% sobre los lotes de cada renglón; saldo en pesos. Se clasifica la costumbre de pago, no si hoy está al corriente: un lote puntual puede tener mensualidades vencidas.' +
         (liq ? ' No entran ' + numero(liq) + ' lotes liquidados (ya no tienen mensualidades).' : '') + '</p>') +
       panel('Retraso promedio, en días', numero(conRetraso.length) + ' lotes con mensualidades pagadas en la ventana' + (mediana != null ? ' · la mitad paga a ' + dias(Math.round(mediana)) + ' días o menos' : '') + '.',
-        barras(RETRASO.map((b) => ({ clave: b.clave, nombre: b.nombre, n: nRet[b.clave], tono: b.tono })), 'retraso', conRetraso.length), ' cob-panel-angosto') +
+        barrasGrafica(RETRASO.map((b) => ({ clave: b.clave, nombre: b.nombre, n: nRet[b.clave], tono: b.tono })), 'retraso', conRetraso.length), ' cob-panel-angosto') +
       panel('Costumbre vs. lo que debe hoy', 'Semáforo de cada grupo de mensualidades vencidas hoy.',
         matrizSemaforo('Vencidas hoy', ADEUDO.map((a) => ({ nombre: a.nombre, lista: con.filter((r) => ADEUDO.find((x) => x.es(r.meses_adeudo || 0)) === a), filtro: { adeudo: a.clave } })), null)) +
       panel('Por plaza', 'Clic en una celda para filtrar esa plaza y ese grupo.', matrizSemaforo('Plaza', plazas.map((p) => ({ nombre: p, lista: con.filter((r) => (r.plaza || '(sin plaza)') === p), filtro: { plaza: p } })), total));
@@ -368,8 +373,8 @@ const VistaTerrenos = (function () {
       kpi('otros', 'Ya liquidaron todo', numero(todoLiq), 'Todos sus lotes de esta lista están pagados') +
       kpi('conta', 'Edad típica', edades.length ? numero(edades[Math.floor(edades.length / 2)]) + ' años' : '—', 'La mitad tiene esa edad o menos' + (sinEdad ? ' · ' + numero(sinEdad) + ' sin dato' : '')) + '</section>' +
       '<div class="t-rejilla">' +
-      panel('Edad del cliente', 'Clic para filtrar.', barras(EDAD.map((b) => ({ clave: b.clave, nombre: b.nombre, n: nE[b.clave] })).concat(sinEdad ? [{ clave: 'sd', nombre: 'Sin dato', n: sinEdad }] : []), 'edad', C.length)) +
-      panel('Lotes por cliente', 'Cuántos terrenos con 50%+ tiene cada cliente. Clic para filtrar.', barras(NLOTES.map((b) => ({ clave: b.clave, nombre: b.nombre, n: nL[b.clave] })), 'nlotes', C.length)) +
+      panel('Edad del cliente', 'Clic para filtrar.', barras(EDAD.map((b) => ({ clave: b.clave, nombre: b.nombre, n: nE[b.clave] })).concat(sinEdad ? [{ clave: 'sd', nombre: 'Sin dato', n: sinEdad }] : []), 'edad', C.length, 'Clientes')) +
+      panel('Lotes por cliente', 'Cuántos terrenos con 50%+ tiene cada cliente. Clic para filtrar.', barras(NLOTES.map((b) => ({ clave: b.clave, nombre: b.nombre, n: nL[b.clave] })), 'nlotes', C.length, 'Clientes')) +
       '</div>' +
       panel('Clientes', numero(C.length) + ' clientes · se agrupan por nombre tal como viene en NeoData. <button class="cob-ir" data-csv="clientes"><i data-lucide="download" class="ico"></i>Descargar CSV</button>',
         tablaHtml('clientes', cols, C, { col: 'saldo', asc: false }));

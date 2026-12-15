@@ -72,7 +72,7 @@ const App = (function () {
     app.dataset.lateral = abierto ? 'abierto' : 'oculto';
     $('lateral').inert = !abierto;
     $('btn-lateral').setAttribute('aria-expanded', String(abierto));
-    if (!movil()) { localStorage.setItem('rep-lateral', app.dataset.lateral); setTimeout(Graficas.ajustar, 220); }
+    if (!movil()) { localStorage.setItem('rep-lateral', app.dataset.lateral); }
     else if (abierto) { const a = $('lateral').querySelector('[aria-current="page"]') || $('lateral').querySelector('.lateral-item'); if (a) a.focus(); }
   }
   const alternar = () => lateral($('app').dataset.lateral === 'abierto' ? 'oculto' : 'abierto');

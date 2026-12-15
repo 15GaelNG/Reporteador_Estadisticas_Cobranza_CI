@@ -9,7 +9,6 @@ const VistaResumen = (function () {
   const $ = (id) => document.getElementById(id);
   const { esc, moneda, m, pct } = Formato;
   const nombreP = (clave) => Producto.info(clave).nombre;
-  const colorP = (clave) => Graficas.css('--' + Producto.info(clave).color) || Graficas.css('--serie-neutra');
 
   // Grupos del reporte, en el lenguaje de Dirección: clientes, otros ingresos, Contabilidad, lo que se resta
   // Con desglose por concepto (meses que cuadran), 13 NO APLICADOS y 17 NO ESPECIFICADOS se suman a los pagos de
@@ -92,18 +91,19 @@ const VistaResumen = (function () {
   function productos(d) {
     const lista = Object.entries(d.porProducto).filter(([, v]) => Math.abs(v) > 0.5).sort((a, b) => b[1] - a[1]);
     const tot = lista.reduce((s, [, v]) => s + v, 0);
-    const items = lista.map(([k, v]) => ({ clave: k, nombre: nombreP(k), valor: v, color: colorP(k), apagado: d.producto !== 'TODOS' && d.producto !== k, nota: pct(v / Math.max(1, tot)) }));
-    $('g-productos').style.height = Math.max(160, items.length * 44 + 20) + 'px';
-    $('g-productos').setAttribute('aria-label', 'Pagos de clientes y otros ingresos por producto: ' + items.map((x) => x.nombre + ' ' + m(x.valor)).join(', '));
-    Graficas.barrasH($('g-productos'), items, (k) => Estado.cambiar({ producto: d.producto === k ? 'TODOS' : k }));
+    const filas = lista.map(([k, v]) => ({ clave: k, nombre: nombreP(k), valor: v, producto: k, attrs: 'data-tc-producto="' + esc(k) + '"',
+      activo: d.producto === k, apagado: d.producto !== 'TODOS' && d.producto !== k }));
+    $('t-productos').innerHTML = TablaCifras.html(filas, { titulo: 'Producto', formato: m, total: 'Total' });
+    $('t-productos').querySelectorAll('[data-tc-producto]').forEach((b) => { b.onclick = () => Estado.cambiar({ producto: d.producto === b.dataset.tcProducto ? 'TODOS' : b.dataset.tcProducto }); });
   }
 
   // ---------- por empresa ----------
   function empresas(d) {
     const por = Agrega.porDimension(d.c.hechos, 'rs', { producto: d.producto }).filter((r) => Math.abs(r.neto) > 0.5).sort((a, b) => b.neto - a.neto);
-    const items = por.map((r) => ({ clave: r.clave, nombre: r.clave, valor: r.neto, apagado: d.rs !== 'TODAS' && d.rs !== r.clave }));
-    $('g-empresas').setAttribute('aria-label', 'Ingreso neto por empresa: ' + items.map((x) => x.nombre + ' ' + m(x.valor)).join(', '));
-    Graficas.barrasV($('g-empresas'), items, (k) => Estado.cambiar({ rs: d.rs === k ? 'TODAS' : k }));
+    const filas = por.map((r) => ({ clave: r.clave, nombre: r.clave, valor: r.neto, attrs: 'data-tc-rs="' + esc(r.clave) + '"',
+      activo: d.rs === r.clave, apagado: d.rs !== 'TODAS' && d.rs !== r.clave }));
+    $('t-empresas').innerHTML = TablaCifras.html(filas, { titulo: 'Empresa', valor: 'Ingreso neto', formato: m, total: 'Total' });
+    $('t-empresas').querySelectorAll('[data-tc-rs]').forEach((b) => { b.onclick = () => Estado.cambiar({ rs: d.rs === b.dataset.tcRs ? 'TODAS' : b.dataset.tcRs }); });
   }
 
   // ---------- desglose: grupos → renglones ----------
@@ -133,19 +133,12 @@ const VistaResumen = (function () {
     const el = $('t-conceptos');
     if (!el) return;
     const titulo = d.producto === 'TODOS' ? '¿Qué pagaron los clientes?' : '¿Qué se pagó en ' + nombreP(d.producto) + '?';
-    const total = d.conceptos.reduce((s, x) => s + x.monto, 0);
-    const max = Math.max(1, ...d.conceptos.map((x) => Math.abs(x.monto)));
     $('t-conceptos-titulo').textContent = titulo;
-    $('t-conceptos-sub').innerHTML = (d.producto === 'TODOS' ? 'Todos los productos. Clic en un producto (arriba o en la gráfica) para ver solo el suyo. ' : '') +
+    $('t-conceptos-sub').innerHTML = (d.producto === 'TODOS' ? 'Todos los productos. Clic en un producto (arriba o en la tabla) para ver solo el suyo. ' : '') +
       'Clic en un concepto para ver de dónde sale.' + (d.repartidos.length ? '' : ' <b>Este mes todavía no cuadra contra el oficial</b>: los no aplicados y no especificados se muestran como su propio renglón.');
-    el.innerHTML = '<div class="cob-barras">' + d.conceptos.map((x) => {
-      const abre = abierto === x.concepto;
-      const sub = abre ? '<div class="t-concepto-sub">' + x.sub.map((s) => '<div class="t-concepto-sub-fila"><span>' + esc(s.nombre) + '</span><span class="num" title="' + esc(moneda(s.monto)) + '">' + m(s.monto) + ' <small>' + pct(s.monto / Math.max(1, x.monto)) + '</small></span></div>').join('') + '</div>' : '';
-      return '<button class="cob-barra-fila" data-concepto="' + esc(x.concepto) + '" aria-expanded="' + abre + '" title="' + esc(moneda(x.monto)) + '">' +
-        '<span class="cob-barra-nombre"><i data-lucide="' + (abre ? 'chevron-down' : 'chevron-right') + '" class="ico"></i> ' + esc(x.nombre) + '</span>' +
-        '<span class="cob-barra-pista"><span class="cob-barra-valor' + (x.concepto === 'POR REVISAR' ? ' cob-barra-valor--rojo' : '') + '" style="width:' + (Math.abs(x.monto) / max * 100).toFixed(1) + '%"></span></span>' +
-        '<span class="cob-barra-cifra num">' + m(x.monto) + ' <small>' + pct(x.monto / Math.max(1, total)) + '</small></span></button>' + sub;
-    }).join('') + '</div>';
+    const filas = d.conceptos.map((x) => ({ clave: x.concepto, nombre: x.nombre, valor: x.monto, tono: x.concepto === 'POR REVISAR' ? 'rojo' : null,
+      attrs: 'data-concepto="' + esc(x.concepto) + '"', sub: x.sub.map((s) => ({ nombre: s.nombre, valor: s.monto })) }));
+    el.innerHTML = TablaCifras.html(filas, { titulo: 'Concepto', formato: m, total: 'Total pagos de clientes', abierta: abierto });
     el.querySelectorAll('[data-concepto]').forEach((b) => { b.onclick = () => { abierto = abierto === b.dataset.concepto ? null : b.dataset.concepto; porConcepto(d); UI.iconos(); }; });
     UI.iconos();
   }

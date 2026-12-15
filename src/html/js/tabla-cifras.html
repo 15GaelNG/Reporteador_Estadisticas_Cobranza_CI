@@ -1,0 +1,44 @@
+<script>
+/**
+ * TablaCifras: una lista de cifras como TABLA (Dirección prefiere tablas a gráficas). Sustituye barras y gráficas
+ * de "monto por algo": producto, empresa, concepto, rangos de lotes… Una sola pieza para todas las vistas.
+ *
+ *   TablaCifras.html(filas, o) → HTML
+ *     filas: [{ clave, nombre, valor, nota?, producto?, tono?, attrs?, activo?, apagado?, sub?: [{ nombre, valor }] }]
+ *       producto: punto del color del producto · tono: punto de semáforo (verde|amarillo|naranja|rojo|gris)
+ *       attrs: atributos del botón del nombre (p. ej. 'data-filtro="plaza" data-valor="QRO"'); sin attrs no es botón
+ *       sub: filas hijas que se ven cuando la fila está abierta (o.abierta === clave)
+ *     o: { titulo: 'Producto', valor: 'Monto', formato: Formato.moneda, pct: '%' (false = sin columna),
+ *          total: 'Total' (false = sin pie), abierta, notaTitulo }
+ *   Las vistas ligan el clic con sus propios escuchas (por data-*), como con cualquier botón.
+ */
+const TablaCifras = (function () {
+  const { esc, pct } = Formato;
+  function html(filas, o) {
+    o = Object.assign({ titulo: '', valor: 'Monto', formato: Formato.moneda, pct: '%', total: 'Total' }, o || {});
+    const tot = filas.reduce((s, x) => s + (Number(x.valor) || 0), 0);
+    const conNota = filas.some((x) => x.nota != null);
+    const marca = (x) => x.producto ? '<span class="punto"></span>' : x.tono ? '<span class="tc-tono tc-tono--' + esc(x.tono) + '"></span>' : '';
+    const fila = (x) => {
+      const abre = x.sub && o.abierta === x.clave;
+      const flecha = x.sub ? '<i data-lucide="' + (abre ? 'chevron-down' : 'chevron-right') + '" class="ico tc-flecha"></i>' : '';
+      const nombre = flecha + marca(x) + esc(x.nombre);
+      const celda = x.attrs
+        ? '<button class="tc-nombre" ' + x.attrs + (x.sub ? ' aria-expanded="' + !!abre + '"' : ' aria-pressed="' + !!x.activo + '"') + '>' + nombre + '</button>'
+        : '<span class="tc-nombre">' + nombre + '</span>';
+      const p = (v, base) => o.pct ? '<td class="num tc-pct">' + pct((Number(v) || 0) / Math.max(1, base)) + '</td>' : '';
+      const subs = abre ? x.sub.map((s) => '<tr class="tc-sub"><td><span class="tc-nombre">' + esc(s.nombre) + '</span></td>' + (conNota ? '<td></td>' : '') +
+        '<td class="num">' + o.formato(s.valor) + '</td>' + p(s.valor, x.valor) + '</tr>').join('') : '';
+      return '<tr class="' + (x.activo ? 'es-activa' : '') + (x.apagado ? ' es-apagado' : '') + '"' + (x.producto ? ' data-producto="' + esc(x.producto) + '"' : '') + '>' +
+        '<td>' + celda + '</td>' + (conNota ? '<td class="tc-nota">' + (x.nota != null ? x.nota : '') + '</td>' : '') +
+        '<td class="num">' + o.formato(x.valor) + '</td>' + p(x.valor, tot) + '</tr>' + subs;
+    };
+    return '<div class="tabla-envoltura"><table class="tabla-reporte tc"><thead><tr><th>' + esc(o.titulo) + '</th>' + (conNota ? '<th>' + esc(o.notaTitulo || '') + '</th>' : '') +
+      '<th class="num">' + esc(o.valor) + '</th>' + (o.pct ? '<th class="num">' + esc(o.pct) + '</th>' : '') + '</tr></thead><tbody>' +
+      filas.map(fila).join('') + '</tbody>' +
+      (o.total ? '<tfoot><tr class="fila-subtotal"><td>' + esc(o.total) + '</td>' + (conNota ? '<td></td>' : '') + '<td class="num">' + o.formato(tot) + '</td>' + (o.pct ? '<td class="num">' + pct(1) + '</td>' : '') + '</tr></tfoot>' : '') +
+      '</table></div>';
+  }
+  return { html };
+})();
+</script>

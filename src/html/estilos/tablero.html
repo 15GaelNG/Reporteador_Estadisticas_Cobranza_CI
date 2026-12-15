@@ -34,7 +34,6 @@
   .t-panel { background: var(--color-superficie); border: 1px solid var(--color-borde); border-radius: var(--radio-l); padding: var(--esp-5); display: flex; flex-direction: column; gap: var(--esp-2); min-width: 0; }
   .t-panel-titulo { font-size: var(--texto-l); font-weight: 700; }
   .t-panel-sub { font-size: var(--texto-s); color: var(--color-texto-suave); margin-bottom: var(--esp-2); }
-  .t-grafica { width: 100%; height: 300px; }
 
   /* desglose */
   .desglose { display: flex; flex-direction: column; border-top: 1px solid var(--color-borde); }
@@ -146,16 +145,13 @@
   .cob-sem-celda small { font-size: var(--texto-2xs); font-weight: 500; color: var(--color-texto-suave); }
   .cob-sem-celda:hover { outline: 2px solid var(--s-color); outline-offset: -2px; }
   .cob-sem-celda:disabled { cursor: default; background: transparent; color: var(--color-texto-suave); font-weight: 400; }
-  .cob-sem-celda--verde, .cob-mini-seg--verde { --s-color: var(--semaforo-verde); }
-  .cob-sem-celda--amarillo, .cob-mini-seg--amarillo { --s-color: var(--semaforo-amarillo); }
-  .cob-sem-celda--naranja, .cob-mini-seg--naranja { --s-color: var(--semaforo-naranja); }
-  .cob-sem-celda--rojo, .cob-mini-seg--rojo { --s-color: var(--semaforo-rojo); }
-  .cob-sem-celda--gris, .cob-mini-seg--gris { --s-color: var(--semaforo-gris); }
-  .cob-mini-celda { min-width: 120px; }
+  .cob-sem-celda--verde { --s-color: var(--semaforo-verde); }
+  .cob-sem-celda--amarillo { --s-color: var(--semaforo-amarillo); }
+  .cob-sem-celda--naranja { --s-color: var(--semaforo-naranja); }
+  .cob-sem-celda--rojo { --s-color: var(--semaforo-rojo); }
+  .cob-sem-celda--gris { --s-color: var(--semaforo-gris); }
   .cob-sem-celda { min-width: 56px; }
   @media (max-width: 1400px) { .cob-sem th:last-child, .cob-sem td:last-child { display: none; } }
-  .cob-mini { display: flex; gap: 2px; height: 14px; }
-  .cob-mini-seg { min-width: 2px; background: var(--s-color); border-radius: 2px; }
   .cob-sem-etq { display: inline-flex; align-items: center; gap: 6px; font-size: var(--texto-xs); font-weight: 600; white-space: nowrap; }
   .cob-sem-etq .cob-punto { width: 18px; height: 18px; }
   .cob-sem-etq .cob-punto .ico { width: 11px; height: 11px; }

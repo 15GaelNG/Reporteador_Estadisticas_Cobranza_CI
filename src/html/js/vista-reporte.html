@@ -10,7 +10,7 @@ const VistaReporte = (function () {
     const productos = UI.productosPresentes(Agrega.filtrar(hechos, filtro));
     Tabla.reporte(document.getElementById('rep-matriz'), {
       columnas: [{ titulo: 'Total', datos: total, campo: 'monto' }].concat(productos.map((p) => ({
-        titulo: p.nombre, corto: CORTOS[p.clave], producto: p.clave, datos: Agrega.tabla(hechos, { rs: est.rs, producto: p.clave }), campo: 'monto', parte: true }))),
+        titulo: p.nombre, corto: CORTOS[p.clave], producto: p.clave, datos: Agrega.tabla(hechos, { rs: est.rs, producto: p.clave }), campo: 'monto' }))),
       totalPorRenglon: total.filas.map((f) => f.monto),
       formato: (v) => Formato.moneda(v).replace(/\.\d\d$/, ''),
       compacta: true,

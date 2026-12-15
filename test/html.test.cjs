@@ -15,6 +15,12 @@ test('las pestañas solo se arman con el componente Pestanas (nunca otra copia a
   assert.deepStrictEqual(malos.map((f) => path.basename(f)), []);
 });
 
+test('sin librería de gráficas: los montos por algo van en TablaCifras (Dirección prefiere tablas)', () => {
+  const index = fs.readFileSync(path.join(HTML, 'Index.html'), 'utf8');
+  assert.ok(!/echarts/i.test(index), 'Index carga echarts');
+  assert.ok(index.includes("include('html/js/tabla-cifras')"));
+});
+
 test('nucleo.html está al día con src/core (correr npm run construir)', () => {
   assert.strictEqual(fs.readFileSync(DESTINO, 'utf8'), generar());
 });

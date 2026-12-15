@@ -71,6 +71,24 @@
   .pestana[aria-selected="true"] { color: var(--color-texto); font-weight: 600; border-bottom-color: var(--producto-color, var(--color-acento)); }
   .pestana .num { font-size: var(--texto-xs); color: var(--color-texto-suave); font-weight: 500; }
 
+  /* ---------- TablaCifras: monto por algo, como tabla (en lugar de barras o gráficas) ---------- */
+  .tc { width: 100%; }
+  .tc th:first-child, .tc td:first-child { text-align: left; }
+  .tc .tc-nombre { display: inline-flex; align-items: center; gap: 8px; border: 0; background: none; padding: 0; font: inherit; color: inherit; text-align: left; }
+  .tc button.tc-nombre { cursor: pointer; font-weight: 600; }
+  .tc button.tc-nombre:hover { color: var(--color-acento-hover); text-decoration: underline; text-underline-offset: 3px; }
+  .tc button.tc-nombre:focus-visible { outline: 2px solid var(--color-acento); outline-offset: 2px; border-radius: 4px; }
+  .tc .tc-flecha { width: 15px; height: 15px; color: var(--color-texto-suave); }
+  .tc .punto { width: 9px; height: 9px; border-radius: 50%; }
+  .tc-tono { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; background: var(--semaforo-gris); }
+  .tc-tono--verde { background: var(--semaforo-verde); } .tc-tono--amarillo { background: var(--semaforo-amarillo); }
+  .tc-tono--naranja { background: var(--semaforo-naranja); } .tc-tono--rojo { background: var(--semaforo-rojo); }
+  .tc .tc-pct { color: var(--color-texto-suave); font-size: var(--texto-xs); width: 1%; white-space: nowrap; }
+  .tc tr.es-activa td { background: var(--color-acento-suave); }
+  .tc tr.es-apagado td { opacity: .45; }
+  .tc tr.tc-sub td { font-size: var(--texto-xs); color: var(--color-texto-suave); background: var(--color-superficie-2); }
+  .tc tr.tc-sub td:first-child { padding-left: 40px; }
+
   /* ---------- Pestañas tipo carpeta pegadas a su contenido (componente Pestanas; como Inventario de lotes) ----------
      <div class="pestanas-grupo"><div class="pestanas-carpeta" role="tablist"></div><div class="carpeta">…</div></div>
      (el grupo las mantiene pegadas aunque la vista ponga espacio entre sus bloques) */
