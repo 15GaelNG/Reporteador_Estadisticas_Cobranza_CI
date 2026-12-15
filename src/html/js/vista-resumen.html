@@ -52,7 +52,23 @@ const VistaResumen = (function () {
     kpis(d);
     porConcepto(d);
     UI.iconos();
+    requestAnimationFrame(aire);
   }
+
+  // Que el Tablero llene la pantalla sin scroll: reparte el espacio libre entre los renglones de la tabla
+  // (ni apretado en pantallas grandes ni con scroll en laptops). Se recalcula al cambiar el tamaño de la ventana.
+  function aire() {
+    const vista = document.querySelector('[data-vista="resumen"]'), cont = document.querySelector('.contenido'), carpeta = $('t-carpeta');
+    if (!vista || vista.hidden || !cont || !carpeta) return;
+    vista.style.setProperty('--tx-aire', '0px');
+    const filas = carpeta.querySelectorAll('.tabla-reporte.tx tr').length;
+    if (!filas) return;
+    const fondo = carpeta.getBoundingClientRect().bottom + parseFloat(getComputedStyle(cont).paddingBottom);
+    const libre = cont.getBoundingClientRect().bottom - fondo - 8;
+    vista.style.setProperty('--tx-aire', Math.max(2, Math.min(12, Math.floor(libre / (filas * 2)))) + 'px');
+  }
+  let esperaAire;
+  window.addEventListener('resize', () => { clearTimeout(esperaAire); esperaAire = setTimeout(aire, 120); });
 
   // ---------- pestañas de producto ----------
   function pestanas(d) {

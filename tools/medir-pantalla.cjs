@@ -8,7 +8,7 @@
 const path=require('path');const puppeteer=require('puppeteer-core');
 const PAG='file:///'+path.join(__dirname,'salida','index.html').replace(/\\/g,'/');
 const w=(ms)=>new Promise(r=>setTimeout(r,ms));
-const VENT=[['monitor 1920x1080',1920,950],['laptop 125% 1536x864',1536,735],['1440x900',1440,770],['laptop 1366x768',1366,640],['1366 con aviso de Google',1366,600],['1536 con aviso de Google',1536,695]];
+const VENT=[['monitor 1920x1080',1920,950],['tu pantalla 1920 al 125%',1536,700],['laptop 125% 1536x864',1536,735],['1440x900',1440,770],['laptop 1366x768',1366,640],['1366 con aviso de Google',1366,600],['1536 con aviso de Google',1536,695]];
 (async()=>{const b=await puppeteer.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true,args:['--allow-file-access-from-files']});
 for (const pr of (process.env.PRODS||'TODOS,LOTES,MEMORIAL').split(',')) for (const [n,W,H] of VENT){
 const p=await b.newPage();await p.setViewport({width:W,height:H});
