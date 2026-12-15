@@ -241,6 +241,9 @@
   .cob-pastilla::after { content: ""; position: absolute; right: 12px; top: 50%; width: 6px; height: 6px; margin-top: -5px; border-right: 2px solid var(--cob-ctl-txt); border-bottom: 2px solid var(--cob-ctl-txt);
     transform: rotate(45deg); pointer-events: none; opacity: .7; }
   .cob-pastilla.on { border-color: var(--cob-sel-borde); background: var(--cob-sel-bg); }
+  .cob-pastilla.es-apagada { opacity: .5; }
+  .cob-pastilla.es-apagada:hover { background: var(--cob-ctl-bg); border-color: var(--cob-ctl-borde); }
+  .cob-pastilla.es-apagada select { cursor: not-allowed; }
   .cob-pastilla.on select { color: var(--cob-sel-txt); padding-right: 4px; }
   .cob-pastilla.on::after { display: none; }
   .cob-quitar { display: grid; place-items: center; width: 20px; height: 20px; margin-right: 4px; border: 0; border-radius: 50%; background: none; color: var(--cob-sel-txt); cursor: pointer; }

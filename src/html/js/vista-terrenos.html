@@ -73,7 +73,7 @@ const VistaTerrenos = (function () {
   // En la barra solo los filtros esenciales. Los demás (condominio, retraso, entregado, edad…) se ponen con clic en
   // las gráficas y tablas; si alguno está puesto aparece en «También filtrado por» para poder quitarlo.
   const TEMAS = [
-    { clave: 'donde', nombre: 'Dónde', icono: 'map-pin', ks: ['plaza', 'desarrollo'], buscar: true },
+    { clave: 'donde', nombre: 'Dónde', icono: 'map-pin', ks: ['desarrollo', 'condominio'], buscar: true },
     { clave: 'pago', nombre: 'Pago', icono: 'wallet', ks: ['rango', 'grupo', 'adeudo'] },
   ];
   const ESENCIALES = TEMAS.flatMap((t) => t.ks);
@@ -477,6 +477,8 @@ const VistaTerrenos = (function () {
   /** Pastilla de un filtro: dice su nombre; ya elegido, «Nombre: valor» resaltado y con × para quitarlo. */
   function pastilla(k) {
     const F = FILTROS[k], on = v.f[k] != null;
+    // el condominio solo tiene sentido dentro de un desarrollo
+    if (k === 'condominio' && !v.f.desarrollo) return '<span class="cob-pastilla es-apagada" title="Elige primero un desarrollo"><select disabled aria-label="Condominio (elige primero un desarrollo)"><option>Condominio</option></select></span>';
     const ops = opcionesDe(k);
     return '<span class="cob-pastilla' + (on ? ' on' : '') + '"' + (F.nota ? ' title="' + esc(F.nota) + '"' : '') + '><select data-select="' + k + '" aria-label="' + esc(F.nombre) + '">' +
       '<option value="">' + esc(on ? 'Todos (quitar filtro)' : F.nombre) + '</option>' +
