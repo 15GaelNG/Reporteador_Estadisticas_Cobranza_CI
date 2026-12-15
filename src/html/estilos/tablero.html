@@ -218,6 +218,13 @@
   /* Filtros: una tarjeta, dos columnas de temas (título a la izquierda) y el conteo a la derecha */
   .cob-barra-filtros { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; grid-template-areas: "donde pago pie";
     border: 1px solid var(--cob-linea); border-radius: 16px; background: var(--color-superficie); padding: 0 4px; }
+  /* Sin identificar: dos grupos (Pago | Propuesta) y el conteo */
+  .cob-barra-filtros.sid-filtros { grid-template-areas: "uno dos pie"; }
+  .sid-filtros .cob-fgrupo[data-g="uno"] { grid-area: uno; }
+  .sid-filtros .cob-fgrupo[data-g="dos"] { grid-area: dos; border-left: 1px solid var(--cob-linea); }
+  .sid-panel { display: flex; flex-direction: column; gap: var(--esp-5); }
+  .sid .cob-guia { margin: var(--esp-4) 0; }
+  .sid .cob-busca input { width: 230px; }
   .cob-barra-filtros.con-otros { grid-template-areas: "donde pago pie" "otros otros pie"; }
   .cob-fgrupo { display: flex; align-items: center; gap: 10px; padding: 8px 12px 8px 10px; min-width: 0; }
   .cob-fgrupo[data-g="donde"] { grid-area: donde; } .cob-fgrupo[data-g="pago"] { grid-area: pago; border-left: 1px solid var(--cob-linea); }

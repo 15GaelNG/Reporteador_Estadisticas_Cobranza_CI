@@ -1,7 +1,7 @@
 /**
  * Capturas de la vista previa (Chrome sin ventana) para revisar diseño sin publicar:
  *   node tools/capturar.cjs [vista…] [--oscuro] [--ancho 1440]
- * Vistas: resumen, producto, cortes, carga, detalle, cob-resumen, cob-cumplimiento, cob-plazas, cob-clientes, cob-lotes, ficha. Salida: tools/salida/<vista>-<ancho>[-oscuro].png
+ * Vistas: resumen, producto, cortes, carga, detalle, cob-resumen, cob-cumplimiento, cob-plazas, cob-clientes, cob-lotes, ficha, sinid. Salida: tools/salida/<vista>-<ancho>[-oscuro].png
  * Falla si la página tiene errores de JS o algo se sale de lo ancho.
  */
 const path = require('path');
@@ -35,6 +35,7 @@ const PAGINA = 'file:///' + path.join(__dirname, 'salida', 'index.html').replace
       await page.goto(PAGINA + '#' + vista + '?corte=VIVO_2026-10' + extra, { waitUntil: 'networkidle0', timeout: 60000 });
       await new Promise((r) => setTimeout(r, 900));
       if (vista === 'terrenos') await page.waitForSelector('#cob-panel .t-panel', { timeout: 60000 });
+      if (vista === 'sinid') await page.waitForSelector('#sid-panel .t-panel', { timeout: 60000 });
       if (v === 'ficha') {
         await page.click('#cob-panel .cob-tabla .cob-lote');
         await page.waitForSelector('#cob-ficha-mov h4', { timeout: 30000 });

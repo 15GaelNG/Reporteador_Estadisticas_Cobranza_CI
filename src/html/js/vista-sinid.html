@@ -1,0 +1,241 @@
+<script>
+// Cobranza · Sin identificar: pagos no aplicados / no especificados del ERP con la propuesta de a quién aplicarlos.
+// Los datos los arma tools/cobranza/sin_identificar.py (dos motores: Lotes/Casas y Memorial/OOAM, más la
+// revisión a mano). Aquí solo se filtra y se muestra; no se decide nada.
+const VistaSinId = (function () {
+  const $ = (id) => document.getElementById(id);
+  const { esc, moneda, numero, pct } = Formato;
+  const M = (x) => Formato.m(x);
+  const POR_PAGINA = 50;
+
+  const CONFIANZA = [
+    { clave: 'alta', nombre: 'Alta', nota: 'las fuentes coinciden', tono: 'verde', icono: 'check-circle-2' },
+    { clave: 'media', nombre: 'Media', nota: 'una fuente fuerte', tono: 'amarillo', icono: 'circle-dot' },
+    { clave: 'baja', nombre: 'Baja', nota: 'revisar a mano', tono: 'rojo', icono: 'alert-triangle' },
+  ];
+  const ESTADO = [{ clave: 'pendiente', nombre: 'Pendiente de aplicar' }, { clave: 'aplicado', nombre: 'Ya se aplicó' }];
+  const ETIQUETA = { 'Encontrados': 'No aplicado', 'No Especificado': 'No especificado', 'No Encontrado': 'No especificado' };
+  const FILTROS = {
+    empresa: { nombre: 'Empresa' },
+    producto: { nombre: 'Producto' },
+    etiqueta: { nombre: 'Tipo' },
+    confianza: { nombre: 'Confianza', lista: () => CONFIANZA },
+    estado: { nombre: 'Estado', lista: () => ESTADO },
+    traspaso: { nombre: 'Traspaso' },
+  };
+  const GRUPOS = [
+    { clave: 'uno', nombre: 'Pago', icono: 'landmark', ks: ['empresa', 'producto', 'etiqueta'], buscar: true },
+    { clave: 'dos', nombre: 'Propuesta', icono: 'file-search', ks: ['confianza', 'estado', 'traspaso'] },
+  ];
+
+  const v = { datos: null, mes: localStorage.getItem('sid-mes'), f: {}, buscar: '', tabla: { col: 'monto', asc: false, pagina: 0 } };
+
+  // ---------- valores ----------
+  const aplicado = (r) => !!r.fecha_aplicacion || r.ya_en_neodata === 'sí';
+  function valor(r, k) {
+    switch (k) {
+      case 'estado': return aplicado(r) ? 'aplicado' : 'pendiente';
+      case 'etiqueta': return ETIQUETA[r.etiqueta_erp] || r.etiqueta_erp || '—';
+      case 'traspaso': return r.traspaso || 'No es traspaso';
+      default: return r[k] == null || r[k] === '' ? '—' : String(r[k]);
+    }
+  }
+  const nombreDe = (k, x) => { const L = FILTROS[k].lista; const e = L && L().find((o) => o.clave === x); return e ? e.nombre : x; };
+  const propuesta = (r) => (r.motor === 'memorial' && r.id_venta ? 'Venta ' + r.id_venta + (r.lote_propuesto ? ' · ' + r.lote_propuesto : '') : r.lote_propuesto || '');
+  const fechaCorta = (iso) => (iso ? new Date(String(iso).slice(0, 10) + 'T12:00:00').toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric' }) : '—');
+  const mesNombre = (m) => { const t = new Date(m + '-15T12:00:00').toLocaleDateString('es-MX', { month: 'long', year: 'numeric' }); return t.charAt(0).toUpperCase() + t.slice(1); };
+  const suma = (L) => L.reduce((s, r) => s + (Number(r.monto) || 0), 0);
+  const conf = (clave) => CONFIANZA.find((c) => c.clave === clave) || CONFIANZA[2];
+  const etiquetaConf = (clave) => { const c = conf(clave); return '<span class="cob-sem-etq"><span class="cob-punto cob-punto--' + c.tono + ' cob-punto--chico"><i data-lucide="' + c.icono + '" class="ico"></i></span>' + esc(c.nombre) + '</span>'; };
+
+  // ---------- filtrado ----------
+  const delMes = () => v.datos.filas.filter((r) => r.mes === v.mes);
+  function filtradas(sin) {
+    const q = v.buscar.trim().toUpperCase();
+    return delMes().filter((r) => {
+      for (const k in v.f) if (k !== sin && v.f[k] != null && valor(r, k) !== v.f[k]) return false;
+      if (q && ![r.lote_propuesto, r.poliza, r.cliente, r.id_venta, r.empresa + ' ' + r.poliza].some((x) => String(x || '').toUpperCase().includes(q))) return false;
+      return true;
+    });
+  }
+  function poner(cambios) {
+    Object.entries(cambios).forEach(([k, x]) => { if (x == null) delete v.f[k]; else v.f[k] = x; });
+    v.tabla.pagina = 0;
+    pintarTodo();
+  }
+
+  // ---------- piezas ----------
+  const panel = (titulo, sub, cuerpo) => '<article class="t-panel"><h2 class="t-panel-titulo">' + titulo + '</h2>' + (sub ? '<p class="t-panel-sub">' + sub + '</p>' : '') + cuerpo + '</article>';
+  const kpi = (clase, etiqueta, valor, nota) => '<div class="t-kpi t-kpi--' + clase + '"><span class="t-kpi-etiqueta">' + etiqueta + '</span><span class="t-kpi-valor num">' + valor + '</span><span class="t-kpi-nota">' + nota + '</span></div>';
+  /** Barras por monto: items [{clave, nombre, monto, n, tono?}]; clic filtra por k. */
+  function barras(items, k, total) {
+    const max = Math.max(1, ...items.map((x) => x.monto));
+    return '<div class="cob-barras">' + items.map((x) =>
+      '<button class="cob-barra-fila' + (v.f[k] != null && v.f[k] !== x.clave ? ' es-apagado' : '') + '" data-filtro="' + k + '" data-valor="' + esc(x.clave) + '" aria-pressed="' + (v.f[k] === x.clave) + '">' +
+      '<span class="cob-barra-nombre">' + esc(x.nombre) + '</span><span class="cob-barra-pista"><span class="cob-barra-valor' + (x.tono ? ' cob-barra-valor--' + x.tono : '') + '" style="width:' + (x.monto / max * 100).toFixed(1) + '%"></span></span>' +
+      '<span class="cob-barra-cifra num">' + M(x.monto) + ' <small>' + numero(x.n) + ' · ' + pct(x.monto / Math.max(1, total)) + '</small></span></button>').join('') + '</div>';
+  }
+  function agrupar(L, fn) {
+    const g = new Map();
+    L.forEach((r) => { const k = fn(r); const x = g.get(k) || { clave: k, nombre: k, monto: 0, n: 0 }; x.monto += Number(r.monto) || 0; x.n++; g.set(k, x); });
+    return Array.from(g.values()).sort((a, b) => b.monto - a.monto);
+  }
+
+  // ---------- tabla ----------
+  const COLS = [
+    { k: 'poliza', n: 'Pago', t: 's', izq: true, orden: (r) => r.empresa + ' ' + String(r.poliza).padStart(8, '0'),
+      f: (r) => '<button class="cob-lote" data-pago="' + esc(r.empresa + '|' + r.poliza) + '">' + esc(r.empresa + ' · ' + r.poliza) + '</button><div class="suave chico">' + fechaCorta(r.fecha_banco) + ' · ' + esc(valor(r, 'etiqueta')) + '</div>' },
+    { k: 'monto', n: 'Monto', t: 'n', orden: (r) => Number(r.monto), f: (r) => moneda(Number(r.monto)) },
+    { k: 'producto', n: 'Producto', t: 's', izq: true, f: (r) => esc(r.producto || '—') },
+    { k: 'propuesta', n: 'Aplicarlo a', t: 's', izq: true, orden: propuesta,
+      f: (r) => (propuesta(r) ? '<b>' + esc(propuesta(r)) + '</b>' : '<span class="suave">Sin propuesta</span>') + (r.cliente ? '<div class="suave chico">' + esc(r.cliente) + '</div>' : '') },
+    { k: 'concepto', n: 'Concepto', t: 's', izq: true, f: (r) => esc(r.concepto || '—') },
+    { k: 'confianza', n: 'Confianza', t: 'n', izq: true, orden: (r) => CONFIANZA.findIndex((c) => c.clave === r.confianza), f: (r) => etiquetaConf(r.confianza) },
+    { k: 'estado', n: 'Estado', t: 's', izq: true, orden: (r) => (aplicado(r) ? 1 : 0),
+      f: (r) => (aplicado(r) ? 'Aplicado ' + fechaCorta(r.fecha_aplicacion) : '<b>Pendiente</b>') + (r.traspaso ? '<div class="suave chico">Traspaso: ' + esc(r.traspaso) + '</div>' : '') },
+  ];
+  function tabla(L) {
+    const t = v.tabla, c = COLS.find((x) => x.k === t.col) || COLS[1];
+    const val = (r) => (c.orden ? c.orden(r) : r[c.k]);
+    const orden = L.slice().sort((a, b) => { const x = val(a), y = val(b); return (c.t === 'n' ? (x ?? -1) - (y ?? -1) : String(x || '').localeCompare(String(y || ''), 'es')) * (t.asc ? 1 : -1); });
+    const paginas = Math.max(1, Math.ceil(orden.length / POR_PAGINA));
+    t.pagina = Math.min(t.pagina, paginas - 1);
+    const vista = orden.slice(t.pagina * POR_PAGINA, (t.pagina + 1) * POR_PAGINA);
+    const ir = (p, cuerpo) => '<button class="boton boton--secundario" data-pagina="' + p + '"' + (p < 0 || p >= paginas ? ' disabled' : '') + '>' + cuerpo + '</button>';
+    return '<div class="tabla-envoltura"><table class="tabla-reporte cob-tabla"><thead><tr>' + COLS.map((x) =>
+      '<th class="' + (x.izq ? 'izq' : '') + '" aria-sort="' + (x.k === t.col ? (t.asc ? 'ascending' : 'descending') : 'none') + '"><button data-orden="' + x.k + '">' + esc(x.n) +
+      (x.k === t.col ? ' <i data-lucide="' + (t.asc ? 'arrow-up' : 'arrow-down') + '" class="ico"></i>' : '') + '</button></th>').join('') + '</tr></thead><tbody>' +
+      (vista.length ? vista.map((r) => '<tr>' + COLS.map((x) => '<td class="' + (x.izq ? 'izq' : 'num') + '">' + x.f(r) + '</td>').join('') + '</tr>').join('') : '<tr><td colspan="' + COLS.length + '" class="suave">Ningún pago con estos filtros.</td></tr>') +
+      '</tbody></table></div>' + (paginas > 1 ? '<nav class="cob-paginas" aria-label="Páginas">' + ir(t.pagina - 1, '<i data-lucide="chevron-left" class="ico"></i>Anterior') +
+      '<span class="chico suave">Página ' + (t.pagina + 1) + ' de ' + numero(paginas) + ' · ' + numero(orden.length) + ' pagos</span>' + ir(t.pagina + 1, 'Siguiente<i data-lucide="chevron-right" class="ico"></i>') + '</nav>' : '');
+  }
+
+  // ---------- panel principal ----------
+  function contenido(fs) {
+    const total = suma(fs);
+    const conProp = fs.filter((r) => propuesta(r));
+    const alta = fs.filter((r) => r.confianza === 'alta');
+    const revisar = fs.filter((r) => r.confianza === 'baja' || !propuesta(r));
+    const pend = fs.filter((r) => !aplicado(r));
+    const productos = agrupar(fs, (r) => r.producto || '—');
+    const confianza = CONFIANZA.map((c) => { const L = fs.filter((r) => r.confianza === c.clave); return { clave: c.clave, nombre: c.nombre + ' · ' + c.nota, monto: suma(L), n: L.length, tono: c.tono }; });
+    const conceptos = agrupar(fs, (r) => r.concepto || 'Sin concepto todavía');
+    return '<section class="t-kpis">' +
+      kpi('neto', 'Pagos sin identificar', M(total), numero(fs.length) + ' pagos · ' + numero(pend.length) + ' siguen sin aplicar') +
+      kpi('clientes', 'Con propuesta', pct(suma(conProp) / Math.max(1, total)), numero(conProp.length) + ' pagos tienen a quién aplicarlo') +
+      kpi('otros', 'Confianza alta', M(suma(alta)), numero(alta.length) + ' pagos donde las fuentes coinciden') +
+      kpi('conta', 'Para revisar a mano', M(suma(revisar)), numero(revisar.length) + ' con confianza baja o sin propuesta') + '</section>' +
+      '<div class="t-rejilla">' +
+      panel('¿De qué producto?', 'Monto por producto. Clic para filtrar.', barras(productos.map((x) => Object.assign(x, { clave: x.clave })), 'producto', total)) +
+      panel('¿Qué tan segura es la propuesta?', 'Alta: dos o más fuentes dicen lo mismo (libro de Admon, referencia bancaria, NeoData, GPH). Baja: una fuente débil o que no coinciden.', barras(confianza, 'confianza', total)) +
+      '</div>' +
+      panel('Concepto', 'Enganche, mes corriente, vencido o adelantado según el mes de vencimiento contra la fecha del depósito en el banco. Hoy viene en Memorial y OOAM; en Lotes y Casas está en camino.',
+        '<div class="cob-barras">' + conceptos.map((x) => '<div class="cob-barra-fila"><span class="cob-barra-nombre">' + esc(x.nombre) + '</span><span class="cob-barra-pista"><span class="cob-barra-valor" style="width:' + (x.monto / Math.max(1, conceptos[0].monto) * 100).toFixed(1) + '%"></span></span><span class="cob-barra-cifra num">' + M(x.monto) + ' <small>' + numero(x.n) + '</small></span></div>').join('') + '</div>') +
+      panel('Pagos', numero(fs.length) + ' pagos · clic en uno para ver su evidencia. <button class="cob-ir" id="sid-csv"><i data-lucide="download" class="ico"></i>Descargar CSV</button>', tabla(fs));
+  }
+
+  // ---------- ficha de un pago ----------
+  function ficha(clave) {
+    const [emp, pol] = clave.split('|');
+    const r = delMes().find((x) => x.empresa === emp && String(x.poliza) === pol);
+    if (!r) return;
+    const cuerpo = Detalle.panel(r.empresa + ' · póliza ' + r.poliza, moneda(Number(r.monto)) + ' · entró al banco el ' + fechaCorta(r.fecha_banco));
+    const dato = (n, x) => '<div><dt>' + esc(n) + '</dt><dd>' + x + '</dd></div>';
+    cuerpo.innerHTML = '<dl class="cob-datos">' +
+      dato('Aplicarlo a', propuesta(r) ? '<b>' + esc(propuesta(r)) + '</b>' : 'Sin propuesta') + dato('Cliente', esc(r.cliente || (r.motor === 'memorial' ? 'Ver la venta en GPH' : '—'))) +
+      dato('Producto', esc(r.producto || '—')) + dato('Concepto', esc(r.concepto || '—')) + dato('Confianza', etiquetaConf(r.confianza)) +
+      dato('Estado', aplicado(r) ? 'Aplicado el ' + fechaCorta(r.fecha_aplicacion) : 'Pendiente de aplicar') + dato('Tipo en el ERP', esc(valor(r, 'etiqueta'))) +
+      dato('Traspaso', esc(r.traspaso || 'No')) + dato('Fuentes del lote', esc(r.fuentes_lote || '—')) + dato('¿Coinciden?', esc(r.acuerdo_lote || '—')) + '</dl>' +
+      '<h4 class="cob-h4">Por qué se propone así</h4><p class="chico">' + esc(r.evidencia || '—') + '</p><p class="chico suave">Regla: ' + esc(r.regla || '—') + '</p>';
+    UI.iconos();
+  }
+
+  // ---------- CSV ----------
+  const CSV = [['mes', 'Mes'], ['empresa', 'Empresa'], ['poliza', 'Póliza'], ['fecha_banco', 'Entró al banco'], ['monto', 'Monto'], ['etiqueta_erp', 'Etiqueta ERP'], ['producto', 'Producto'],
+    ['concepto', 'Concepto'], ['lote_propuesto', 'Lote propuesto'], ['id_venta', 'Venta Memorial'], ['cliente', 'Cliente'], ['confianza', 'Confianza'], ['acuerdo_lote', 'Fuentes coinciden'],
+    ['traspaso', 'Traspaso'], ['fecha_aplicacion', 'Fecha de aplicación'], ['regla', 'Regla'], ['evidencia', 'Evidencia']];
+  function csv() {
+    const q = (x) => (x == null ? '' : /[",\n]/.test(String(x)) ? '"' + String(x).replace(/"/g, '""') + '"' : String(x));
+    const txt = '﻿' + CSV.map((c) => q(c[1])).join(',') + '\n' + filtradas().map((r) => CSV.map((c) => q(r[c[0]])).join(',')).join('\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([txt], { type: 'text/csv;charset=utf-8' }));
+    a.download = 'pagos-sin-identificar-' + v.mes + '.csv';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  }
+
+  // ---------- filtros ----------
+  function opciones(k) {
+    const c = new Map();
+    filtradas(k).forEach((r) => { const x = valor(r, k); c.set(x, (c.get(x) || 0) + 1); });
+    const L = FILTROS[k].lista;
+    let orden = L ? L().map((o) => o.clave).filter((x) => c.has(x)) : Array.from(c.keys()).sort((a, b) => a.localeCompare(b, 'es'));
+    if (v.f[k] != null && !orden.includes(v.f[k])) orden = [v.f[k]].concat(orden);
+    return orden.map((x) => ({ valor: x, nombre: nombreDe(k, x), n: c.get(x) || 0 }));
+  }
+  function pastilla(k) {
+    const F = FILTROS[k], on = v.f[k] != null;
+    return '<span class="cob-pastilla' + (on ? ' on' : '') + '"><select data-select="' + k + '" aria-label="' + esc(F.nombre) + '"><option value="">' + esc(on ? 'Todos (quitar filtro)' : F.nombre) + '</option>' +
+      opciones(k).map((o) => '<option value="' + esc(o.valor) + '"' + (v.f[k] === o.valor ? ' selected' : '') + '>' + esc((v.f[k] === o.valor ? F.nombre + ': ' : '') + o.nombre) + (v.f[k] === o.valor ? '' : ' · ' + numero(o.n)) + '</option>').join('') +
+      '</select>' + (on ? '<button class="cob-quitar" data-quitar="' + k + '" aria-label="Quitar ' + esc(F.nombre) + '"><i data-lucide="x" class="ico"></i></button>' : '') + '</span>';
+  }
+  function filtros() {
+    const n = filtradas().length, N = delMes().length;
+    const hay = Object.keys(v.f).length || v.buscar;
+    $('sid-filtros').innerHTML = GRUPOS.map((g) => '<div class="cob-fgrupo" data-g="' + g.clave + '"><span class="cob-fg-tit"><i data-lucide="' + g.icono + '" class="ico"></i>' + esc(g.nombre) + '</span><div class="cob-fg-ctl">' +
+      g.ks.map(pastilla).join('') + (g.buscar ? '<span class="cob-pastilla cob-busca' + (v.buscar ? ' on' : '') + '"><i data-lucide="search" class="ico"></i><input id="sid-q" type="search" placeholder="Buscar lote, póliza o cliente" aria-label="Buscar lote, póliza o cliente" value="' + esc(v.buscar) + '"></span>' : '') + '</div></div>').join('') +
+      '<div class="cob-fg-pie"><span class="cob-conteo" aria-live="polite"><b class="num">' + numero(n) + '</b><small>' + (n === N ? 'pagos' : 'de ' + numero(N) + ' pagos') + '</small></span>' +
+      (hay ? '<button class="cob-ir" id="sid-limpiar"><i data-lucide="filter-x" class="ico"></i>Quitar filtros</button>' : '') + '</div>';
+    $('sid-filtros').querySelectorAll('select').forEach((x) => { x.onchange = () => poner({ [x.dataset.select]: x.value || null }); });
+    $('sid-filtros').querySelectorAll('[data-quitar]').forEach((b) => { b.onclick = () => poner({ [b.dataset.quitar]: null }); });
+    if ($('sid-limpiar')) $('sid-limpiar').onclick = () => { v.f = {}; v.buscar = ''; v.tabla.pagina = 0; pintarTodo(); };
+    let espera;
+    $('sid-q').oninput = (e) => { clearTimeout(espera); espera = setTimeout(() => { v.buscar = e.target.value; v.tabla.pagina = 0; pintarTodo(); const q = $('sid-q'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }, 300); };
+  }
+
+  // ---------- pintado ----------
+  function meses() {
+    $('sid-mes').innerHTML = v.datos.meta.meses.map((m) => '<button role="radio" data-mes="' + m + '" aria-checked="' + (m === v.mes) + '">' + esc(mesNombre(m)) + '</button>').join('');
+  }
+  function pintarTodo() {
+    meses();
+    $('sid-panel').innerHTML = contenido(filtradas());
+    filtros();
+    UI.iconos();
+  }
+
+  async function pintar() {
+    $('sup-sub').textContent = '';
+    if (v.datos || v.cargando) return;
+    v.cargando = true;
+    try {
+      v.datos = await CobranzaDatos.sinIdentificar();
+      const ms = v.datos.meta.meses;
+      if (!ms.includes(v.mes)) v.mes = ms[ms.length - 1];
+      $('sid-ceja').textContent = v.datos.meta.fuentes;
+      $('sid-cuerpo').hidden = false;
+      pintarTodo();
+    } catch (e) {
+      $('sid-ceja').innerHTML = '<span class="etiqueta etiqueta--error"><i data-lucide="alert-octagon" class="ico"></i> ' + esc(e.message) + '</span>';
+      UI.iconos();
+    } finally { v.cargando = false; }
+  }
+
+  function iniciar() {
+    const raiz = document.querySelector('[data-vista="sinid"]');
+    raiz.addEventListener('click', (e) => {
+      const b = e.target.closest('button');
+      if (!b || !v.datos || b.disabled) return;
+      if (b.dataset.mes) { v.mes = b.dataset.mes; localStorage.setItem('sid-mes', v.mes); v.f = {}; v.tabla.pagina = 0; return pintarTodo(); }
+      if (b.closest('#sid-filtros')) return;
+      if (b.dataset.filtro) return poner({ [b.dataset.filtro]: v.f[b.dataset.filtro] === b.dataset.valor ? null : b.dataset.valor });
+      if (b.dataset.pago) return ficha(b.dataset.pago);
+      if (b.id === 'sid-csv') return csv();
+      if (b.dataset.orden) { const t = v.tabla; t.asc = t.col === b.dataset.orden ? !t.asc : false; t.col = b.dataset.orden; t.pagina = 0; return pintarTodo(); }
+      if (b.dataset.pagina) { v.tabla.pagina = Number(b.dataset.pagina); pintarTodo(); }
+    });
+  }
+
+  return { iniciar, pintar };
+})();
+</script>

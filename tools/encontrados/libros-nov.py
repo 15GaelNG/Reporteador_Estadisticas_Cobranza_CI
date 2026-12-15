@@ -18,6 +18,8 @@ for h in idx['hechos']:
         if enc is None:
             t = [txt(c).upper() for c in r]
             if 'CONCEPTO' in t:
+                # algunos libros traen la primera columna sin nombre o como "F": es el ID del renglón
+                if t and t[0] in ('', 'F') and 'ID' not in t: t[0] = 'ID'
                 enc = t; hdr_todas[' | '.join(x for x in t if x)] += 1
             continue
         d = {enc[j]: r[j] for j in range(min(len(enc), len(r))) if enc[j]}

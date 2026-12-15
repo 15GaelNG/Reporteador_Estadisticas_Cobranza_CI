@@ -13,5 +13,6 @@
     "local": "<copia local de esa carpeta>"
   },
   "salida": "<carpeta local donde quedan los COB_*.b64>",
-  "drive_carpeta": "cobranza"
+  "drive_carpeta": "cobranza",
+  "propuestas": "<carpeta con propuestas-unidas-AAAA-MM.csv (tools/encontrados/unir-propuestas.py)>"
 }

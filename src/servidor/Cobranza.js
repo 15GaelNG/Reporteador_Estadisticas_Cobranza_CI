@@ -4,6 +4,7 @@
  *   COB_INDICE.b64     terrenos con 50%+ pagado, puntualidad (depósito y aplicación) y metadatos
  *   COB_LOTE-NN.b64    mensualidades y depósitos por lote; pedazo = crc32(lote) % N (lo calcula el navegador)
  *   COB_DIF.b64        conciliación sistema de casas ↔ NeoData
+ *   COB_SINID.b64      pagos sin identificar del ERP con su propuesta (tools/cobranza/sin_identificar.py)
  *
  * Son JSON → gzip → base64: viajan comprimidos y el navegador los abre (DecompressionStream).
  * Aquí no se abren ni se recalcula nada; solo se valida el acceso y se cachean.
@@ -46,6 +47,14 @@ function apiCobranzaPedazo(n) {
   var i = Number(n);
   if (!(i >= 0 && i < 1000) || Math.floor(i) !== i) throw new Error('Pedazo inválido');
   return Cobranza.b64('COB_LOTE-' + (i < 10 ? '0' : '') + i + '.b64') || '';
+}
+
+/** Pagos sin identificar (no aplicados / no especificados del ERP) con la propuesta de a quién aplicarlos. */
+function apiCobranzaSinId() {
+  exigirAcceso_();
+  var t = Cobranza.b64('COB_SINID.b64');
+  if (!t) throw new Error('Todavía no hay propuestas de pagos sin identificar: corre tools/cobranza/sin_identificar.py y subir.cjs.');
+  return t;
 }
 
 /** Conciliación sistema de casas ↔ NeoData. */

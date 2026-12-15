@@ -55,6 +55,22 @@ const CobranzaDatos = (function () {
     return { m: (l.m || []).map((f) => obj(p.cols_m, f)), d: (l.d || []).map((f) => obj(p.cols_d, f)) };
   }
 
-  return { cargar, lote, crc32, abrir };
+  /** Pagos sin identificar: { meta, filas[] } (columnas → filas, igual que el índice). */
+  let sinId = null;
+  function sinIdentificar() {
+    if (!sinId) {
+      sinId = Servidor.llamar('apiCobranzaSinId').then(abrir).then((x) => {
+        if (!x || x.esquema !== 1) throw new Error('Los datos de pagos sin identificar son de una versión que esta pantalla no conoce: actualiza el sistema.');
+        const n = x.cols.length ? x.datos[x.cols[0]].length : 0;
+        const filas = new Array(n);
+        for (let i = 0; i < n; i++) { const f = {}; for (const c of x.cols) f[c] = x.datos[c][i]; filas[i] = f; }
+        return { meta: x.meta, filas };
+      });
+      sinId.catch(() => { sinId = null; });
+    }
+    return sinId;
+  }
+
+  return { cargar, lote, crc32, abrir, sinIdentificar };
 })();
 </script>

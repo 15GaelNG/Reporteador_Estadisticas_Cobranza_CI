@@ -92,6 +92,7 @@ function servidorFalso(modelo) {
     '    apiCobranza: () => cob("COB_INDICE"),\n' +
     '    apiCobranzaPedazo: (n) => cob("COB_LOTE-" + String(n).padStart(2, "0")),\n' +
     '    apiCobranzaDif: () => cob("COB_DIF"),\n' +
+    '    apiCobranzaSinId: () => cob("COB_SINID"),\n' +
     '  };\n' +
     '})();\n</script>\n';
 }
