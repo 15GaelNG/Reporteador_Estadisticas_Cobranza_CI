@@ -61,9 +61,76 @@ const Conceptos = (function () {
       .map((x) => Object.assign(x, { sub: Array.from(x.sub, ([k, monto]) => (porProd ? { nombre: Producto.info(k).nombre, producto: k, monto } : { nombre: k, monto })).filter((s) => Math.abs(s.monto) >= 0.005).sort((a, b) => b.monto - a.monto) }));
   }
 
+  // ---------- concepto × vía / concepto × tipo (pestaña de un producto) ----------
+  // La VÍA es cómo llegó o se registró el dinero y sale del renglón del reporte; el TIPO es qué compró el cliente
+  // (Memorial: jardín, nicho…; OOAM: consumo, toma…; GPH: mantenimiento, fondo de reserva…). Son ejes distintos.
+  const VIA = { 'OOAM': 'En cuenta de OOAM', 'MODIFICACIÓN DE PAGOS': 'Modificación de pagos', 'TRASPASO INTERNO': 'Traspaso interno',
+    'IDENTIFICADO DEL MES': 'Identificado del mes', 'NO APLICADOS': 'Por aplicar (ERP)', 'NO ESPECIFICADOS': 'Por aplicar (ERP)' };
+  const ORDEN_VIA = ['Aplicado en sistema', 'Por aplicar (ERP)', 'Traspaso interno', 'Identificado del mes', 'Modificación de pagos', 'En cuenta de OOAM'];
+  const NO_ES_TIPO = new Set(['', 'Vino por traspaso interno', 'Identificado del mes', 'Pagado en cuenta de OOAM', 'Modificación de pagos', 'sin propuesta', DEL_SISTEMA, PEND_ERP]);
+  const SIN_TIPO = 'Sin tipo';
+  const bonitoTipo = (t) => (t === t.toUpperCase() ? t.charAt(0) + t.slice(1).toLowerCase() : t).replace(/jardin/i, 'jardín');
+
+  /**
+   * Concepto × eje ('via' | 'tipo') de un mes para un filtro { rs, producto }.
+   * Regresa { filas: [{ clave, nombre, valores: {col: monto} }], columnas: [col] } con los conceptos en el orden fijo.
+   * En GPH el tipo sale del plan de cada pago aplicado en el COMER (meta.tiposGph).
+   */
+  function cruce(hechos, d, mes, filtro, eje) {
+    const pasa = (rs, prod) => (filtro.rs === 'TODAS' || rs === filtro.rs) && (filtro.producto === 'TODOS' || prod === filtro.producto);
+    const acc = new Map();
+    const sumar = (c, col, monto) => { const x = acc.get(c) || {}; x[col] = (x[col] || 0) + monto; acc.set(c, x); };
+    const conDesglose = hay(d, mes);
+    const fuera = new Set(conDesglose ? ((d.meta.repartidos || {})[mes] || ['NO APLICADOS', 'NO ESPECIFICADOS']) : []);
+    const gph = eje === 'tipo' && filtro.producto === 'MANTENIMIENTO' && conDesglose && (d.meta.tiposGph || []).some((t) => t[0] === mes);
+    if (gph) {
+      // tipos del COMER de GPH (aplicado); los renglones que no son concepto (traspaso, modificación) van juntos
+      const pendientes = {};   // traspasos y modificaciones: en el COMER no traen concepto
+      for (const [m, ren, tipo, monto] of d.meta.tiposGph) {
+        if (m !== mes) continue;
+        if (ORDEN.includes(ren) && !VIA[ren]) sumar(ren, tipo, monto); else pendientes[tipo] = (pendientes[tipo] || 0) + monto;
+      }
+      // se reparten con el concepto que ya tienen en la vista por vía (regla de mes sobre el COMER: concepto-comer)
+      const via = cruce(hechos, d, mes, filtro, 'via').filas;
+      const parte = via.map((f) => [f.clave, (f.valores['Traspaso interno'] || 0) + (f.valores['Modificación de pagos'] || 0)]).filter(([, v]) => v > 0);
+      const base = parte.reduce((x, [, v]) => x + v, 0);
+      for (const [tipo, monto] of Object.entries(pendientes)) {
+        if (base > 0) parte.forEach(([c, v]) => sumar(c, tipo, monto * v / base)); else sumar('POR REVISAR', tipo, monto);
+      }
+    }
+    hechos.forEach((h) => {
+      if (gph || !pasa(h.rs, h.producto)) return;
+      const r = Renglones.de(h.renglon);
+      if (!r || fuera.has(r.clave)) return;
+      const ok = (r.n >= 1 && r.n <= 12) || (!conDesglose && (r.n === 13 || r.n === 17));
+      if (!ok) return;
+      sumar(r.clave, eje === 'via' ? (VIA[r.clave] || 'Aplicado en sistema') : SIN_TIPO, Number(h.monto) || 0);
+    });
+    if (conDesglose) d.filas.forEach((f) => {
+      if (f.mes !== mes || !pasa(f.rs, f.producto)) return;
+      if (gph && !(f.renglon === 'NO APLICADOS' || f.renglon === 'NO ESPECIFICADOS')) return;
+      const sub = String(f.subconcepto || '');
+      const col = eje === 'via' ? (VIA[f.renglon] || 'Aplicado en sistema') : (NO_ES_TIPO.has(sub) ? SIN_TIPO : bonitoTipo(sub));
+      sumar(f.concepto, col, Number(f.monto) || 0);
+    });
+    const pos = (c) => { const i = ORDEN.indexOf(c); return i < 0 ? 99 : i; };
+    const tot = {};
+    acc.forEach((x) => Object.entries(x).forEach(([k, v]) => { tot[k] = (tot[k] || 0) + v; }));
+    const columnas = Object.keys(tot).filter((k) => Math.abs(tot[k]) >= 0.005)
+      .sort((a, b) => (eje === 'via' ? ORDEN_VIA.indexOf(a) - ORDEN_VIA.indexOf(b) : (a === SIN_TIPO) - (b === SIN_TIPO) || tot[b] - tot[a]));
+    const filas = Array.from(acc.entries()).filter(([, x]) => Math.abs(Object.values(x).reduce((s, v) => s + v, 0)) >= 0.005)
+      .sort((a, b) => pos(a[0]) - pos(b[0])).map(([c, x]) => ({ clave: c, nombre: nombre(c), valores: x }));
+    return { filas, columnas };
+  }
+  /** ¿El producto tiene tipos en ese mes? (Memorial y OOAM por su subconcepto; GPH por el plan del COMER) */
+  function tieneTipos(hechos, d, mes, filtro) {
+    if (filtro.producto === 'TODOS') return false;
+    return cruce(hechos, d, mes, filtro, 'tipo').columnas.some((c) => c !== SIN_TIPO);
+  }
+
   /** Renglones que en un mes con desglose ya no se muestran sueltos (su dinero está en su producto y concepto). */
   const repartidos = (d, mes) => (hay(d, mes) ? [13, 17] : []);
 
-  return { cargar, lista, hay, repartidos, nombre, DEL_SISTEMA, PEND_ERP };
+  return { cargar, lista, cruce, tieneTipos, hay, repartidos, nombre, DEL_SISTEMA, PEND_ERP };
 })();
 </script>

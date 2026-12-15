@@ -25,6 +25,37 @@ ESQUEMA = 1
 RENGLON = {"Encontrados": "NO APLICADOS", "No Especificado": "NO ESPECIFICADOS", "No Encontrado": "NO ESPECIFICADOS"}
 CONCEPTOS = {"ENGANCHE", "ABONO A CAPITAL", "MES CORRIENTE", "MES ADELANTADO", "MES VENCIDO", "PAGO DE CONTADO", "POR REVISAR"}
 COLS = ["mes", "rs", "renglon", "producto", "concepto", "subconcepto", "monto", "n"]
+MESES = {"01": "Enero", "02": "Febrero", "03": "Marzo", "04": "Abril", "05": "Mayo", "06": "Junio", "07": "Julio",
+         "08": "Agosto", "09": "Septiembre", "10": "Octubre", "11": "Noviembre", "12": "Diciembre"}
+# Tipo de cobro de GPH (mantenimiento) según el plan del pago en el COMER (dato crudo; «Obs CI 2» lo repite a mano)
+TIPOS_GPH = [(r"MANTENIMIENTO", "Mantenimiento"), (r"FONDO DE RESERVA", "Fondo de reserva"), (r"LIMPIEZA", "Limpieza de lote"),
+             (r"GARANTIA", "Garantía de construcción"), (r"MULTA", "Multa"), (r"MEMBRES", "Membresías"), (r"\bTAG\b", "TAG")]
+
+
+def tipo_gph(plan: str) -> str:
+    p = (plan or "").upper()
+    for patron, nombre in TIPOS_GPH:
+        if re.search(patron, p):
+            return nombre
+    return "Otros"
+
+
+def tipos_gph(copia_local: str, mes: str) -> list:
+    """[mes, renglón (Obs CI 1), tipo, monto] de lo aplicado en el COMER de GPH (sin cuenta de orden)."""
+    rutas = glob.glob(os.path.join(copia_local, mes[:4], mes[5:] + ". " + MESES[mes[5:]], "*GPH COMER*.xlsx"))
+    if not rutas:
+        return []
+    c = pl.read_excel(rutas[0], sheet_name="Editado", infer_schema_length=0)
+    acc = collections.defaultdict(float)
+    for obs, plan, monto in zip(c["Obs CI 1"].to_list(), c["DescripcionPlanPago"].to_list(), c["MontoTotalAplicadoDocumento"].to_list()):
+        ren = (obs or "").strip().upper()
+        if not ren or ren in ("CUENTA DE ORDEN", "NO IDENTIFICADO"):
+            continue
+        try:
+            acc[(ren, tipo_gph(plan))] += float(monto)
+        except (TypeError, ValueError):
+            pass
+    return [[mes, ren, tipo, round(v, 2)] for (ren, tipo), v in sorted(acc.items())]
 
 
 def cuadra(vivo: dict) -> bool:
@@ -35,7 +66,8 @@ def main():
     raiz = os.path.dirname(os.path.abspath(__file__))
     conf = json.load(open(os.path.join(raiz, "config.json"), encoding="utf-8"))
     cortes, carpeta = conf["cortes_locales"], conf["propuestas"]
-    filas, meses, diferencias, fuente, repartidos = [], [], [], {}, {}
+    filas, meses, diferencias, fuente, repartidos, tipos = [], [], [], {}, {}, []
+    job = json.load(open(os.path.join(raiz, "..", "job", "config.json"), encoding="utf-8"))
     for ruta in sorted(glob.glob(os.path.join(cortes, "VIVO_????-??.json"))):
         mes = re.search(r"(\d{4}-\d{2})", ruta).group(1)
         vivo = json.load(open(ruta, encoding="utf-8"))
@@ -86,7 +118,9 @@ def main():
             filas.append([mes, rs, ren, producto, concepto, sub, round(m, 2), n])
         meses.append(mes); fuente[mes] = arch + (" + concepto-comer" if ren_comer else "")
         repartidos[mes] = ["NO APLICADOS", "NO ESPECIFICADOS"] + list(ren_comer)
-    obj = {"esquema": ESQUEMA, "meta": {"meses": meses, "fuente": fuente, "diferencias": diferencias, "repartidos": repartidos},
+        tipos += tipos_gph(job["copia_local"], mes)
+    obj = {"esquema": ESQUEMA, "meta": {"meses": meses, "fuente": fuente, "diferencias": diferencias, "repartidos": repartidos,
+                                       "tiposGph": tipos},
            "cols": COLS, "datos": {c: [f[k] for f in filas] for k, c in enumerate(COLS)}}
     txt = empacar(obj)
     with open(os.path.join(conf["salida"], "COB_CONCEPTOS.b64"), "w", encoding="ascii") as f:

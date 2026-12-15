@@ -24,6 +24,7 @@ const VistaResumen = (function () {
   }
   const suma = (tabla, ns) => tabla.filas.filter((f) => ns.includes(f.n)).reduce((s, f) => s + f.monto, 0);
   let desg = null;   // COB_CONCEPTOS (se carga una vez)
+  let ejeProd = 'via';   // pestaña de un producto: columnas por vía o por tipo
 
   function datos(est) {
     const c = est.corte, rs = est.rs, producto = est.producto || 'TODOS';
@@ -102,7 +103,7 @@ const VistaResumen = (function () {
     const titulo = d.producto === 'TODOS' ? '¿Qué pagaron los clientes?' : '¿Qué se pagó en ' + nombreP(d.producto) + '?';
     $('t-conceptos-titulo').textContent = titulo;
     $('t-conceptos-sub').innerHTML =
-(d.producto === 'TODOS' ? 'Cada concepto repartido por producto. Clic en un producto para ver solo el suyo.' : 'Cada concepto repartido por su detalle.') + (d.repartidos.length ? '' : ' <b>Este mes todavía no cuadra contra el oficial</b>: los no aplicados y no especificados se muestran como su propio renglón.');
+(d.producto === 'TODOS' ? 'Cada concepto repartido por producto. Clic en un producto para ver solo el suyo.' : '') + (d.repartidos.length ? '' : ' <b>Este mes todavía no cuadra contra el oficial</b>: los no aplicados y no especificados se muestran como su propio renglón.');
     if (d.producto === 'TODOS') {
       // vistazo general: concepto × producto en una sola tabla, todo a la vista (sin desglosables)
       // columnas en el mismo orden que la tabla «Producto» (de mayor a menor), con nombre corto para que quepa
@@ -117,17 +118,23 @@ const VistaResumen = (function () {
       el.querySelectorAll('[data-tc-producto]').forEach((b) => { b.onclick = () => Estado.cambiar({ producto: b.dataset.tcProducto }); });
       return;
     }
-    // un producto: concepto × su detalle (Memorial: jardín, nicho, urna…; OOAM: consumo, pipa…; Lotes: de dónde vino el pago)
-    const DETALLE = { 'Aplicado en el sistema de cobranza': 'Aplicado en sistema', 'Vino por traspaso interno': 'Traspaso interno',
-      'Pagado en cuenta de OOAM': 'En cuenta de OOAM', 'MEDIDOR / ANTENA Y/O ACCESORIOS': 'Medidor / antena', 'PIPA/SUMINISTRO': 'Pipa / suministro' };
-    const bonito = (t) => DETALLE[t] || (t === t.toUpperCase() ? t.charAt(0) + t.slice(1).toLowerCase().replace('jardin', 'jardín') : t);
-    const tot = new Map();
-    d.conceptos.forEach((x) => x.sub.forEach((s) => tot.set(s.nombre, (tot.get(s.nombre) || 0) + s.monto)));
-    const cols = Array.from(tot).filter(([, v]) => Math.abs(v) >= 0.005).sort((a, b) => b[1] - a[1]).map(([k]) => ({ clave: k, nombre: bonito(k), ayuda: k }));
+    // un producto: concepto × VÍA (igual en todos los productos, para compararlos) y, si el producto tiene tipos
+    // (Memorial, OOAM, GPH), concepto × TIPO con un selector en el mismo panel (no crece la pantalla)
+    const filtro = { rs: d.rs, producto: d.producto };
+    const conTipos = !!desg && Conceptos.tieneTipos(d.c.hechos, desg, d.mes, filtro);
+    if (!conTipos) ejeProd = 'via';
+    const r = Conceptos.cruce(d.c.hechos, desg, d.mes, filtro, ejeProd);
+    const AYUDA = { 'Aplicado en sistema': 'Pagos aplicados en el sistema de cobranza (Comer)', 'Por aplicar (ERP)': 'Pagos que entraron al banco y no están aplicados (Encontrados y no especificados), con su concepto',
+      'Traspaso interno': 'Pagos que llegaron por traspaso entre contratos o cuentas', 'Identificado del mes': 'Entró sin identificar y se aplicó el mismo mes',
+      'Modificación de pagos': 'Pagos reaplicados', 'En cuenta de OOAM': 'Pagos de este producto que cayeron en una cuenta de OOAM' };
+    $('t-conceptos-sub').innerHTML = (ejeProd === 'via' ? 'Cada concepto según cómo llegó el dinero.' : 'Cada concepto según lo que se pagó.') +
+      (d.repartidos.length ? '' : ' <b>Este mes todavía no cuadra contra el oficial.</b>') +
+      (conTipos ? ' <span class="segmentado t-eje" role="radiogroup" aria-label="Columnas"><button role="radio" data-eje="via" aria-checked="' + (ejeProd === 'via') + '">Vía</button><button role="radio" data-eje="tipo" aria-checked="' + (ejeProd === 'tipo') + '">Tipo</button></span>' : '');
     el.innerHTML = TablaCruce.html(
-      d.conceptos.map((x) => ({ clave: x.concepto, nombre: x.nombre, tono: x.concepto === 'POR REVISAR' ? 'rojo' : null,
-        valores: Object.fromEntries(x.sub.map((s) => [s.nombre, s.monto])) })),
-      cols, { titulo: 'Concepto', formato: m, total: 'Total pagos de clientes', producto: d.producto });
+      r.filas.map((x) => Object.assign(x, { tono: x.clave === 'POR REVISAR' ? 'rojo' : null })),
+      r.columnas.map((k) => ({ clave: k, nombre: k, ayuda: AYUDA[k] || k })),
+      { titulo: 'Concepto', formato: m, total: 'Total pagos de clientes', producto: d.producto, pctFila: '% del total' });
+    $('t-conceptos-sub').querySelectorAll('[data-eje]').forEach((x) => { x.onclick = () => { ejeProd = x.dataset.eje; porConcepto(d); requestAnimationFrame(aire); }; });
     UI.iconos();
   }
 
