@@ -226,7 +226,11 @@
   .sid-tabla thead th.sid-prop { background: var(--cob-oro); color: #06263A; z-index: 2; }
   .sid-tabla tbody tr:nth-child(even) td.sid-prop { background: color-mix(in srgb, var(--cob-zebra) 100%, var(--color-superficie)); }
   .sid-tabla tbody tr:hover td.sid-prop { background: var(--cob-fila-hover); }
-  .sid-prop-uno { font-size: var(--texto-s); }
+  .sid-prop-uno { font-size: var(--texto-s); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sid-1l { display: block; max-width: 240px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: var(--texto-xs); }
+  .sid-tabla td.sid-ancho { white-space: nowrap !important; min-width: 0 !important; }
+  .sid-prop-dos { flex-wrap: nowrap !important; white-space: nowrap; }
+  .sid-traspaso { text-decoration: underline dotted; cursor: help; }
   .sid-prop-dos { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 4px; font-size: var(--texto-xs); color: var(--color-texto-suave); align-items: center; }
   .cob-barra-filtros.con-otros { grid-template-areas: "donde pago pie" "otros otros pie"; }
   .cob-fgrupo { display: flex; align-items: center; gap: 10px; padding: 8px 12px 8px 10px; min-width: 0; }

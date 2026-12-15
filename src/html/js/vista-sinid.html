@@ -6,7 +6,7 @@ const VistaSinId = (function () {
   const $ = (id) => document.getElementById(id);
   const { esc, moneda, numero, pct } = Formato;
   const M = (x) => Formato.m(x);
-  const POR_PAGINA = 50;
+  const POR_PAGINA = 25;   // 25 pagos de una o dos líneas por página (principio 2: que quepa)
 
   const CONFIANZA = [
     { clave: 'alta', nombre: 'Alta', nota: 'las fuentes coinciden', tono: 'verde', icono: 'check-circle-2' },
@@ -65,8 +65,9 @@ const VistaSinId = (function () {
   }
 
   // ---------- piezas ----------
-  const panel = (titulo, sub, cuerpo) => '<article class="t-panel"><h2 class="t-panel-titulo">' + titulo + '</h2>' + (sub ? '<p class="t-panel-sub">' + sub + '</p>' : '') + cuerpo + '</article>';
-  const kpi = (clase, etiqueta, valor, nota) => '<div class="t-kpi t-kpi--' + clase + '"><span class="t-kpi-etiqueta">' + etiqueta + '</span><span class="t-kpi-valor num">' + valor + '</span><span class="t-kpi-nota">' + nota + '</span></div>';
+  // título y explicación en un renglón; la nota de cada cifra en uno (completa al pasar el mouse)
+  const panel = (titulo, sub, cuerpo) => '<article class="t-panel"><header class="t-panel-cabeza"><h2 class="t-panel-titulo">' + titulo + '</h2>' + (sub ? '<p class="t-panel-sub">' + sub + '</p>' : '') + '</header>' + cuerpo + '</article>';
+  const kpi = (clase, etiqueta, valor, nota) => '<div class="t-kpi t-kpi--' + clase + '" title="' + esc(nota) + '"><span class="t-kpi-etiqueta">' + etiqueta + '</span><span class="t-kpi-valor num">' + valor + '</span><span class="t-kpi-nota">' + nota + '</span></div>';
 
   // ---------- tabla: el renglón de Hoja1 tal cual y, al final, la propuesta ----------
   const diaMes = (iso) => (iso ? new Date(String(iso).slice(0, 10) + 'T12:00:00').toLocaleDateString('es-MX', { day: 'numeric', month: 'short' }) : '—');
@@ -77,15 +78,16 @@ const VistaSinId = (function () {
       f: (r) => '<button class="cob-lote" data-pago="' + esc(r.empresa + '|' + r.poliza) + '">' + esc(r.empresa + ' ' + (r.erp_tipo || 'IC') + ' ' + (r.erp_num || r.poliza)) + '</button>' },
     { g: 'erp', k: 'erp_cta_banco', n: 'Cta. banco', t: 's', izq: true, f: (r) => esc(r.erp_cta_banco || '—') },
     { g: 'erp', k: 'erp_proyecto', n: 'Proyecto', t: 's', izq: true, f: (r) => esc(r.erp_proyecto || '—') },
-    { g: 'erp', k: 'erp_desc', n: 'Descripción de la póliza', t: 's', izq: true, ancho: true, f: (r) => esc(r.erp_desc || '—') },
+    { g: 'erp', k: 'erp_desc', n: 'Descripción de la póliza', t: 's', izq: true, ancho: true, f: (r) => '<span class="sid-1l" title="' + esc(r.erp_desc || '') + '">' + esc(r.erp_desc || '—') + '</span>' },
     { g: 'erp', k: 'erp_folio', n: 'Folio', t: 's', izq: true, f: (r) => esc(r.erp_folio || '—') },
     { g: 'erp', k: 'monto', n: 'Cargo', t: 'n', orden: (r) => Number(r.monto), f: (r) => moneda(Number(r.monto)) },
     { g: 'erp', k: 'etiqueta', n: 'Descripción', t: 's', izq: true, orden: (r) => r.etiqueta_erp, f: (r) => esc(r.etiqueta_erp || '—') },
     { g: 'prop', k: 'confianza', n: 'Propuesta del sistema', t: 'n', izq: true, orden: (r) => CONFIANZA.findIndex((c) => c.clave === r.confianza),
-      f: (r) => '<div class="sid-prop-uno"><b>' + esc(r.producto || '—') + '</b> → ' + (propuesta(r) ? '<b>' + esc(propuesta(r)) + '</b>' : '<span class="suave">sin propuesta</span>') + '</div>' +
-        (r.cliente ? '<div class="suave chico">' + esc(r.cliente) + '</div>' : '') +
-        '<div class="sid-prop-dos">' + etiquetaConf(r.confianza) + '<span>' + esc(r.concepto || 'Sin concepto') + (r.subconcepto ? ' · ' + esc(r.subconcepto) : '') + '</span><span>' + (aplicado(r) ? 'Aplicado ' + diaMes(r.fecha_aplicacion) : '<b>Pendiente</b>') + '</span>' +
-        (r.traspaso ? '<span>Traspaso: ' + esc(r.traspaso) + '</span>' : '') + '</div>' },
+      // dos renglones: a quién (producto → lote · cliente) y cómo (confianza, concepto, estado); el traspaso y lo largo, al pasar el mouse
+      f: (r) => '<div class="sid-prop-uno" title="' + esc([r.producto, propuesta(r), r.cliente, r.subconcepto, r.traspaso ? 'Traspaso: ' + r.traspaso : ''].filter(Boolean).join(' · ')) + '"><b>' + esc(r.producto || '—') + '</b> → ' +
+        (propuesta(r) ? '<b>' + esc(propuesta(r)) + '</b>' : '<span class="suave">sin propuesta</span>') + (r.cliente ? ' <small class="suave">' + esc(r.cliente) + '</small>' : '') + '</div>' +
+        '<div class="sid-prop-dos">' + etiquetaConf(r.confianza) + '<span>' + esc(r.concepto || 'Sin concepto') + '</span><span>' + (aplicado(r) ? 'Aplicado ' + diaMes(r.fecha_aplicacion) : '<b>Pendiente</b>') + '</span>' +
+        (r.traspaso ? '<span class="sid-traspaso" title="Traspaso: ' + esc(r.traspaso) + '">traspaso</span>' : '') + '</div>' },
   ];
   function tabla(L) {
     const t = v.tabla, c = COLS.find((x) => x.k === t.col) || COLS[1];
