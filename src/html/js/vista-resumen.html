@@ -135,8 +135,22 @@ const VistaResumen = (function () {
     if (!el) return;
     const titulo = d.producto === 'TODOS' ? '¿Qué pagaron los clientes?' : '¿Qué se pagó en ' + nombreP(d.producto) + '?';
     $('t-conceptos-titulo').textContent = titulo;
-    $('t-conceptos-sub').innerHTML = (d.producto === 'TODOS' ? 'Todos los productos. Clic en un producto (arriba o en la tabla) para ver solo el suyo. ' : '') +
-(d.producto === 'TODOS' ? 'Clic en un concepto para ver cuánto le toca a cada producto.' : 'Clic en un concepto para ver de dónde sale.') + (d.repartidos.length ? '' : ' <b>Este mes todavía no cuadra contra el oficial</b>: los no aplicados y no especificados se muestran como su propio renglón.');
+    $('t-conceptos-sub').innerHTML =
+(d.producto === 'TODOS' ? 'Cada concepto repartido por producto. Clic en un producto para ver solo el suyo.' : 'Clic en un concepto para ver de dónde sale.') + (d.repartidos.length ? '' : ' <b>Este mes todavía no cuadra contra el oficial</b>: los no aplicados y no especificados se muestran como su propio renglón.');
+    if (d.producto === 'TODOS') {
+      // vistazo general: concepto × producto en una sola tabla, todo a la vista (sin desglosables)
+      // columnas en el mismo orden que la tabla «Producto» (de mayor a menor), con nombre corto para que quepa
+      const CORTO = { MANTENIMIENTO: 'GPH', 'MADERAS FLEX': 'Flex', 'POR CLASIFICAR': 'Por clasif.' };
+      const totalDe = (k) => d.conceptos.reduce((s, x) => s + x.sub.filter((u) => u.producto === k).reduce((a, u) => a + u.monto, 0), 0);
+      const prods = Producto.PRODUCTOS.filter((p) => Math.abs(totalDe(p.clave)) >= 0.005).sort((a, b) => totalDe(b.clave) - totalDe(a.clave));
+      el.innerHTML = TablaCruce.html(
+        d.conceptos.map((x) => ({ clave: x.concepto, nombre: x.nombre, tono: x.concepto === 'POR REVISAR' ? 'rojo' : null,
+          valores: Object.fromEntries(x.sub.map((s) => [s.producto, s.monto])) })),
+        prods.map((p) => ({ clave: p.clave, nombre: CORTO[p.clave] || p.nombre, producto: p.clave, attrs: 'data-tc-producto="' + esc(p.clave) + '" title="Ver solo ' + esc(p.nombre) + '"' })),
+        { titulo: 'Concepto', formato: m, total: 'Total pagos de clientes' });
+      el.querySelectorAll('[data-tc-producto]').forEach((b) => { b.onclick = () => Estado.cambiar({ producto: b.dataset.tcProducto }); });
+      return;
+    }
     const filas = d.conceptos.map((x) => ({ clave: x.concepto, nombre: x.nombre, valor: x.monto, tono: x.concepto === 'POR REVISAR' ? 'rojo' : null,
       attrs: 'data-concepto="' + esc(x.concepto) + '"', sub: x.sub.map((s) => ({ nombre: s.nombre, valor: s.monto, producto: s.producto })) }));
     el.innerHTML = TablaCifras.html(filas, { titulo: 'Concepto', formato: m, total: 'Total pagos de clientes', abierta: abierto });

@@ -92,6 +92,22 @@
   .tc tr.tc-sub[data-producto] td:first-child { box-shadow: inset 3px 0 0 var(--producto-color); }
   .tc tr.tc-sub td.num { font-variant-numeric: tabular-nums; }
 
+  /* ---------- TablaCruce: concepto × producto, todo a la vista ---------- */
+  .tabla-reporte.tx { width: 100%; font-variant-numeric: tabular-nums; font-size: 12.5px; }
+  .tabla-reporte.tx th, .tabla-reporte.tx td { white-space: nowrap; padding-left: 8px; padding-right: 8px; }
+  .tabla-reporte.tx th { font-size: 12px; }
+  .tx th:first-child, .tx td:first-child { text-align: left; position: sticky; left: 0; z-index: 1; background: inherit; }
+  .tx tbody td:first-child { background: var(--color-superficie); font-weight: 600; }
+  .tx .tx-nombre { display: inline-flex; align-items: center; gap: 8px; vertical-align: middle; }
+  .tabla-reporte.tx td { vertical-align: middle; }
+  .tx th.tx-col { border-bottom: 3px solid var(--producto-color, var(--color-borde)); }
+  .tx th.tx-col .punto { width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; }
+  .tx .tx-col-boton { border: 0; background: none; padding: 0; font: inherit; color: inherit; cursor: pointer; white-space: nowrap; }
+  .tx .tx-col-boton:hover { color: var(--color-acento-hover); text-decoration: underline; text-underline-offset: 3px; }
+  .tx .tx-cero { color: var(--color-texto-suave); opacity: .6; }
+  .tx .tx-total { font-weight: 700; background: var(--color-superficie-2); }
+  .tx .tx-pct { color: var(--color-texto-suave); font-size: var(--texto-xs); }
+
   /* ---------- Pestañas tipo carpeta pegadas a su contenido (componente Pestanas; como Inventario de lotes) ----------
      <div class="pestanas-grupo"><div class="pestanas-carpeta" role="tablist"></div><div class="carpeta">…</div></div>
      (el grupo las mantiene pegadas aunque la vista ponga espacio entre sus bloques) */
