@@ -218,6 +218,13 @@
   /* Filtros: una tarjeta, dos columnas de temas (título a la izquierda) y el conteo a la derecha */
   .cob-barra-filtros { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; grid-template-areas: "donde pago pie";
     border: 1px solid var(--cob-linea); border-radius: 16px; background: var(--color-superficie); padding: 0 4px; }
+  /* Tablero · producto → concepto: el concepto abre su detalle debajo */
+  #t-conceptos .cob-barra-nombre { display: inline-flex; align-items: center; gap: 4px; }
+  #t-conceptos .cob-barra-nombre .ico { width: 14px; height: 14px; color: var(--color-texto-suave); }
+  .t-concepto-sub { margin: 0 0 6px 26px; padding: 4px 10px; border-left: 2px solid var(--color-acento); display: flex; flex-direction: column; gap: 2px; }
+  .t-concepto-sub-fila { display: flex; justify-content: space-between; gap: 12px; font-size: var(--texto-s); }
+  .t-concepto-sub-fila small { color: var(--color-texto-suave); }
+  .desglose-renglon--concepto { cursor: default; }
   /* Sin identificar: dos grupos (Pago | Propuesta) y el conteo */
   .cob-barra-filtros.sid-filtros { grid-template-areas: "uno dos pie"; }
   .sid-filtros .cob-fgrupo[data-g="uno"] { grid-area: uno; }

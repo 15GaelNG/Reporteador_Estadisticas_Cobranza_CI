@@ -1,0 +1,67 @@
+<script>
+// Producto → concepto. Junta dos fuentes del mismo mes:
+//   · los renglones 1–12 del corte (lo aplicado en los sistemas de cobranza: el renglón ES el concepto), y
+//   · COB_CONCEPTOS (tools/cobranza/conceptos.py): los renglones 13 NO APLICADOS y 17 NO ESPECIFICADOS
+//     repartidos en el concepto de cada pago. Solo trae los meses que cuadran contra el oficial.
+// En esos meses, 13 y 17 dejan de verse como líneas: su dinero queda en su producto y concepto.
+// PREDIALES, GASTOS ADMON y DESLINDES (14–16) no son de ningún producto: se quedan como líneas propias.
+const Conceptos = (function () {
+  const ORDEN = ['ENGANCHE', 'ABONO A CAPITAL', 'MES CORRIENTE', 'MES ADELANTADO', 'MES VENCIDO', 'PAGO DE CONTADO', 'CESIÓN DE DERECHOS',
+    'DINERO EXCEDENTE', 'OOAM', 'MODIFICACIÓN DE PAGOS', 'TRASPASO INTERNO', 'IDENTIFICADO DEL MES', 'POR REVISAR'];
+  const NOMBRE = { 'OOAM': 'OOAM (aplicado en Comer)', 'TRASPASO INTERNO': 'Traspaso interno (+)', 'POR REVISAR': 'Por revisar' };
+  const DEL_SISTEMA = 'Aplicado en el sistema de cobranza';
+  const PEND_ERP = 'Por aplicar (ERP)';
+  let datos = null;
+
+  /** Carga COB_CONCEPTOS una vez; si no hay, se queda vacío (los meses se ven como antes). */
+  function cargar() {
+    if (!datos) {
+      datos = Servidor.llamar('apiConceptos').then((b64) => (b64 ? CobranzaDatos.abrir(b64) : null)).then((x) => {
+        if (!x || x.esquema !== 1) return { meses: [], filas: [] };
+        const n = x.cols.length ? x.datos[x.cols[0]].length : 0;
+        const filas = [];
+        for (let i = 0; i < n; i++) { const f = {}; for (const c of x.cols) f[c] = x.datos[c][i]; filas.push(f); }
+        return { meses: x.meta.meses, filas, meta: x.meta };
+      }).catch(() => ({ meses: [], filas: [] }));
+    }
+    return datos;
+  }
+  const hay = (d, mes) => !!d && d.meses.includes(mes);
+  const nombre = (c) => NOMBRE[c] || c.charAt(0) + c.slice(1).toLowerCase();
+
+  /**
+   * Conceptos de un mes con filtro { rs, producto } (TODAS / TODOS = sin filtro).
+   * Regresa [{ concepto, nombre, monto, n, sub: [{ nombre, monto }] }] en el orden fijo. Si el mes no está en
+   * COB_CONCEPTOS, 13 y 17 salen como su propio renglón (como siempre).
+   */
+  function lista(hechos, d, mes, filtro) {
+    const pasa = (rs, prod) => (filtro.rs === 'TODAS' || rs === filtro.rs) && (filtro.producto === 'TODOS' || prod === filtro.producto);
+    const acc = new Map();
+    const sumar = (c, sub, monto, n) => {
+      const x = acc.get(c) || { concepto: c, nombre: nombre(c), monto: 0, n: 0, sub: new Map() };
+      x.monto += monto; x.n += n || 0;
+      x.sub.set(sub, (x.sub.get(sub) || 0) + monto);
+      acc.set(c, x);
+    };
+    const conDesglose = hay(d, mes);
+    // renglones que COB_CONCEPTOS ya trae repartidos en ese mes (13, 17 y, si hay, 11 traspaso interno y 12 identificado)
+    const fuera = new Set(conDesglose ? ((d.meta.repartidos || {})[mes] || ['NO APLICADOS', 'NO ESPECIFICADOS']) : []);
+    hechos.forEach((h) => {
+      if (!pasa(h.rs, h.producto)) return;
+      const r = Renglones.de(h.renglon);
+      if (!r || fuera.has(r.clave)) return;
+      if (r.n >= 1 && r.n <= 12) sumar(r.clave, DEL_SISTEMA, Number(h.monto) || 0, h.n);
+      else if (!conDesglose && (r.n === 13 || r.n === 17)) sumar(r.clave, PEND_ERP, Number(h.monto) || 0, h.n);
+    });
+    if (conDesglose) d.filas.forEach((f) => { if (f.mes === mes && pasa(f.rs, f.producto)) sumar(f.concepto, f.subconcepto || PEND_ERP, Number(f.monto) || 0, f.n); });
+    const pos = (c) => { const i = ORDEN.indexOf(c); return i < 0 ? 99 : i; };
+    return Array.from(acc.values()).filter((x) => Math.abs(x.monto) >= 0.005).sort((a, b) => pos(a.concepto) - pos(b.concepto))
+      .map((x) => Object.assign(x, { sub: Array.from(x.sub, ([nombre, monto]) => ({ nombre, monto })).filter((s) => Math.abs(s.monto) >= 0.005).sort((a, b) => b.monto - a.monto) }));
+  }
+
+  /** Renglones que en un mes con desglose ya no se muestran sueltos (su dinero está en su producto y concepto). */
+  const repartidos = (d, mes) => (hay(d, mes) ? [13, 17] : []);
+
+  return { cargar, lista, hay, repartidos, nombre, DEL_SISTEMA, PEND_ERP };
+})();
+</script>

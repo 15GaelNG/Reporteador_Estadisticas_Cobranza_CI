@@ -5,6 +5,7 @@
  *   COB_LOTE-NN.b64    mensualidades y depósitos por lote; pedazo = crc32(lote) % N (lo calcula el navegador)
  *   COB_DIF.b64        conciliación sistema de casas ↔ NeoData
  *   COB_SINID.b64      pagos sin identificar del ERP con su propuesta (tools/cobranza/sin_identificar.py)
+ *   COB_CONCEPTOS.b64  Ingresos: renglones 13 y 17 repartidos por producto y concepto (tools/cobranza/conceptos.py)
  *
  * Son JSON → gzip → base64: viajan comprimidos y el navegador los abre (DecompressionStream).
  * Aquí no se abren ni se recalcula nada; solo se valida el acceso y se cachean.
@@ -55,6 +56,12 @@ function apiCobranzaSinId() {
   var t = Cobranza.b64('COB_SINID.b64');
   if (!t) throw new Error('Todavía no hay propuestas de pagos sin identificar: corre tools/cobranza/sin_identificar.py y subir.cjs.');
   return t;
+}
+
+/** Ingresos · producto → concepto: los no aplicados / no especificados repartidos en su concepto ('' si aún no hay). */
+function apiConceptos() {
+  exigirAcceso_();
+  try { return Cobranza.b64('COB_CONCEPTOS.b64') || ''; } catch (e) { return ''; }
 }
 
 /** Conciliación sistema de casas ↔ NeoData. */

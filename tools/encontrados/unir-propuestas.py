@@ -69,6 +69,11 @@ for c in json.load(open(os.path.join(aqui, 'revision-propuestas.json'), encoding
         r['fuentes_lote'] = origen; r['fuentes_coinciden'] = '1'; r['acuerdo_lote'] = 'una sola fuente (' + origen + ')'
     man_n += 1
 
+# "TRASPASO INTERNO" no es producto: un traspaso de Memorial sin resolver es Memorial con concepto POR REVISAR
+for r in filas.values():
+    if r['producto'] == 'TRASPASO INTERNO':
+        r['producto'] = 'MEMORIAL' if r['motor'] == 'memorial' else 'POR CLASIFICAR'
+        r['concepto'] = 'POR REVISAR'; r['traspaso'] = r['traspaso'] or 'revisar'
 u = pl.DataFrame(list(filas.values()), schema={c: pl.Utf8 for c in a.columns}).sort('empresa', 'poliza')
 u.write_csv(os.path.join(carpeta, f'propuestas-unidas-{mes}.csv'), include_bom=True)
 m = u.with_columns(pl.col('monto').cast(pl.Float64))

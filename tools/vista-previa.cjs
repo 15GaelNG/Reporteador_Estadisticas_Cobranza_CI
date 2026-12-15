@@ -93,6 +93,7 @@ function servidorFalso(modelo) {
     '    apiCobranzaPedazo: (n) => cob("COB_LOTE-" + String(n).padStart(2, "0")),\n' +
     '    apiCobranzaDif: () => cob("COB_DIF"),\n' +
     '    apiCobranzaSinId: () => cob("COB_SINID"),\n' +
+    '    apiConceptos: () => cob("COB_CONCEPTOS").catch(() => ""),\n' +
     '  };\n' +
     '})();\n</script>\n';
 }

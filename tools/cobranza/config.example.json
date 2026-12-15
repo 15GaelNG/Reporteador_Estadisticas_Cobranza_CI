@@ -17,5 +17,6 @@
   "propuestas": "<carpeta con propuestas-unidas-AAAA-MM.csv (tools/encontrados/unir-propuestas.py)>",
   "erp": {
     "AAAA-MM": "<carpeta con los 0N.- RS ERP.xlsx de ese mes (Hoja1)>"
-  }
+  },
+  "cortes_locales": "<copia local de los cortes VIVO_AAAA-MM.json del job de Ingresos>"
 }

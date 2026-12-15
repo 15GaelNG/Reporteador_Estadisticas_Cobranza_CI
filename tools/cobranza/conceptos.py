@@ -1,0 +1,101 @@
+"""Ingresos · producto → concepto: reparte los renglones del ERP que no son conceptos (13 NO APLICADOS y
+17 NO ESPECIFICADOS) en el concepto de cada pago (enganche, mes corriente, vencido, adelantado, abono…).
+
+Solo meses que CUADRAN: el corte vivo existe y su calidad no tiene errores contra el reporte oficial.
+Fuente del concepto: propuestas-unidas-AAAA-MM.csv (o, si aún no hay, propuestas-no-aplicados-AAAA-MM.csv).
+Cada empresa × renglón × producto debe sumar igual que el corte del sistema; si no, la diferencia va como
+"POR REVISAR" y queda anotada en meta.diferencias (nada se pierde ni se inventa).
+
+Salida: COB_CONCEPTOS.b64 en config["salida"] (JSON por columnas → gzip → base64).
+  uv run --no-project --with polars python -I tools/cobranza/conceptos.py
+"""
+import collections
+import glob
+import json
+import os
+import re
+import sys
+
+import polars as pl
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from empaque import empacar  # noqa: E402
+
+ESQUEMA = 1
+RENGLON = {"Encontrados": "NO APLICADOS", "No Especificado": "NO ESPECIFICADOS", "No Encontrado": "NO ESPECIFICADOS"}
+CONCEPTOS = {"ENGANCHE", "ABONO A CAPITAL", "MES CORRIENTE", "MES ADELANTADO", "MES VENCIDO", "PAGO DE CONTADO", "POR REVISAR"}
+COLS = ["mes", "rs", "renglon", "producto", "concepto", "subconcepto", "monto", "n"]
+
+
+def cuadra(vivo: dict) -> bool:
+    return not any(c.get("regla") == "VS_OFICIAL" and c.get("nivel") == "error" for c in vivo.get("calidad", []))
+
+
+def main():
+    raiz = os.path.dirname(os.path.abspath(__file__))
+    conf = json.load(open(os.path.join(raiz, "config.json"), encoding="utf-8"))
+    cortes, carpeta = conf["cortes_locales"], conf["propuestas"]
+    filas, meses, diferencias, fuente, repartidos = [], [], [], {}, {}
+    for ruta in sorted(glob.glob(os.path.join(cortes, "VIVO_????-??.json"))):
+        mes = re.search(r"(\d{4}-\d{2})", ruta).group(1)
+        vivo = json.load(open(ruta, encoding="utf-8"))
+        if not vivo.get("oficial") or not cuadra(vivo):
+            continue
+        arch = next((a for a in (f"propuestas-unidas-{mes}.csv", f"propuestas-no-aplicados-{mes}.csv") if os.path.exists(os.path.join(carpeta, a))), None)
+        if not arch:
+            continue
+        i = {c: k for k, c in enumerate(vivo["columnas"])}
+        # traspaso interno (+) e identificado del mes: concepto por la regla de mes sobre el COMER (concepto-comer.cjs)
+        comer = os.path.join(carpeta, f"concepto-comer-{mes}.json")
+        ren_comer = ("TRASPASO INTERNO", "IDENTIFICADO DEL MES", "OOAM", "MODIFICACIÓN DE PAGOS") if os.path.exists(comer) else ()
+        sistema = collections.defaultdict(float)
+        for h in vivo["hechos"]:
+            if h[i["renglon"]] in ("NO APLICADOS", "NO ESPECIFICADOS") + ren_comer:
+                sistema[(h[i["rs"]], h[i["renglon"]], h[i["producto"]])] += h[i["monto"]]
+        p = pl.read_csv(os.path.join(carpeta, arch), infer_schema_length=0)
+        agg = collections.defaultdict(lambda: [0.0, 0])
+        prop = collections.defaultdict(float)
+        for r in p.iter_rows(named=True):
+            ren = RENGLON.get(r["etiqueta_erp"])
+            if not ren:
+                continue
+            producto = r["producto"] if r["producto"] != "TRASPASO INTERNO" else "MEMORIAL"
+            concepto = (r.get("concepto") or "").strip().upper()
+            concepto = concepto if concepto in CONCEPTOS else "POR REVISAR"
+            sub = (r.get("subconcepto") or "").strip()
+            m = float(r["monto"])
+            a = agg[(r["empresa"], ren, producto, concepto, sub)]
+            a[0] += m; a[1] += 1
+            prop[(r["empresa"], ren, producto)] += m
+        if ren_comer:
+            SUB = {"TRASPASO INTERNO": "Vino por traspaso interno", "IDENTIFICADO DEL MES": "Identificado del mes",
+                   "OOAM": "Pagado en cuenta de OOAM", "MODIFICACIÓN DE PAGOS": "Modificación de pagos"}
+            for r in json.load(open(comer, encoding="utf-8"))["reparto"]:
+                c = r["concepto"] if r["concepto"] in CONCEPTOS else "POR REVISAR"
+                a = agg[(r["rs"], r["renglon"], r["producto"], c, SUB[r["renglon"]])]
+                a[0] += r["monto"]; a[1] += 0
+                prop[(r["rs"], r["renglon"], r["producto"])] += r["monto"]
+        for k in set(sistema) | set(prop):
+            d = round(sistema.get(k, 0) - prop.get(k, 0), 2)
+            if abs(d) >= 0.01:
+                diferencias.append({"mes": mes, "rs": k[0], "renglon": k[1], "producto": k[2], "sistema": round(sistema.get(k, 0), 2), "propuestas": round(prop.get(k, 0), 2)})
+                if d > 0:  # lo que el sistema tiene y las propuestas no: por revisar
+                    a = agg[(k[0], k[1], k[2], "POR REVISAR", "sin propuesta")]
+                    a[0] += d; a[1] += 0
+        for (rs, ren, producto, concepto, sub), (m, n) in sorted(agg.items()):
+            filas.append([mes, rs, ren, producto, concepto, sub, round(m, 2), n])
+        meses.append(mes); fuente[mes] = arch + (" + concepto-comer" if ren_comer else "")
+        repartidos[mes] = ["NO APLICADOS", "NO ESPECIFICADOS"] + list(ren_comer)
+    obj = {"esquema": ESQUEMA, "meta": {"meses": meses, "fuente": fuente, "diferencias": diferencias, "repartidos": repartidos},
+           "cols": COLS, "datos": {c: [f[k] for f in filas] for k, c in enumerate(COLS)}}
+    txt = empacar(obj)
+    with open(os.path.join(conf["salida"], "COB_CONCEPTOS.b64"), "w", encoding="ascii") as f:
+        f.write(txt)
+    print(f"COB_CONCEPTOS.b64: meses {meses} · {len(filas)} renglones · {len(txt) / 1024:,.0f} KB · fuentes {fuente}")
+    print(f"diferencias contra el sistema: {len(diferencias)}")
+    for d in diferencias[:20]:
+        print("  ", d)
+
+
+if __name__ == "__main__":
+    main()

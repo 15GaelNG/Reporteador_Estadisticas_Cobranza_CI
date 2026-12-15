@@ -35,6 +35,18 @@ const VistaProducto = (function () {
       UI.kpi({ valor: Formato.pct(tabla.totales.neto / Math.max(1, Agrega.tabla(hechos, { rs: est.rs }).totales.neto)), etiqueta: 'Parte del total del mes', icono: 'pie-chart' }),
     ].join('');
 
+    // producto → concepto (en los meses que cuadran, 13 y 17 ya van repartidos en su concepto)
+    Conceptos.cargar().then((desg) => {
+      if (Estado.leer().vista !== 'producto') return;
+      const mes = c.corte.mes, lista = Conceptos.lista(hechos, desg, mes, filtro);
+      const total = lista.reduce((t, x) => t + x.monto, 0);
+      $('prod-conceptos').innerHTML = '<h2 class="t-panel-titulo">' + (producto === 'TODOS' ? 'Por concepto · todos los productos' : 'Por concepto · ' + esc(info.nombre)) + '</h2>' +
+        '<p class="t-panel-sub">' + (Conceptos.hay(desg, mes) ? 'Pagos de clientes aplicados y por aplicar, repartidos en su concepto. Prediales, gastos admon y deslindes no se reparten por producto.' : 'Este mes todavía no cuadra contra el oficial: los no aplicados y no especificados se muestran como su propio renglón.') + '</p>' +
+        '<div class="tabla-envoltura"><table class="tabla-reporte"><thead><tr><th>Concepto</th><th>Aplicado en el sistema</th><th>Por aplicar (ERP)</th><th>Total</th><th>%</th></tr></thead><tbody>' +
+        lista.map((x) => { const sis = (x.sub.find((t) => t.nombre === Conceptos.DEL_SISTEMA) || { monto: 0 }).monto; return '<tr><td>' + esc(x.nombre) + '</td><td class="num">' + millones(sis) + '</td><td class="num">' + millones(x.monto - sis) + '</td><td class="num"><b>' + millones(x.monto) + '</b></td><td class="num">' + Formato.pct(x.monto / Math.max(1, total)) + '</td></tr>'; }).join('') +
+        '</tbody><tfoot><tr class="fila-subtotal"><td>Total pagos de clientes</td><td></td><td></td><td class="num">' + millones(total) + '</td><td></td></tr></tfoot></table></div>';
+    });
+
     const aviso = avisoDe(producto, tabla);
     $('prod-aviso').hidden = !aviso;
     $('prod-aviso-texto').innerHTML = aviso || '';
