@@ -24,6 +24,11 @@ test('R3: el concepto de Admon que nombra OOAM o Seguros decide', () => {
   assert.strictEqual(decide({}, libro({ concepto: 'PROTECCION MADERAS', lote: 'AAAJAL-UNOH-001' })).producto, 'SEGUROS');
 });
 
+test('Póliza etiquetada «Seguros» por Contabilidad → Seguros aunque no traiga lote ni texto', () => {
+  const d = decide({ etiqueta: 'Seguros', desc_poliza: 'PERSONA DE PRUEBA 1234 NOVIEMBRE 2026' }, {});
+  assert.strictEqual(d.producto, 'SEGUROS'); assert.strictEqual(d.regla, 'R3');
+});
+
 test('R4: lote M (mantenimiento) que Admon pasa a GPH', () => {
   const d = decide({ rs: 'PHC' }, libro({ concepto: 'SALIDAS TI OTRAS EMPRESAS', lote: 'JJJROO-DOCM-012' }));
   assert.strictEqual(d.producto, 'MANTENIMIENTO'); assert.strictEqual(d.tipo, 'Pago que Admon pasa a otra empresa');

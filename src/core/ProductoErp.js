@@ -97,6 +97,8 @@ var ProductoErp = (function () {
     var d = (function () {
       // R1 · lo que se decidió a mano con evidencia gana siempre
       if (e.revision) return r('R1', e.revision.producto, ['revision'], e.revision.comentario || '');
+      // Contabilidad registra los cobros de Protección Maderas en una póliza manual etiquetada «Seguros» (nov-2026)
+      if (mayus(f.etiqueta) === 'SEGUROS') return r('R3', 'SEGUROS', ['etiqueta'], 'Póliza de Seguros de Contabilidad');
 
       // R2 · Memorial: el proyecto contable termina en -MEM, la póliza dice MMCQRO, o Admon lo marcó Memorial
       var memorial = [];

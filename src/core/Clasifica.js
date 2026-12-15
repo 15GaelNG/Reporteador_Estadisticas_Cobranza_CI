@@ -21,6 +21,7 @@ var Clasifica = (function () {
     { fuente: 'hoja1', etiqueta: 'Deslinde', renglon: 'DESLINDES' },
     { fuente: 'hoja1', etiqueta: 'No Especificado', renglon: 'NO ESPECIFICADOS' },
     { fuente: 'hoja1', etiqueta: 'No Encontrado', renglon: 'NO ESPECIFICADOS', nota: 'variante vista en IPQ oct-26' },
+    { fuente: 'hoja1', etiqueta: 'Seguros', renglon: 'NO APLICADOS', nota: 'póliza manual de Protección Maderas; no pasa por Comer' },
     { fuente: 'hoja1', etiqueta: 'OK', renglon: 'IGNORAR', nota: 'ya está aplicado en Comer' },
     { fuente: 'hoja1', etiqueta: 'Poliza Inversa', renglon: 'IGNORAR', nota: 'viene en cero' },
     { fuente: 'comer', etiqueta: 'NO IDENTIFICADO', renglon: 'IGNORAR', nota: 'no entra al reporte' },

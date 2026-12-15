@@ -99,6 +99,15 @@ def main():
             a = agg[(r["empresa"], ren, producto, concepto, sub)]
             a[0] += m; a[1] += 1
             prop[(r["empresa"], ren, producto)] += m
+        # Seguros: la póliza «Seguros» de Contabilidad no está en las propuestas; su concepto sale de concepto-seguros.py
+        # (libro de Admon: observación; sin ella, mensualidad del mes)
+        seg = os.path.join(carpeta, f"concepto-seguros-{mes}.csv")
+        if os.path.exists(seg):
+            for r in pl.read_csv(seg, infer_schema_length=0).iter_rows(named=True):
+                c = r["concepto"] if r["concepto"] in CONCEPTOS else "POR REVISAR"
+                a = agg[(r["empresa"], "NO APLICADOS", "SEGUROS", c, "")]
+                a[0] += float(r["monto"]); a[1] += 1
+                prop[(r["empresa"], "NO APLICADOS", "SEGUROS")] += float(r["monto"])
         if ren_comer:
             SUB = {"TRASPASO INTERNO": "Vino por traspaso interno", "IDENTIFICADO DEL MES": "Identificado del mes",
                    "OOAM": "Pagado en cuenta de OOAM", "MODIFICACIÓN DE PAGOS": "Modificación de pagos"}
