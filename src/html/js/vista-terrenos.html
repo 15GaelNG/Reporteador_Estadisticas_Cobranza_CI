@@ -8,7 +8,11 @@ const VistaTerrenos = (function () {
   const $ = (id) => document.getElementById(id);
   const { esc, moneda, numero, pct } = Formato;
   const M = (x) => Formato.m(x);
-  const POR_PAGINA = 50;
+  const POR_PAGINA = 25;   // listas: 25 renglones de una línea por página (principio 2: que quepa)
+  // Un renglón por registro: lo principal y, al lado en gris, lo secundario (completo al pasar el mouse)
+  const linea = (principal, secundario) => '<span class="cob-1l" title="' + esc(String(secundario || '').replace(/<[^>]+>/g, '')) + '">' + principal + (secundario ? ' <small>' + secundario + '</small>' : '') + '</span>';
+  // el prefijo «CIUDAD MADERAS» es igual en casi todos los desarrollos: no se repite en las listas (sí en el title)
+  const corto = (desarrollo) => String(desarrollo || '').replace(/^CIUDAD MADERAS\s+/i, '');
 
   // Semáforo del reporte de cumplimiento de pago (pipi/cumplimiento_pago.py, dic 2026): mismos cortes y colores
   const GRUPOS = [
@@ -321,7 +325,7 @@ const VistaTerrenos = (function () {
     });
     const nombreCol = nivel === 'condominio' ? 'Condominio' : 'Desarrollo';
     const cols = [
-      { k: 'clave', n: nombreCol, t: 's', izq: true, f: (x) => (nivel === 'desarrollo' ? '<button class="cob-lote" data-poner="' + esc(JSON.stringify({ desarrollo: x.clave })) + '">' + esc(x.clave) + '</button>' : '<button class="cob-lote" data-poner="' + esc(JSON.stringify({ condominio: x.clave })) + '">' + esc(x.clave) + '</button>') + '<div class="suave chico">' + esc(x.plaza || '') + '</div>' },
+      { k: 'clave', n: nombreCol, t: 's', izq: true, f: (x) => linea('<button class="cob-lote" data-poner="' + esc(JSON.stringify(nivel === 'desarrollo' ? { desarrollo: x.clave } : { condominio: x.clave })) + '" title="' + esc(x.clave) + '">' + esc(corto(x.clave)) + '</button>', esc(x.plaza || '')) },
       { k: 'lotes', n: 'Lotes', t: 'n', f: (x) => numero(x.lotes) },
       { k: 'clientes', n: 'Clientes', t: 'n', f: (x) => numero(x.clientes) },
       { k: 'liquidados', n: 'Liquidados', t: 'n', f: (x) => numero(x.liquidados) },
@@ -334,7 +338,7 @@ const VistaTerrenos = (function () {
     ];
     return panel('Lotes por plaza y % pagado', 'Clic en una celda para filtrar esa plaza y ese rango.', matriz) +
       panel(nivel === 'condominio' ? 'Condominios de ' + esc(v.f.desarrollo) : 'Desarrollos', (nivel === 'condominio' ? '<button class="cob-ir" data-poner="' + esc(JSON.stringify({ desarrollo: null })) + '"><i data-lucide="arrow-left" class="ico"></i>Volver a todos los desarrollos</button> · ' : 'Clic en un desarrollo para ver sus condominios. ') +
-        '% puntual y % más de 30 días: sobre los lotes que todavía deben. Listos para casa: entregado, baldío, urbanizado y listo para escriturar.',
+        '<span class="cob-ayuda" title="% puntual y % más de 30 días: sobre los lotes que todavía deben. Listos para casa: entregado, baldío, urbanizado y listo para escriturar.">¿qué significa cada columna?</span>',
         tablaHtml('desarrollos-' + nivel, cols, filas, { col: 'lotes', asc: false }));
   }
 
@@ -363,8 +367,8 @@ const VistaTerrenos = (function () {
     const nL = { 1: 0, 2: 0, 3: 0 }; C.forEach((c) => { nL[Math.min(3, c.n)]++; });
     const todoLiq = C.filter((c) => c.liquidados === c.n).length;
     const cols = [
-      { k: 'cliente', n: 'Cliente', t: 's', izq: true, f: (c) => '<button class="cob-lote" data-cliente="' + esc(c.cliente) + '">' + esc(c.cliente) + '</button><div class="suave chico">' + esc(c.plazas) + '</div>' },
-      { k: 'n', n: 'Lotes', t: 'n', f: (c) => numero(c.n) + (c.liquidados ? '<div class="suave chico">' + numero(c.liquidados) + ' liquidado' + (c.liquidados > 1 ? 's' : '') + '</div>' : '') },
+      { k: 'cliente', n: 'Cliente', t: 's', izq: true, f: (c) => linea('<button class="cob-lote" data-cliente="' + esc(c.cliente) + '">' + esc(c.cliente) + '</button>', esc(c.plazas)) },
+      { k: 'n', n: 'Lotes', t: 'n', f: (c) => '<span' + (c.liquidados ? ' title="' + numero(c.liquidados) + ' liquidado' + (c.liquidados > 1 ? 's' : '') + '"' : '') + '>' + numero(c.n) + (c.liquidados ? ' <small class="suave">(' + numero(c.liquidados) + ' liq.)</small>' : '') + '</span>' },
       { k: 'precio', n: 'Precio total', t: 'n', f: (c) => '<span title="' + esc(moneda(c.precio)) + '">' + M(c.precio) + '</span>' },
       { k: 'saldo', n: 'Saldo total', t: 'n', f: (c) => '<span title="' + esc(moneda(c.saldo)) + '">' + M(c.saldo) + '</span>' },
       { k: 'pct', n: '% pagado', t: 'n', f: (c) => pct(c.pct) },
@@ -396,8 +400,8 @@ const VistaTerrenos = (function () {
 
   // ---------- pestaña: Lotes ----------
   const COLS_LOTES = [
-    { k: 'lote', n: 'Lote', t: 's', izq: true, f: (r) => '<button class="cob-lote" data-lote="' + esc(r.lote) + '">' + esc(r.lote) + '</button><div class="suave chico">' + esc(r.desarrollo || '') + '</div>' },
-    { k: 'cliente', n: 'Cliente', t: 's', izq: true, f: (r) => esc(r.cliente || '—') + '<div class="suave chico">' + esc(r.estatus) + (r.otros_lotes ? ' · +' + r.otros_lotes + ' lote' + (r.otros_lotes > 1 ? 's' : '') : '') + '</div>' },
+    { k: 'lote', n: 'Lote', t: 's', izq: true, f: (r) => '<span title="' + esc(r.desarrollo || '') + '">' + linea('<button class="cob-lote" data-lote="' + esc(r.lote) + '">' + esc(r.lote) + '</button>', esc(corto(r.desarrollo))) + '</span>' },
+    { k: 'cliente', n: 'Cliente', t: 's', izq: true, f: (r) => linea(esc(r.cliente || '—'), esc(r.estatus) + (r.otros_lotes ? ' · +' + r.otros_lotes + ' lote' + (r.otros_lotes > 1 ? 's' : '') : '')) },
     { k: 'precio', n: 'Precio', t: 'n', f: (r) => '<span title="' + esc(moneda(r.precio)) + '">' + M(r.precio) + '</span>' },
     { k: 'saldo', n: 'Saldo', t: 'n', f: (r) => '<span title="' + esc(moneda(r.saldo)) + '">' + M(r.saldo) + '</span>' },
     { k: 'pct', n: '% pagado', t: 'n', f: (r) => pct(r.pct) },
@@ -405,7 +409,7 @@ const VistaTerrenos = (function () {
     { k: 'prom', n: 'Retraso prom.', t: 'n', orden: (r) => r[campo('prom')], f: (r) => (r[campo('prom')] == null ? '—' : dias(r[campo('prom')]) + ' d') },
     { k: 'grupo', n: 'Puntualidad', t: 'n', izq: true, orden: (r) => GRUPOS.findIndex((g) => g.clave === grupoDe(r)), f: (r) => etiquetaGrupo(grupoDe(r)) },
     { k: 'ultimo_pago', n: 'Último pago', t: 's', f: (r) => fechaCorta(r.ultimo_pago) },
-    { k: 'obra', n: 'Obra', t: 's', izq: true, f: (r) => esc(r.obra || '—') },
+    // «Obra» ya no va en la lista (cabe sin scroll lateral): sigue en la ficha del lote, el filtro «También» y el CSV
   ];
   function pLotes(fs) {
     return panel('Lotes', numero(fs.length) + ' lotes · clic en un lote para ver sus mensualidades y depósitos. <button class="cob-ir" data-csv="lotes"><i data-lucide="download" class="ico"></i>Descargar CSV</button>',

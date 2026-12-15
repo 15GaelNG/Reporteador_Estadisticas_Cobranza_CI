@@ -275,6 +275,10 @@
   .cob-rejilla-1-2 .cob-barra-fila { grid-template-columns: 136px minmax(0, 1fr) 86px; gap: var(--esp-2); }
   .cob-rejilla-1-2 .cob-barra-nombre { white-space: nowrap; font-size: var(--texto-xs); }
   .cob-rejilla-1-2 .cob-barra-pista { height: 18px; }
+  /* listas: un renglón por registro; lo secundario al lado, en gris, y completo al pasar el mouse */
+  .cob-1l .cob-lote { white-space: nowrap; }
+  .cob-1l { display: block; max-width: 235px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cob-1l small { color: var(--color-texto-suave); font-size: var(--texto-xs); margin-left: 4px; }
   .cob-ayuda { text-decoration: underline dotted; text-underline-offset: 3px; cursor: help; white-space: nowrap; }
   .t-rejilla--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   @media (max-width: 1100px) { .t-rejilla--3 { grid-template-columns: minmax(0, 1fr); } }
