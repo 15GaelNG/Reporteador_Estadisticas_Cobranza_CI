@@ -270,6 +270,12 @@
 
   .cob .pestanas-grupo { margin-top: var(--esp-2); }
   /* pestañas y, a la derecha, el switch de fecha (antes era un renglón propio arriba) */
+  .cob-rejilla-1-2 { display: grid; grid-template-columns: minmax(300px, 1fr) minmax(0, 2fr); gap: var(--esp-3); }
+  @media (max-width: 1300px) { .cob-rejilla-1-2 { grid-template-columns: minmax(0, 1fr); } }
+  .cob-rejilla-1-2 .cob-barra-fila { grid-template-columns: 136px minmax(0, 1fr) 86px; gap: var(--esp-2); }
+  .cob-rejilla-1-2 .cob-barra-nombre { white-space: nowrap; font-size: var(--texto-xs); }
+  .cob-rejilla-1-2 .cob-barra-pista { height: 18px; }
+  .cob-ayuda { text-decoration: underline dotted; text-underline-offset: 3px; cursor: help; white-space: nowrap; }
   .t-rejilla--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   @media (max-width: 1100px) { .t-rejilla--3 { grid-template-columns: minmax(0, 1fr); } }
   /* Cobranza sin saturar: notas de las cifras en un renglón (completas al pasar el mouse), paneles más ceñidos */

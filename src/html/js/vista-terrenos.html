@@ -273,16 +273,22 @@ const VistaTerrenos = (function () {
     const proms = conRetraso.map((r) => r[campo('prom')]).sort((a, b) => a - b);
     const mediana = proms.length ? proms[Math.floor(proms.length / 2)] : null;
     const liq = fs.length - con.length;
-    return panel('Semáforo de cumplimiento', 'Lotes que todavía deben, por su retraso promedio entre el vencimiento de cada mensualidad pagada y la fecha de ' + (v.fecha === 'dep' ? 'depósito' : 'aplicación') +
-        ' (vencimientos del ' + fechaCorta(m.ventana_desde) + ' al ' + fechaCorta(m.corte_neodata) + '). Clic en una tarjeta o celda para filtrar.', tarjetasSemaforo(con) +
-        matrizSemaforo('Cuánto ha pagado', niveles.map((x) => ({ nombre: 'Pagó ' + x, lista: con.filter((r) => r.rango === x), filtro: { rango: x } })), total) +
-        '<p class="cob-nota">% sobre los lotes de cada renglón; saldo en pesos. Se clasifica la costumbre de pago, no si hoy está al corriente: un lote puntual puede tener mensualidades vencidas.' +
-        (liq ? ' No entran ' + numero(liq) + ' lotes liquidados (ya no tienen mensualidades).' : '') + '</p>') +
-      panel('Retraso promedio, en días', numero(conRetraso.length) + ' lotes con mensualidades pagadas en la ventana' + (mediana != null ? ' · la mitad paga a ' + dias(Math.round(mediana)) + ' días o menos' : '') + '.',
-        barrasGrafica(RETRASO.map((b) => ({ clave: b.clave, nombre: b.nombre, n: nRet[b.clave], tono: b.tono })), 'retraso', conRetraso.length), ' cob-panel-angosto') +
-      panel('Costumbre vs. lo que debe hoy', 'Semáforo de cada grupo de mensualidades vencidas hoy.',
+    const fecha = v.fecha === 'dep' ? 'depósito' : 'aplicación';
+    const ayuda = (t) => '<span class="cob-ayuda" title="' + esc(t) + '">¿cómo se calcula?</span>';
+    // sin las tarjetas del semáforo: el renglón «Total que todavía debe» de la matriz trae los mismos %
+    return panel('Semáforo de cumplimiento', 'Lotes que todavía deben, por cuánto han pagado. Clic en una celda para filtrar. ' +
+        ayuda('Retraso promedio entre el vencimiento de cada mensualidad pagada y la fecha de ' + fecha + ' (vencimientos del ' + fechaCorta(m.ventana_desde) + ' al ' + fechaCorta(m.corte_neodata) +
+          '). % sobre los lotes de cada renglón; saldo en pesos. Se clasifica la costumbre de pago, no si hoy está al corriente: un lote puntual puede tener mensualidades vencidas.' +
+          (liq ? ' No entran ' + numero(liq) + ' lotes liquidados (ya no tienen mensualidades).' : '')),
+        matrizSemaforo('Cuánto ha pagado', niveles.map((x) => ({ nombre: 'Pagó ' + x, lista: con.filter((r) => r.rango === x), filtro: { rango: x } })), total)) +
+      // la distribución del retraso (gráfica: su forma es el mensaje) junto a la costumbre contra lo que debe hoy
+      '<div class="cob-rejilla-1-2">' +
+      panel('Retraso promedio, en días', numero(conRetraso.length) + ' lotes' + (mediana != null ? ' · la mitad paga a ' + dias(Math.round(mediana)) + ' días o menos' : ''),
+        barrasGrafica(RETRASO.map((b) => ({ clave: b.clave, nombre: b.nombre, n: nRet[b.clave], tono: b.tono })), 'retraso', conRetraso.length)) +
+      panel('Costumbre vs. lo que debe hoy', 'Semáforo por mensualidades vencidas hoy',
         matrizSemaforo('Vencidas hoy', ADEUDO.map((a) => ({ nombre: a.nombre, lista: con.filter((r) => ADEUDO.find((x) => x.es(r.meses_adeudo || 0)) === a), filtro: { adeudo: a.clave } })), null)) +
-      panel('Por plaza', 'Clic en una celda para filtrar esa plaza y ese grupo.', matrizSemaforo('Plaza', plazas.map((p) => ({ nombre: p, lista: con.filter((r) => (r.plaza || '(sin plaza)') === p), filtro: { plaza: p } })), total));
+      '</div>' +
+      panel('Por plaza', 'Clic en una celda para filtrar esa plaza y ese grupo', matrizSemaforo('Plaza', plazas.map((p) => ({ nombre: p, lista: con.filter((r) => (r.plaza || '(sin plaza)') === p), filtro: { plaza: p } })), total));
   }
 
   // ---------- pestaña: Plazas y desarrollos ----------
