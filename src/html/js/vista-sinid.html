@@ -67,19 +67,6 @@ const VistaSinId = (function () {
   // ---------- piezas ----------
   const panel = (titulo, sub, cuerpo) => '<article class="t-panel"><h2 class="t-panel-titulo">' + titulo + '</h2>' + (sub ? '<p class="t-panel-sub">' + sub + '</p>' : '') + cuerpo + '</article>';
   const kpi = (clase, etiqueta, valor, nota) => '<div class="t-kpi t-kpi--' + clase + '"><span class="t-kpi-etiqueta">' + etiqueta + '</span><span class="t-kpi-valor num">' + valor + '</span><span class="t-kpi-nota">' + nota + '</span></div>';
-  /** Barras por monto: items [{clave, nombre, monto, n, tono?}]; clic filtra por k. */
-  function barras(items, k, total) {
-    const max = Math.max(1, ...items.map((x) => x.monto));
-    return '<div class="cob-barras">' + items.map((x) =>
-      '<button class="cob-barra-fila' + (v.f[k] != null && v.f[k] !== x.clave ? ' es-apagado' : '') + '" data-filtro="' + k + '" data-valor="' + esc(x.clave) + '" aria-pressed="' + (v.f[k] === x.clave) + '">' +
-      '<span class="cob-barra-nombre">' + esc(x.nombre) + '</span><span class="cob-barra-pista"><span class="cob-barra-valor' + (x.tono ? ' cob-barra-valor--' + x.tono : '') + '" style="width:' + (x.monto / max * 100).toFixed(1) + '%"></span></span>' +
-      '<span class="cob-barra-cifra num">' + M(x.monto) + ' <small>' + numero(x.n) + ' · ' + pct(x.monto / Math.max(1, total)) + '</small></span></button>').join('') + '</div>';
-  }
-  function agrupar(L, fn) {
-    const g = new Map();
-    L.forEach((r) => { const k = fn(r); const x = g.get(k) || { clave: k, nombre: k, monto: 0, n: 0 }; x.monto += Number(r.monto) || 0; x.n++; g.set(k, x); });
-    return Array.from(g.values()).sort((a, b) => b.monto - a.monto);
-  }
 
   // ---------- tabla: el renglón de Hoja1 tal cual y, al final, la propuesta ----------
   const diaMes = (iso) => (iso ? new Date(String(iso).slice(0, 10) + 'T12:00:00').toLocaleDateString('es-MX', { day: 'numeric', month: 'short' }) : '—');
@@ -124,22 +111,12 @@ const VistaSinId = (function () {
     const alta = fs.filter((r) => r.confianza === 'alta');
     const revisar = fs.filter((r) => r.confianza === 'baja' || !propuesta(r));
     const pend = fs.filter((r) => !aplicado(r));
-    const productos = agrupar(fs, (r) => r.producto || '—');
-    const confianza = CONFIANZA.map((c) => { const L = fs.filter((r) => r.confianza === c.clave); return { clave: c.clave, nombre: c.nombre + ' · ' + c.nota, monto: suma(L), n: L.length, tono: c.tono }; });
-    const conceptos = agrupar(fs, (r) => r.concepto || 'Sin concepto todavía');
     return '<section class="t-kpis">' +
       kpi('neto', 'Pagos sin identificar', M(total), numero(fs.length) + ' pagos · ' + numero(pend.length) + ' siguen sin aplicar') +
       kpi('clientes', 'Con propuesta', pct(suma(conProp) / Math.max(1, total)), numero(conProp.length) + ' pagos tienen a quién aplicarlo') +
       kpi('otros', 'Confianza alta', M(suma(alta)), numero(alta.length) + ' pagos donde las fuentes coinciden') +
       kpi('conta', 'Para revisar a mano', M(suma(revisar)), numero(revisar.length) + ' con confianza baja o sin propuesta') + '</section>' +
-      panel('Pagos', numero(fs.length) + ' pagos tal como vienen en Hoja1 del ERP, con la propuesta al final. Clic en la póliza para ver su evidencia. <button class="cob-ir" id="sid-csv"><i data-lucide="download" class="ico"></i>Descargar CSV</button>', tabla(fs)) +
-      '<div class="t-rejilla">' +
-      panel('¿De qué producto?', 'Monto por producto. Clic para filtrar.', barras(productos.map((x) => Object.assign(x, { clave: x.clave })), 'producto', total)) +
-      panel('¿Qué tan segura es la propuesta?', 'Alta: dos o más fuentes dicen lo mismo (libro de Admon, referencia bancaria, NeoData, GPH). Baja: una fuente débil o que no coinciden.', barras(confianza, 'confianza', total)) +
-      '</div>' +
-      panel('Concepto', 'Enganche, mes corriente, vencido o adelantado según el mes de vencimiento contra la fecha del depósito en el banco. Hoy viene en Memorial y OOAM; en Lotes y Casas está en camino.',
-        '<div class="cob-barras">' + conceptos.map((x) => '<div class="cob-barra-fila"><span class="cob-barra-nombre">' + esc(x.nombre) + '</span><span class="cob-barra-pista"><span class="cob-barra-valor" style="width:' + (x.monto / Math.max(1, conceptos[0].monto) * 100).toFixed(1) + '%"></span></span><span class="cob-barra-cifra num">' + M(x.monto) + ' <small>' + numero(x.n) + '</small></span></div>').join('') + '</div>') +
-      '';
+      panel('Pagos', numero(fs.length) + ' pagos tal como vienen en Hoja1 del ERP, con la propuesta al final. Clic en la póliza para ver su evidencia. <button class="cob-ir" id="sid-csv"><i data-lucide="download" class="ico"></i>Descargar CSV</button>', tabla(fs));
   }
 
   // ---------- ficha de un pago ----------
