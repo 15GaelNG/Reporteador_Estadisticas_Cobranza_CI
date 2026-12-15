@@ -14,5 +14,8 @@
   },
   "salida": "<carpeta local donde quedan los COB_*.b64>",
   "drive_carpeta": "cobranza",
-  "propuestas": "<carpeta con propuestas-unidas-AAAA-MM.csv (tools/encontrados/unir-propuestas.py)>"
+  "propuestas": "<carpeta con propuestas-unidas-AAAA-MM.csv (tools/encontrados/unir-propuestas.py)>",
+  "erp": {
+    "AAAA-MM": "<carpeta con los 0N.- RS ERP.xlsx de ese mes (Hoja1)>"
+  }
 }

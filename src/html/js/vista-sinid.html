@@ -81,18 +81,24 @@ const VistaSinId = (function () {
     return Array.from(g.values()).sort((a, b) => b.monto - a.monto);
   }
 
-  // ---------- tabla ----------
+  // ---------- tabla: el renglón de Hoja1 tal cual y, al final, la propuesta ----------
+  const diaMes = (iso) => (iso ? new Date(String(iso).slice(0, 10) + 'T12:00:00').toLocaleDateString('es-MX', { day: 'numeric', month: 'short' }) : '—');
+  const fechaErp = (x) => { const n = Number(x); if (n > 30000 && n < 80000) return diaMes(new Date(Date.UTC(1899, 11, 30) + n * 864e5).toISOString()); return diaMes(x); };
   const COLS = [
-    { k: 'poliza', n: 'Pago', t: 's', izq: true, orden: (r) => r.empresa + ' ' + String(r.poliza).padStart(8, '0'),
-      f: (r) => '<button class="cob-lote" data-pago="' + esc(r.empresa + '|' + r.poliza) + '">' + esc(r.empresa + ' · ' + r.poliza) + '</button><div class="suave chico">' + fechaCorta(r.fecha_banco) + ' · ' + esc(valor(r, 'etiqueta')) + '</div>' },
-    { k: 'monto', n: 'Monto', t: 'n', orden: (r) => Number(r.monto), f: (r) => moneda(Number(r.monto)) },
-    { k: 'producto', n: 'Producto', t: 's', izq: true, f: (r) => esc(r.producto || '—') },
-    { k: 'propuesta', n: 'Aplicarlo a', t: 's', izq: true, orden: propuesta,
-      f: (r) => (propuesta(r) ? '<b>' + esc(propuesta(r)) + '</b>' : '<span class="suave">Sin propuesta</span>') + (r.cliente ? '<div class="suave chico">' + esc(r.cliente) + '</div>' : '') },
-    { k: 'concepto', n: 'Concepto', t: 's', izq: true, f: (r) => esc(r.concepto || '—') },
-    { k: 'confianza', n: 'Confianza', t: 'n', izq: true, orden: (r) => CONFIANZA.findIndex((c) => c.clave === r.confianza), f: (r) => etiquetaConf(r.confianza) },
-    { k: 'estado', n: 'Estado', t: 's', izq: true, orden: (r) => (aplicado(r) ? 1 : 0),
-      f: (r) => (aplicado(r) ? 'Aplicado ' + fechaCorta(r.fecha_aplicacion) : '<b>Pendiente</b>') + (r.traspaso ? '<div class="suave chico">Traspaso: ' + esc(r.traspaso) + '</div>' : '') },
+    { g: 'erp', k: 'erp_fecha', n: 'Fecha', t: 'n', orden: (r) => r.fecha_banco, f: (r) => fechaErp(r.erp_fecha || r.fecha_banco) },
+    { g: 'erp', k: 'poliza', n: 'Póliza', t: 's', izq: true, orden: (r) => r.empresa + ' ' + String(r.poliza).padStart(8, '0'),
+      f: (r) => '<button class="cob-lote" data-pago="' + esc(r.empresa + '|' + r.poliza) + '">' + esc(r.empresa + ' ' + (r.erp_tipo || 'IC') + ' ' + (r.erp_num || r.poliza)) + '</button>' },
+    { g: 'erp', k: 'erp_cta_banco', n: 'Cta. banco', t: 's', izq: true, f: (r) => esc(r.erp_cta_banco || '—') },
+    { g: 'erp', k: 'erp_proyecto', n: 'Proyecto', t: 's', izq: true, f: (r) => esc(r.erp_proyecto || '—') },
+    { g: 'erp', k: 'erp_desc', n: 'Descripción de la póliza', t: 's', izq: true, ancho: true, f: (r) => esc(r.erp_desc || '—') },
+    { g: 'erp', k: 'erp_folio', n: 'Folio', t: 's', izq: true, f: (r) => esc(r.erp_folio || '—') },
+    { g: 'erp', k: 'monto', n: 'Cargo', t: 'n', orden: (r) => Number(r.monto), f: (r) => moneda(Number(r.monto)) },
+    { g: 'erp', k: 'etiqueta', n: 'Descripción', t: 's', izq: true, orden: (r) => r.etiqueta_erp, f: (r) => esc(r.etiqueta_erp || '—') },
+    { g: 'prop', k: 'confianza', n: 'Propuesta del sistema', t: 'n', izq: true, orden: (r) => CONFIANZA.findIndex((c) => c.clave === r.confianza),
+      f: (r) => '<div class="sid-prop-uno"><b>' + esc(r.producto || '—') + '</b> → ' + (propuesta(r) ? '<b>' + esc(propuesta(r)) + '</b>' : '<span class="suave">sin propuesta</span>') + '</div>' +
+        (r.cliente ? '<div class="suave chico">' + esc(r.cliente) + '</div>' : '') +
+        '<div class="sid-prop-dos">' + etiquetaConf(r.confianza) + '<span>' + esc(r.concepto || 'Sin concepto') + (r.subconcepto ? ' · ' + esc(r.subconcepto) : '') + '</span><span>' + (aplicado(r) ? 'Aplicado ' + diaMes(r.fecha_aplicacion) : '<b>Pendiente</b>') + '</span>' +
+        (r.traspaso ? '<span>Traspaso: ' + esc(r.traspaso) + '</span>' : '') + '</div>' },
   ];
   function tabla(L) {
     const t = v.tabla, c = COLS.find((x) => x.k === t.col) || COLS[1];
@@ -102,10 +108,11 @@ const VistaSinId = (function () {
     t.pagina = Math.min(t.pagina, paginas - 1);
     const vista = orden.slice(t.pagina * POR_PAGINA, (t.pagina + 1) * POR_PAGINA);
     const ir = (p, cuerpo) => '<button class="boton boton--secundario" data-pagina="' + p + '"' + (p < 0 || p >= paginas ? ' disabled' : '') + '>' + cuerpo + '</button>';
-    return '<div class="tabla-envoltura"><table class="tabla-reporte cob-tabla"><thead><tr>' + COLS.map((x) =>
-      '<th class="' + (x.izq ? 'izq' : '') + '" aria-sort="' + (x.k === t.col ? (t.asc ? 'ascending' : 'descending') : 'none') + '"><button data-orden="' + x.k + '">' + esc(x.n) +
+    const nErp = COLS.filter((x) => x.g === 'erp').length;
+    return '<div class="tabla-envoltura"><table class="tabla-reporte cob-tabla sid-tabla"><thead><tr class="sid-grupos"><th colspan="' + nErp + '" class="izq">Como viene en el ERP (Hoja1)</th><th class="izq sid-th-prop sid-prop">Propuesta</th></tr><tr>' + COLS.map((x) =>
+      '<th class="' + (x.izq ? 'izq' : '') + (x.g === 'prop' ? ' sid-prop' : '') + '" aria-sort=""' + (x.k === t.col ? (t.asc ? 'ascending' : 'descending') : 'none') + '"><button data-orden="' + x.k + '">' + esc(x.n) +
       (x.k === t.col ? ' <i data-lucide="' + (t.asc ? 'arrow-up' : 'arrow-down') + '" class="ico"></i>' : '') + '</button></th>').join('') + '</tr></thead><tbody>' +
-      (vista.length ? vista.map((r) => '<tr>' + COLS.map((x) => '<td class="' + (x.izq ? 'izq' : 'num') + '">' + x.f(r) + '</td>').join('') + '</tr>').join('') : '<tr><td colspan="' + COLS.length + '" class="suave">Ningún pago con estos filtros.</td></tr>') +
+      (vista.length ? vista.map((r) => '<tr>' + COLS.map((x) => '<td class="' + (x.izq ? 'izq' : 'num') + (x.ancho ? ' sid-ancho' : '') + (x.g === 'prop' ? ' sid-prop' : '') + '">' + x.f(r) + '</td>').join('') + '</tr>').join('') : '<tr><td colspan="' + COLS.length + '" class="suave">Ningún pago con estos filtros.</td></tr>') +
       '</tbody></table></div>' + (paginas > 1 ? '<nav class="cob-paginas" aria-label="Páginas">' + ir(t.pagina - 1, '<i data-lucide="chevron-left" class="ico"></i>Anterior') +
       '<span class="chico suave">Página ' + (t.pagina + 1) + ' de ' + numero(paginas) + ' · ' + numero(orden.length) + ' pagos</span>' + ir(t.pagina + 1, 'Siguiente<i data-lucide="chevron-right" class="ico"></i>') + '</nav>' : '');
   }
@@ -125,13 +132,14 @@ const VistaSinId = (function () {
       kpi('clientes', 'Con propuesta', pct(suma(conProp) / Math.max(1, total)), numero(conProp.length) + ' pagos tienen a quién aplicarlo') +
       kpi('otros', 'Confianza alta', M(suma(alta)), numero(alta.length) + ' pagos donde las fuentes coinciden') +
       kpi('conta', 'Para revisar a mano', M(suma(revisar)), numero(revisar.length) + ' con confianza baja o sin propuesta') + '</section>' +
+      panel('Pagos', numero(fs.length) + ' pagos tal como vienen en Hoja1 del ERP, con la propuesta al final. Clic en la póliza para ver su evidencia. <button class="cob-ir" id="sid-csv"><i data-lucide="download" class="ico"></i>Descargar CSV</button>', tabla(fs)) +
       '<div class="t-rejilla">' +
       panel('¿De qué producto?', 'Monto por producto. Clic para filtrar.', barras(productos.map((x) => Object.assign(x, { clave: x.clave })), 'producto', total)) +
       panel('¿Qué tan segura es la propuesta?', 'Alta: dos o más fuentes dicen lo mismo (libro de Admon, referencia bancaria, NeoData, GPH). Baja: una fuente débil o que no coinciden.', barras(confianza, 'confianza', total)) +
       '</div>' +
       panel('Concepto', 'Enganche, mes corriente, vencido o adelantado según el mes de vencimiento contra la fecha del depósito en el banco. Hoy viene en Memorial y OOAM; en Lotes y Casas está en camino.',
         '<div class="cob-barras">' + conceptos.map((x) => '<div class="cob-barra-fila"><span class="cob-barra-nombre">' + esc(x.nombre) + '</span><span class="cob-barra-pista"><span class="cob-barra-valor" style="width:' + (x.monto / Math.max(1, conceptos[0].monto) * 100).toFixed(1) + '%"></span></span><span class="cob-barra-cifra num">' + M(x.monto) + ' <small>' + numero(x.n) + '</small></span></div>').join('') + '</div>') +
-      panel('Pagos', numero(fs.length) + ' pagos · clic en uno para ver su evidencia. <button class="cob-ir" id="sid-csv"><i data-lucide="download" class="ico"></i>Descargar CSV</button>', tabla(fs));
+      '';
   }
 
   // ---------- ficha de un pago ----------
@@ -143,15 +151,15 @@ const VistaSinId = (function () {
     const dato = (n, x) => '<div><dt>' + esc(n) + '</dt><dd>' + x + '</dd></div>';
     cuerpo.innerHTML = '<dl class="cob-datos">' +
       dato('Aplicarlo a', propuesta(r) ? '<b>' + esc(propuesta(r)) + '</b>' : 'Sin propuesta') + dato('Cliente', esc(r.cliente || (r.motor === 'memorial' ? 'Ver la venta en GPH' : '—'))) +
-      dato('Producto', esc(r.producto || '—')) + dato('Concepto', esc(r.concepto || '—')) + dato('Confianza', etiquetaConf(r.confianza)) +
+      dato('Producto', esc(r.producto || '—')) + dato('Concepto', esc(r.concepto || '—')) + dato('Detalle', esc(r.subconcepto || '—')) + dato('Vence', r.vencimiento ? fechaCorta(r.vencimiento) : '—') + dato('Confianza', etiquetaConf(r.confianza)) +
       dato('Estado', aplicado(r) ? 'Aplicado el ' + fechaCorta(r.fecha_aplicacion) : 'Pendiente de aplicar') + dato('Tipo en el ERP', esc(valor(r, 'etiqueta'))) +
-      dato('Traspaso', esc(r.traspaso || 'No')) + dato('Fuentes del lote', esc(r.fuentes_lote || '—')) + dato('¿Coinciden?', esc(r.acuerdo_lote || '—')) + '</dl>' +
-      '<h4 class="cob-h4">Por qué se propone así</h4><p class="chico">' + esc(r.evidencia || '—') + '</p><p class="chico suave">Regla: ' + esc(r.regla || '—') + '</p>';
+      dato('Cuenta contable', esc(r.erp_cuenta || '—')) + dato('Referencia', esc(r.erp_referencia || '—')) + dato('Proyecto del ERP', esc(r.erp_proyecto || '—')) + dato('Traspaso', esc(r.traspaso || 'No')) + dato('Fuentes del lote', esc(r.fuentes_lote || '—')) + dato('¿Coinciden?', esc(r.acuerdo_lote || '—')) + '</dl>' +
+      '<h4 class="cob-h4">Descripción de la póliza en el ERP</h4><p class="chico">' + esc(r.erp_desc || '—') + '</p><h4 class="cob-h4">Por qué se propone así</h4><p class="chico">' + esc(r.evidencia || '—') + '</p><p class="chico suave">Regla: ' + esc(r.regla || '—') + '</p>';
     UI.iconos();
   }
 
   // ---------- CSV ----------
-  const CSV = [['mes', 'Mes'], ['empresa', 'Empresa'], ['poliza', 'Póliza'], ['fecha_banco', 'Entró al banco'], ['monto', 'Monto'], ['etiqueta_erp', 'Etiqueta ERP'], ['producto', 'Producto'],
+  const CSV = [['mes', 'Mes'], ['empresa', 'Empresa'], ['erp_fecha', 'Fecha'], ['erp_tipo', 'TipoPoliza'], ['erp_num', 'NumPoliza'], ['erp_cta_banco', 'Cta. Banco'], ['erp_cuenta', 'Cuenta'], ['erp_proyecto', 'Proyecto'], ['erp_desc', 'DescripcionPoliza'], ['erp_folio', 'Folio'], ['erp_referencia', 'Referencia'], ['monto', 'Cargo'], ['etiqueta_erp', 'Descripción'], ['producto', 'Producto propuesto'],
     ['concepto', 'Concepto'], ['lote_propuesto', 'Lote propuesto'], ['id_venta', 'Venta Memorial'], ['cliente', 'Cliente'], ['confianza', 'Confianza'], ['acuerdo_lote', 'Fuentes coinciden'],
     ['traspaso', 'Traspaso'], ['fecha_aplicacion', 'Fecha de aplicación'], ['regla', 'Regla'], ['evidencia', 'Evidencia']];
   function csv() {

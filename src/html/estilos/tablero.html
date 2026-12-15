@@ -225,6 +225,20 @@
   .sid-panel { display: flex; flex-direction: column; gap: var(--esp-5); }
   .sid .cob-guia { margin: var(--esp-4) 0; }
   .sid .cob-busca input { width: 230px; }
+  /* tabla tipo hoja: el renglón del ERP y la propuesta al final */
+  .sid-tabla td, .sid-tabla td.izq { white-space: nowrap; }
+  .sid-tabla td.sid-ancho { white-space: normal; min-width: 230px; max-width: 300px; font-size: var(--texto-xs); }
+  .sid-tabla .cob-lote { white-space: nowrap; }
+  .sid-tabla th, .sid-tabla td { padding-inline: 8px; }
+  .sid-tabla .sid-grupos th { font-size: 10.5px; letter-spacing: .08em; padding-block: 6px; border-bottom: 1px solid rgba(255,255,255,.15); }
+  /* la propuesta es una columna congelada a la derecha: el ERP se desplaza por debajo */
+  .sid-tabla .sid-prop { position: sticky; right: 0; z-index: 1; min-width: 300px; max-width: 340px; white-space: normal !important;
+    background: var(--color-superficie); box-shadow: -8px 0 10px -8px rgba(6, 38, 58, .35); border-left: 2px solid var(--cob-oro-vivo); }
+  .sid-tabla thead th.sid-prop { background: var(--cob-oro); color: #06263A; z-index: 2; }
+  .sid-tabla tbody tr:nth-child(even) td.sid-prop { background: color-mix(in srgb, var(--cob-zebra) 100%, var(--color-superficie)); }
+  .sid-tabla tbody tr:hover td.sid-prop { background: var(--cob-fila-hover); }
+  .sid-prop-uno { font-size: var(--texto-s); }
+  .sid-prop-dos { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 4px; font-size: var(--texto-xs); color: var(--color-texto-suave); align-items: center; }
   .cob-barra-filtros.con-otros { grid-template-areas: "donde pago pie" "otros otros pie"; }
   .cob-fgrupo { display: flex; align-items: center; gap: 10px; padding: 8px 12px 8px 10px; min-width: 0; }
   .cob-fgrupo[data-g="donde"] { grid-area: donde; } .cob-fgrupo[data-g="pago"] { grid-area: pago; border-left: 1px solid var(--cob-linea); }

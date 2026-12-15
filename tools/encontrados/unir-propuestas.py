@@ -19,8 +19,13 @@ llave = lambda e, p: e + '|' + re.sub(r'\D', '', str(p))
 
 a = leer(f'propuestas-no-aplicados-{mes}.csv')
 b = leer(f'propuestas-memorial-ooam-{mes}.csv')
-if b.columns != a.columns:
-    sys.exit(f'columnas distintas: {set(a.columns) ^ set(b.columns)}')
+# el otro motor puede traer columnas nuevas al final (subconcepto, vencimiento): se agregan vacías a las mías
+for c in b.columns:
+    if c not in a.columns: a = a.with_columns(pl.lit(None, pl.Utf8).alias(c))
+falta = [c for c in a.columns if c not in b.columns]
+if falta:
+    sys.exit(f'al CSV de Memorial/OOAM le faltan columnas: {falta}')
+b = b.select(a.columns)
 kb = {llave(r['empresa'], r['poliza']) for r in b.iter_rows(named=True)}
 if len(kb) != b.height:
     sys.exit('llaves repetidas en el CSV de Memorial/OOAM')
