@@ -57,7 +57,6 @@ const VistaResumen = (function () {
     empresas(d);
     desglose(d);
     porConcepto(d);
-    checks(d);
   }
 
   // ---------- pestañas de producto ----------
@@ -151,35 +150,6 @@ const VistaResumen = (function () {
     }).join('') + '</div>';
     el.querySelectorAll('[data-concepto]').forEach((b) => { b.onclick = () => { abierto = abierto === b.dataset.concepto ? null : b.dataset.concepto; porConcepto(d); UI.iconos(); }; });
     UI.iconos();
-  }
-
-  // ---------- ¿es confiable? ----------
-  // Solo controles reales: (1) igual al reporte oficial, (2) la conciliación de Contabilidad cuadra cuenta
-  // por cuenta. La diferencia Neodata vs pólizas IC es informativa: miden cosas distintas (ver docs).
-  function checks(d) {
-    const cal = d.c.calidad || [];
-    const out = [];
-    const item = (tono, icono, titulo, texto) => '<li class="check check--' + tono + '"><i data-lucide="' + icono + '" class="ico"></i><div><b>' + titulo + '</b><span>' + texto + '</span></div></li>';
-    const vsOficial = cal.filter((x) => x.regla === 'VS_OFICIAL' && x.nivel === 'error');
-    if (!(d.c.oficial || []).length) out.push(item('info', 'file-question', 'Sin reporte oficial', 'Este mes todavía no hay reporte por observaciones para comparar.'));
-    else if (!vsOficial.length) out.push(item('bien', 'badge-check', 'Igual al reporte oficial', 'Los 24 renglones coinciden al centavo con el reporte por observaciones.'));
-    else out.push(item('error', 'alert-octagon', vsOficial.length + (vsOficial.length === 1 ? ' renglón difiere' : ' renglones difieren') + ' del oficial', 'Revísalos en el Reporte completo.'));
-
-    const ctas = cal.filter((x) => x.regla === 'CUENTA_BANCO' && (d.rs === 'TODAS' || x.rs === d.rs));
-    if ((d.c.banco || []).length) out.push(ctas.length ? item('aviso', 'alert-triangle', ctas.length + (ctas.length === 1 ? ' cuenta no cuadra' : ' cuentas no cuadran') + ' en la conciliación', 'La hoja Banco de Contabilidad tiene diferencia en esas cuentas.')
-      : item('bien', 'landmark', 'La conciliación bancaria cuadra', 'En la hoja Banco de Contabilidad, cada cuenta cuadra: lo depositado = pólizas + ajustes.'));
-
-    if (d.producto === 'TODOS' && (d.c.banco || []).length) {
-      const banco = d.c.banco.filter((b) => d.rs === 'TODAS' || b.rs === d.rs).reduce((s, b) => s + (Number(b.banco) || 0), 0);
-      const rep = Agrega.porDimension(d.c.hechos, 'rs').filter((r) => d.c.banco.some((b) => b.rs === r.clave) && (d.rs === 'TODAS' || r.clave === d.rs)).reduce((s, r) => s + r.neto, 0);
-      const dif = rep - banco;
-      out.push(item('info', 'info', 'Neodata vs. pólizas del banco: ' + (dif > 0 ? '+' : '') + m(dif) + ' (' + pct(Math.abs(dif) / Math.max(1, banco)) + ')',
-        'Dato informativo, no un descuadre: Neodata cuenta cada pago en la empresa del contrato y en la fecha en que se aplicó; el banco, en la cuenta donde cayó y en la fecha del depósito.'));
-    }
-    const archivos = d.c.corte.archivos || [];
-    const datosAl = archivos.map((a) => a.modificado).filter(Boolean).sort().pop() || d.c.corte.fecha;
-    out.push(item('neutro', 'clock', 'Datos al ' + esc(Formato.fechaHora(datosAl)), archivos.length ? archivos.length + ' archivos de 01. Estadisticas.' : ''));
-    $('t-checks').innerHTML = out.join('');
   }
 
   function iniciar() {}
