@@ -59,6 +59,12 @@ function apiCobranzaSinId() {
 }
 
 /** Ingresos · producto → concepto: los no aplicados / no especificados repartidos en su concepto ('' si aún no hay). */
+/** Ingresos por cuenta contra REPORTES del INFORME del mes (COB_CUENTAS, lo arma una herramienta local). */
+function apiCuentas() {
+  exigirAcceso_();
+  try { return Cobranza.b64('COB_CUENTAS.b64') || ''; } catch (e) { return ''; }
+}
+
 function apiConceptos() {
   exigirAcceso_();
   try { return Cobranza.b64('COB_CONCEPTOS.b64') || ''; } catch (e) { return ''; }

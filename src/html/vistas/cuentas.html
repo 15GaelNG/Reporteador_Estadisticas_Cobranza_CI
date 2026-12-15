@@ -1,0 +1,28 @@
+<!--
+  Ingresos · Por cuenta (INFORME): el ingreso del mes igual al centavo que la columna REPORTES del «INFORME <Mes> CI»,
+  cuenta por cuenta. Dentro de cada cuenta, por capas: lo aplicado en Comer (por producto y concepto), lo que está en el
+  ERP y no en Comer (se reparte por producto solo si se pide: es propuesta), prediales/gastos/deslindes y lo que queda
+  por conciliar con Contabilidad (o la empresa todavía no manda archivos).
+-->
+<section class="vista tablero cuentas" data-vista="cuentas" hidden>
+  <header class="cta-cabeza">
+    <div class="cob-switch" role="radiogroup" aria-label="Mes">
+      <span class="cob-switch-etiqueta">Mes</span>
+      <div class="segmentado" id="cta-mes"></div>
+    </div>
+    <label class="cta-casilla" title="Lo que está en el ERP y no en Comer (Encontrados) se reparte por producto y concepto con el motor de propuestas. Es una propuesta, no lo aplicado.">
+      <input type="checkbox" id="cta-repartir"> Repartir lo no aplicado por producto <small>(propuesta)</small>
+    </label>
+  </header>
+  <p class="cob-cargando" id="cta-estado">Cargando…</p>
+  <div id="cta-cuerpo" hidden>
+    <p class="cta-aviso" id="cta-aviso" hidden></p>
+    <section class="t-kpis" id="cta-kpis" aria-label="Cifras del mes"></section>
+    <div class="pestanas-grupo">
+      <div class="pestanas-carpeta" id="cta-pestanas" role="tablist" aria-label="Vista"></div>
+      <div class="carpeta" id="cta-carpeta" role="tabpanel">
+        <div id="cta-panel"></div>
+      </div>
+    </div>
+  </div>
+</section>

@@ -28,6 +28,7 @@
         <section class="lateral-seccion" aria-labelledby="sec-ingresos">
           <h2 class="lateral-grupo" id="sec-ingresos"><i data-lucide="trending-up" class="ico"></i><span>Ingresos</span></h2>
           <button class="lateral-item" data-ir-vista="resumen" title="Tablero"><i data-lucide="layout-dashboard" class="ico"></i><span>Tablero</span></button>
+          <button class="lateral-item" data-ir-vista="cuentas" title="Ingresos por cuenta, igual al INFORME del mes"><i data-lucide="landmark" class="ico"></i><span>Por cuenta (INFORME)</span></button>
           <button class="lateral-item" data-ir-vista="producto" title="Por producto"><i data-lucide="layers" class="ico"></i><span>Por producto</span></button>
           <button class="lateral-item" data-ir-vista="cortes" title="Cortes y fotos"><i data-lucide="camera" class="ico"></i><span>Cortes y fotos</span></button>
           <button class="lateral-item" data-ir-vista="carga" title="Carga de archivos"><i data-lucide="upload-cloud" class="ico"></i><span>Carga de archivos</span></button>
@@ -70,6 +71,7 @@
       <?!= include('html/vistas/carga'); ?>
       <?!= include('html/vistas/terrenos'); ?>
       <?!= include('html/vistas/sinid'); ?>
+      <?!= include('html/vistas/cuentas'); ?>
       </main>
     </div>
   </div>
@@ -100,6 +102,7 @@
   <?!= include('html/js/conceptos'); ?>
   <?!= include('html/js/vista-terrenos'); ?>
   <?!= include('html/js/vista-sinid'); ?>
+  <?!= include('html/js/vista-cuentas'); ?>
   <?!= include('html/js/detalle'); ?>
   <?!= include('html/js/app'); ?>
 </body>

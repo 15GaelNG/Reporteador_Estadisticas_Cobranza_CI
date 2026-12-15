@@ -94,6 +94,7 @@ function servidorFalso(modelo) {
     '    apiCobranzaDif: () => cob("COB_DIF"),\n' +
     '    apiCobranzaSinId: () => cob("COB_SINID"),\n' +
     '    apiConceptos: () => cob("COB_CONCEPTOS").catch(() => ""),\n' +
+    '    apiCuentas: () => cob("COB_CUENTAS").catch(() => ""),\n' +
     '  };\n' +
     '})();\n</script>\n';
 }

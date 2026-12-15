@@ -284,6 +284,19 @@
   .cob-1l { display: block; max-width: 235px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .cob-1l small { color: var(--color-texto-suave); font-size: var(--texto-xs); margin-left: 4px; }
   .cob-ayuda { text-decoration: underline dotted; text-underline-offset: 3px; cursor: help; white-space: nowrap; }
+  /* Ingresos por cuenta (INFORME) */
+  #app[data-vista="cuentas"] .filtros { display: none; }   /* tiene su propio selector de mes */
+  .cta-cabeza { display: flex; align-items: center; justify-content: space-between; gap: var(--esp-4); flex-wrap: wrap; }
+  .cta-casilla { display: inline-flex; align-items: center; gap: 8px; font-size: var(--texto-s); font-weight: 600; cursor: pointer; padding: 6px 12px; border: 1px solid var(--color-borde); border-radius: var(--radio-m); background: var(--color-superficie); }
+  .cta-casilla input { width: 16px; height: 16px; accent-color: var(--color-acento); }
+  .cta-casilla small { color: var(--color-texto-suave); font-weight: 500; }
+  .cta-aviso { font-size: var(--texto-s); color: var(--estado-aviso, #8a6d00); background: var(--color-acento-suave); border-radius: var(--radio-m); padding: 6px 12px; }
+  .cuentas .t-kpi-nota { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cta-tabla tr.cta-grupo td { background: var(--color-superficie-2); padding-top: 10px; }
+  .cta-sin { font-size: var(--texto-xs); color: var(--color-texto-suave); font-weight: 500; margin-left: 8px; }
+  .cta-tabla td.cta-neg { color: var(--estado-error); }
+  .cta-nota { font-size: var(--texto-xs); color: var(--color-texto-suave); margin-top: 6px; cursor: help; }
+  .cta-bloques { margin-left: auto; }
   .t-rejilla--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   @media (max-width: 1100px) { .t-rejilla--3 { grid-template-columns: minmax(0, 1fr); } }
   /* Cobranza sin saturar: notas de las cifras en un renglón (completas al pasar el mouse), paneles más ceñidos */

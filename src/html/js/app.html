@@ -4,12 +4,12 @@
 // son globales: todas las vistas los respetan.
 const App = (function () {
   const $ = (id) => document.getElementById(id);
-  const VISTAS = { resumen: VistaResumen, producto: VistaProducto, cortes: VistaCortes, carga: VistaCarga, terrenos: VistaTerrenos, sinid: VistaSinId };
-  const TITULOS = { resumen: 'Tablero', producto: 'Por producto', cortes: 'Cortes y fotos', carga: 'Carga de archivos', terrenos: 'Cumplimiento', sinid: 'Pagos sin identificar' };
+  const VISTAS = { resumen: VistaResumen, producto: VistaProducto, cortes: VistaCortes, carga: VistaCarga, terrenos: VistaTerrenos, sinid: VistaSinId, cuentas: VistaCuentas };
+  const TITULOS = { resumen: 'Tablero', producto: 'Por producto', cortes: 'Cortes y fotos', carga: 'Carga de archivos', terrenos: 'Cumplimiento', sinid: 'Pagos sin identificar', cuentas: 'Ingresos por cuenta' };
   // sección del cajón a la que pertenece cada vista (Ingresos por omisión)
   const SECCION = { terrenos: 'Cobranza', sinid: 'Cobranza' };
   // vistas que no dependen de un corte de Ingresos (no esperan ni muestran el periodo)
-  const SIN_CORTE = { cortes: true, carga: true, terrenos: true, sinid: true };
+  const SIN_CORTE = { cortes: true, carga: true, terrenos: true, sinid: true, cuentas: true };
   const movil = () => matchMedia('(max-width: 900px)').matches;
 
   function etiquetaCorte(c) {
