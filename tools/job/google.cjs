@@ -124,7 +124,16 @@ function cliente(tipo) {
     }
   }
 
-  return { hijos, info, bajar, exportar, bajarTexto, subir, propiedades, crearCarpeta, pestañas };
+  /**
+   * Escribe celdas de un Spreadsheet: datos = [{ range: "PESTAÑA!A1:B2", values: [[...]] }]. Solo con el cliente de
+   * escritura y solo para libros del sistema: quien llama debe comprobar antes que el libro cuelga de "Reporteador Estadísticas".
+   */
+  async function celdas(libroId, datos) {
+    if (tipo !== 'escritura') throw new Error('celdas() solo con el cliente de escritura');
+    return (await pedir(`https://sheets.googleapis.com/v4/spreadsheets/${libroId}/values:batchUpdate`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ valueInputOption: 'RAW', data: datos }) })).json();
+  }
+
+  return { hijos, info, bajar, exportar, bajarTexto, subir, propiedades, crearCarpeta, pestañas, celdas };
 }
 
 module.exports = { cliente };

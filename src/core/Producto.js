@@ -33,8 +33,9 @@ var Producto = (function () {
 
   var SEMILLA = [
     { ambito: 'comer', prioridad: 10, producto: 'MANTENIMIENTO', rs: 'GPH', nota: 'GPH es la empresa de mantenimiento' },
-    { ambito: 'comer', prioridad: 20, producto: 'OOAM', campos: ['obs_ci1'], regex: '^OOAM$', nota: 'Obs CI 1 = OOAM' },
-    { ambito: 'comer', prioridad: 21, producto: 'OOAM', campos: ['banco'], regex: 'OOAM', nota: 'Pago en una cuenta de OOAM' },
+    // 14-dic-2026: la etiqueta o la cuenta OOAM ya no deciden el producto. En el COMER esos pagos son de contratos de
+    // lote o casa (validado con octubre: 365 de 365); solo un contrato o proyecto de agua es OOAM.
+    { ambito: 'comer', prioridad: 19, producto: 'OOAM', campos: ['contrato', 'nombre_proyecto'], regex: 'OOAM|-OAM\\b|OAM-', nota: 'Contrato o proyecto de agua' },
     { ambito: 'comer', prioridad: 30, producto: 'MEMORIAL', campos: TEXTO_COMER, regex: 'MEMORIAL' },
     { ambito: 'comer', prioridad: 31, producto: 'MEMORIAL', campos: ['contrato'], regex: '^MM', nota: 'Contratos MM…' },
     { ambito: 'comer', prioridad: 40, producto: 'MADERAS FLEX', campos: TEXTO_COMER, regex: 'FLEX' },

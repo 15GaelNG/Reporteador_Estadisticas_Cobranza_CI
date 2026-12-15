@@ -49,6 +49,18 @@ if os.path.exists(os.path.join(carpeta, ti)):
         r['evidencia'] = (r['evidencia'] or '') + ' | Traspaso: ' + x['traspaso'] + ' (' + (x['confianza'] or '') + ') — ' + (x['evidencia'] or '')
         ti_n += 1
 
+# concepto de los no aplicados de Lotes/Casas (concepto-pendientes.py: Neodata aplicado o reglas validadas ≥80%)
+con_n = 0
+cp = f'concepto-pendientes-{mes}.csv'
+if os.path.exists(os.path.join(carpeta, cp)):
+    for x in leer(cp).iter_rows(named=True):
+        r = filas.get(llave(x['empresa'], x['poliza']))
+        if r is None or r['motor'] != 'lotes-casas': continue
+        r['concepto'] = x['concepto']
+        if 'vencimiento' in r: r['vencimiento'] = x['vencimiento'] or r.get('vencimiento')
+        r['evidencia'] = (r['evidencia'] or '') + ' | Concepto (' + (x['confianza_concepto'] or '') + '): ' + (x['evidencia_concepto'] or '')
+        con_n += 1
+
 pistas = {}
 comp = f'comparacion-lotes-memorial-ooam-{mes}.csv'
 if os.path.exists(os.path.join(carpeta, comp)):
@@ -77,7 +89,7 @@ for r in filas.values():
 u = pl.DataFrame(list(filas.values()), schema={c: pl.Utf8 for c in a.columns}).sort('empresa', 'poliza')
 u.write_csv(os.path.join(carpeta, f'propuestas-unidas-{mes}.csv'), include_bom=True)
 m = u.with_columns(pl.col('monto').cast(pl.Float64))
-print(f'{mes}: {u.height} filas, ${m["monto"].sum():,.2f} | Memorial/OOAM sin fila mía: {sin_mia} | TI aplicados: {ti_n} | correcciones: {man_n}')
+print(f'{mes}: {u.height} filas, ${m["monto"].sum():,.2f} | Memorial/OOAM sin fila mía: {sin_mia} | TI aplicados: {ti_n} | correcciones: {man_n} | conceptos Lotes/Casas: {con_n}')
 print('  motor', m.group_by('motor').len().sort('motor').rows())
 print('  confianza', m.group_by('confianza').len().sort('len', descending=True).rows())
 print('  traspaso', m.group_by('traspaso').agg(pl.len(), pl.col('monto').sum().round(2)).rows())

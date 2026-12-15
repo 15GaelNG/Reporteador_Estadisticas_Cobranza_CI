@@ -32,7 +32,10 @@ test('normalizar acepta las variantes sin acento de Neodata', () => {
 test('reglas de producto: casos conocidos', () => {
   const r = Producto.compilar();
   assert.equal(Producto.de(r, 'comer', { rs: 'GPH', obs_ci1: 'MES CORRIENTE' }), 'MANTENIMIENTO');
-  assert.equal(Producto.de(r, 'comer', { rs: 'FRO', obs_ci1: 'OOAM' }), 'OOAM');
+  // 14-dic-2026: la etiqueta OOAM del COMER ya no decide; un pago de lote en cuenta OOAM es del lote
+  assert.equal(Producto.de(r, 'comer', { rs: 'FRO', obs_ci1: 'OOAM', banco: 'BANREGIO OOAM', contrato: 'XXXQRO-PRUE-001', desc_plan: 'PLAN DE CREDITO 1' }), 'LOTES');
+  assert.equal(Producto.de(r, 'comer', { rs: 'FRO', obs_ci1: 'OOAM', contrato: 'XXXQRO-PRUE-001', desc_plan: 'PLAN DE CREDITO CASA 1' }), 'CASAS');
+  assert.equal(Producto.de(r, 'comer', { rs: 'FRO', nombre_proyecto: 'XXXQRO-TOMAS-OAM' }), 'OOAM');
   assert.equal(Producto.de(r, 'comer', { rs: 'CIB', contrato: 'MM-0012' }), 'MEMORIAL');
   assert.equal(Producto.de(r, 'comer', { rs: 'IPQ', desc_plan: 'PLAN MADERAS FLEX 60' }), 'MADERAS FLEX');
   assert.equal(Producto.de(r, 'comer', { rs: 'MPS' }), 'CASAS');
@@ -76,12 +79,26 @@ for (const mes of mesesDisponibles()) {
     if (TOTALES_OFICIALES[mes]) assert.equal(centavos(tabla.totales.neto), centavos(TOTALES_OFICIALES[mes]), 'total neto');
   });
 
+  // 14-dic-2026 (regla comer 19): los pagos del COMER con etiqueta o cuenta OOAM son de contratos de lote o casa, así
+  // que ese dinero pasa de OOAM a Lotes/Casas. Todo lo demás debe dar EXACTO lo del prototipo, y entre Lotes, Casas y
+  // OOAM la suma de cada renglón tampoco cambia: solo se movió de producto.
+  const MOVIDOS = ['LOTES', 'CASAS', 'OOAM'];
   test(`${mes}: por producto da lo mismo que el prototipo validado`, () => {
     const t = tablasDelMes(mes);
     const { hechos } = Clasifica.mes(t);
+    const esperadoMov = {}, vistos = new Set();
     for (const e of t.esperado) {
+      if (MOVIDOS.includes(e.producto)) {
+        if (!vistos.has(e.n + '|' + e.producto)) esperadoMov[e.n] = (esperadoMov[e.n] || 0) + e.monto;   // el esperado repite algunos renglones (21)
+        vistos.add(e.n + '|' + e.producto);
+        continue;
+      }
       const v = Agrega.tabla(hechos, { producto: e.producto }).filas[e.n - 1].monto;
       assert.equal(centavos(v), centavos(e.monto), `${e.n}. ${e.renglon} · ${e.producto}`);
+    }
+    for (const [n, monto] of Object.entries(esperadoMov)) {
+      const v = MOVIDOS.reduce((sum, p) => sum + Agrega.tabla(hechos, { producto: p }).filas[n - 1].monto, 0);
+      assert.equal(centavos(v), centavos(monto), `${n}. Lotes + Casas + OOAM`);
     }
   });
 
