@@ -130,6 +130,15 @@ def main():
                 a = agg[(r["empresa"], "NO APLICADOS", "SEGUROS", c, "")]
                 a[0] += float(r["monto"]); a[1] += 1
                 prop[(r["empresa"], "NO APLICADOS", "SEGUROS")] += float(r["monto"])
+        # OOAM: los cobros que Contabilidad etiqueta «OOAM» en el ERP; tipo de la descripción de la póliza (nombres del
+        # reporte de OOAM) y concepto natural de cada tipo (concepto-ooam.py)
+        oo = os.path.join(carpeta, f"concepto-ooam-{mes}.csv")
+        if os.path.exists(oo):
+            for r in pl.read_csv(oo, infer_schema_length=0).iter_rows(named=True):
+                c = r["concepto"] if r["concepto"] in CONCEPTOS else "POR REVISAR"
+                a = agg[(r["empresa"], "NO APLICADOS", "OOAM", c, r["tipo"])]
+                a[0] += float(r["monto"]); a[1] += int(r["n"])
+                prop[(r["empresa"], "NO APLICADOS", "OOAM")] += float(r["monto"])
         if ren_comer:
             SUB = {"TRASPASO INTERNO": "Vino por traspaso interno", "IDENTIFICADO DEL MES": "Identificado del mes",
                    "OOAM": "Pagado en cuenta de OOAM", "MODIFICACIÓN DE PAGOS": "Modificación de pagos"}

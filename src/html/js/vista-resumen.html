@@ -133,14 +133,13 @@ const VistaResumen = (function () {
     const conVia = !desg || sirve('via');
     if (desg && productoEje !== d.producto) { productoEje = d.producto; ejeProd = conTipos ? 'tipo' : 'via'; }
     if (ejeProd === 'tipo' && !conTipos) ejeProd = 'via';
-    if (ejeProd === 'via' && !conVia && conTipos) ejeProd = 'tipo';
     const r = Conceptos.cruce(d.c.hechos, desg, d.mes, filtro, ejeProd);
     const AYUDA = { 'Aplicado en sistema': 'Pagos aplicados en el sistema de cobranza (Comer)', 'Por aplicar (ERP)': 'Pagos que entraron al banco y no están aplicados (Encontrados y no especificados), con su concepto',
       'Traspaso interno': 'Pagos que llegaron por traspaso entre contratos o cuentas', 'Identificado del mes': 'Entró sin identificar y se aplicó el mismo mes',
       'Modificación de pagos': 'Pagos reaplicados', 'En cuenta de OOAM': 'Pagos de este producto que cayeron en una cuenta de OOAM' };
     $('t-conceptos-sub').innerHTML = (ejeProd === 'via' ? 'Cada concepto según cómo llegó el dinero.' : 'Cada concepto según lo que se pagó.') +
       (d.repartidos.length ? '' : ' <b>Este mes todavía no cuadra contra el oficial.</b>') +
-      (conTipos && conVia ? ' <span class="segmentado t-eje" role="radiogroup" aria-label="Columnas"><button role="radio" data-eje="via" aria-checked="' + (ejeProd === 'via') + '">Vía</button><button role="radio" data-eje="tipo" aria-checked="' + (ejeProd === 'tipo') + '">Tipo</button></span>' : '');
+      (conTipos ? ' <span class="segmentado t-eje" role="radiogroup" aria-label="Columnas"><button role="radio" data-eje="via" aria-checked="' + (ejeProd === 'via') + '">Vía</button><button role="radio" data-eje="tipo" aria-checked="' + (ejeProd === 'tipo') + '">Tipo</button></span>' : '');
     el.innerHTML = TablaCruce.html(
       r.filas.map((x) => Object.assign(x, { tono: x.clave === 'POR REVISAR' ? 'rojo' : null })),
       r.columnas.map((k) => ({ clave: k, nombre: k, ayuda: AYUDA[k] || k })),
