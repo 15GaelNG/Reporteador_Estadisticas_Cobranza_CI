@@ -10,7 +10,7 @@ const VistaCuentas = (function () {
   const { esc, m, pct } = Formato;
   const ORDEN_BLOQUES = ['IPQ', 'CIB', 'VME', 'FRO', 'PHC', 'VARIOS', 'GPH'];
   const NOMBRE_BLOQUE = { VME: 'VM', VARIOS: 'Varios (IID y MPS)' };
-  const CORTO = { MANTENIMIENTO: 'GPH', 'MADERAS FLEX': 'Flex', 'POR CLASIFICAR': 'Por clasif.', 'POR REVISAR': 'Por revisar' };
+  const CORTO = { MANTENIMIENTO: 'GPH', 'POR CLASIFICAR': 'Por clasif.', 'POR REVISAR': 'Por revisar' };
   const PESTANAS = [
     { clave: 'producto', nombre: 'Por producto', icono: 'layers', ayuda: 'Qué pagaron los clientes, por concepto y producto, y cómo se llega al total del INFORME.' },
     { clave: 'cuenta', nombre: 'Por cuenta', icono: 'landmark', ayuda: 'Cada cuenta del INFORME con su REPORTES y de qué se compone.' },

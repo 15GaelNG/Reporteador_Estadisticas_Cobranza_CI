@@ -108,7 +108,7 @@ const VistaResumen = (function () {
     if (d.producto === 'TODOS') {
       // vistazo general: concepto × producto en una sola tabla, todo a la vista (sin desglosables)
       // columnas en el mismo orden que la tabla «Producto» (de mayor a menor), con nombre corto para que quepa
-      const CORTO = { MANTENIMIENTO: 'GPH', 'MADERAS FLEX': 'Flex', 'POR CLASIFICAR': 'Por clasif.' };
+      const CORTO = { MANTENIMIENTO: 'GPH', 'POR CLASIFICAR': 'Por clasif.' };
       const totalDe = (k) => d.conceptos.reduce((s, x) => s + x.sub.filter((u) => u.producto === k).reduce((a, u) => a + u.monto, 0), 0);
       const prods = Producto.PRODUCTOS.filter((p) => Math.abs(totalDe(p.clave)) >= 0.005).sort((a, b) => totalDe(b.clave) - totalDe(a.clave));
       el.innerHTML = TablaCruce.html(

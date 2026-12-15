@@ -37,7 +37,8 @@ test('reglas de producto: casos conocidos', () => {
   assert.equal(Producto.de(r, 'comer', { rs: 'FRO', obs_ci1: 'OOAM', contrato: 'XXXQRO-PRUE-001', desc_plan: 'PLAN DE CREDITO CASA 1' }), 'CASAS');
   assert.equal(Producto.de(r, 'comer', { rs: 'FRO', nombre_proyecto: 'XXXQRO-TOMAS-OAM' }), 'OOAM');
   assert.equal(Producto.de(r, 'comer', { rs: 'CIB', contrato: 'MM-0012' }), 'MEMORIAL');
-  assert.equal(Producto.de(r, 'comer', { rs: 'IPQ', desc_plan: 'PLAN MADERAS FLEX 60' }), 'MADERAS FLEX');
+  assert.equal(Producto.de(r, 'comer', { rs: 'IPQ', desc_plan: 'PLAN MADERAS FLEX 60' }), 'LOTES', 'Flex ya no es producto: es modalidad del plan');
+  assert.equal(Producto.de(r, 'comer', { rs: 'IPQ', desc_plan: 'FLEX CASA 120' }), 'CASAS');
   assert.equal(Producto.de(r, 'comer', { rs: 'MPS' }), 'CASAS');
   assert.equal(Producto.de(r, 'comer', { rs: 'CIB', nombre_proyecto: 'CASCADAS' }), 'LOTES', 'CASCADAS no es CASA');
   assert.equal(Producto.de(r, 'erp', { rs: 'FRO', desc_poliza: 'DEPOSITO MMCQRO 123' }), 'MEMORIAL');
@@ -82,7 +83,8 @@ for (const mes of mesesDisponibles()) {
   // 14-dic-2026 (regla comer 19): los pagos del COMER con etiqueta o cuenta OOAM son de contratos de lote o casa, así
   // que ese dinero pasa de OOAM a Lotes/Casas. Todo lo demás debe dar EXACTO lo del prototipo, y entre Lotes, Casas y
   // OOAM la suma de cada renglón tampoco cambia: solo se movió de producto.
-  const MOVIDOS = ['LOTES', 'CASAS', 'OOAM'];
+  // 15-dic-2026: Maderas Flex dejó de ser producto (es modalidad del plan); su dinero cae en Lotes o Casas.
+  const MOVIDOS = ['LOTES', 'CASAS', 'OOAM', 'MADERAS FLEX'];
   test(`${mes}: por producto da lo mismo que el prototipo validado`, () => {
     const t = tablasDelMes(mes);
     const { hechos } = Clasifica.mes(t);
@@ -98,7 +100,7 @@ for (const mes of mesesDisponibles()) {
     }
     for (const [n, monto] of Object.entries(esperadoMov)) {
       const v = MOVIDOS.reduce((sum, p) => sum + Agrega.tabla(hechos, { producto: p }).filas[n - 1].monto, 0);
-      assert.equal(centavos(v), centavos(monto), `${n}. Lotes + Casas + OOAM`);
+      assert.equal(centavos(v), centavos(monto), `${n}. Lotes + Casas + OOAM (+ Flex)`);
     }
   });
 
