@@ -4,8 +4,8 @@
 // son globales: todas las vistas los respetan.
 const App = (function () {
   const $ = (id) => document.getElementById(id);
-  const VISTAS = { resumen: VistaResumen, reporte: VistaReporte, producto: VistaProducto, cortes: VistaCortes, carga: VistaCarga, terrenos: VistaTerrenos, sinid: VistaSinId };
-  const TITULOS = { resumen: 'Tablero', reporte: 'Reporte completo · 24 renglones', producto: 'Por producto', cortes: 'Cortes y fotos', carga: 'Carga de archivos', terrenos: 'Terrenos con 50% o más pagado', sinid: 'Pagos sin identificar' };
+  const VISTAS = { resumen: VistaResumen, producto: VistaProducto, cortes: VistaCortes, carga: VistaCarga, terrenos: VistaTerrenos, sinid: VistaSinId };
+  const TITULOS = { resumen: 'Tablero', producto: 'Por producto', cortes: 'Cortes y fotos', carga: 'Carga de archivos', terrenos: 'Terrenos con 50% o más pagado', sinid: 'Pagos sin identificar' };
   // sección del cajón a la que pertenece cada vista (Ingresos por omisión)
   const SECCION = { terrenos: 'Cobranza', sinid: 'Cobranza' };
   // vistas que no dependen de un corte de Ingresos (no esperan ni muestran el periodo)
