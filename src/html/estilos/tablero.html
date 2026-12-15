@@ -270,6 +270,16 @@
 
   .cob .pestanas-grupo { margin-top: var(--esp-2); }
   /* pestañas y, a la derecha, el switch de fecha (antes era un renglón propio arriba) */
+  .t-rejilla--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  @media (max-width: 1100px) { .t-rejilla--3 { grid-template-columns: minmax(0, 1fr); } }
+  /* Cobranza sin saturar: notas de las cifras en un renglón (completas al pasar el mouse), paneles más ceñidos */
+  .cob .t-kpi-nota { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cob .t-panel { padding: var(--esp-4); }
+  .cob-tarjeta-etiqueta { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block !important; }
+  .cob-tarjeta-etiqueta .ico { vertical-align: -3px; margin-right: 4px; }
+  .cob .tc td, .cob .tc th { padding-top: 5px; padding-bottom: 5px; }
+  .cob-tarjetas { margin-bottom: 0 !important; }
+  .cob .carpeta { gap: var(--esp-3); padding: var(--esp-3); }
   .cob-pestanas-fila { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--esp-3); flex-wrap: wrap; }
   .cob-pestanas-fila .pestanas-carpeta { min-width: 0; }
   .cob-pestanas-fila .cob-switch { align-self: center; padding-bottom: 4px; }
@@ -324,15 +334,15 @@
   .cob-pct--rojo { color: var(--semaforo-rojo); }
 
   /* escalera «¿qué tan listos están para una casa?» */
-  .cob-escalera { display: flex; flex-direction: column; gap: 4px; }
+  .cob-escalera { display: flex; flex-direction: column; gap: 0; }
   .cob-escalon { display: grid; grid-template-columns: minmax(0, 1fr) auto 56px; grid-template-areas: "n v p" "b b b"; align-items: center; gap: 2px var(--esp-3);
-    padding: 8px 10px; border: 0; border-radius: var(--radio-s); background: transparent; font: inherit; color: var(--color-texto); text-align: left; cursor: pointer; }
+    padding: 6px 10px; border: 0; border-radius: var(--radio-s); background: transparent; font: inherit; color: var(--color-texto); text-align: left; cursor: pointer; }
   button.cob-escalon:hover { background: var(--color-fondo); }
   .cob-escalon > span:first-child { grid-area: n; display: inline-flex; align-items: center; gap: 6px; font-size: var(--texto-s); }
   .cob-escalon > span:first-child .ico { width: 14px; height: 14px; color: var(--color-texto-suave); }
   .cob-escalon b { grid-area: v; font-size: var(--texto-m); }
   .cob-escalon small { grid-area: p; text-align: right; color: var(--color-texto-suave); font-size: var(--texto-xs); }
-  .cob-escalon-barra { grid-area: b; height: 8px; border-radius: 4px; background: var(--dato-rejilla); overflow: hidden; }
+  .cob-escalon-barra { grid-area: b; height: 6px; border-radius: 4px; background: var(--dato-rejilla); overflow: hidden; }
   .cob-escalon-barra > span { display: block; height: 100%; background: var(--dato-total); border-radius: 4px; }
   .cob-escalon--inicio { font-weight: 600; border-bottom: 1px solid var(--color-borde); border-radius: 0; padding-bottom: 10px; }
 }

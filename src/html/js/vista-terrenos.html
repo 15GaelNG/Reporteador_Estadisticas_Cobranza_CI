@@ -145,7 +145,8 @@ const VistaTerrenos = (function () {
 
   // ---------- piezas reutilizables ----------
   function panel(titulo, sub, cuerpo, extra) {
-    return '<article class="t-panel' + (extra || '') + '"><h2 class="t-panel-titulo">' + titulo + '</h2>' + (sub ? '<p class="t-panel-sub">' + sub + '</p>' : '') + cuerpo + '</article>';
+    // título y explicación en un mismo renglón (principio 3: sin saturar)
+    return '<article class="t-panel' + (extra || '') + '"><header class="t-panel-cabeza"><h2 class="t-panel-titulo">' + titulo + '</h2>' + (sub ? '<p class="t-panel-sub">' + sub + '</p>' : '') + '</header>' + cuerpo + '</article>';
   }
   /** Conteos por categoría como tabla (TablaCifras): items [{clave, nombre, n}]; clic filtra por k. */
   function barras(items, k, total, unidad) {
@@ -162,20 +163,21 @@ const VistaTerrenos = (function () {
       '<span class="cob-barra-cifra num">' + numero(x.n) + ' <small>' + (x.nota != null ? x.nota : pct(x.n / Math.max(1, total))) + '</small></span></button>').join('') + '</div>';
   }
   function kpi(clase, etiqueta, valor, nota, titulo) {
-    return '<div class="t-kpi t-kpi--' + clase + '"' + (titulo ? ' title="' + esc(titulo) + '"' : '') + '><span class="t-kpi-etiqueta">' + etiqueta + '</span>' +
+    // la nota va en un renglón; completa al pasar el mouse
+    return '<div class="t-kpi t-kpi--' + clase + '" title="' + esc(titulo || String(nota).replace(/<[^>]+>/g, '')) + '"><span class="t-kpi-etiqueta">' + etiqueta + '</span>' +
       '<span class="t-kpi-valor num">' + valor + '</span><span class="t-kpi-nota">' + nota + '</span></div>';
   }
   /** Tarjetas del semáforo (lotes con saldo). */
   function tarjetasSemaforo(con) {
     const tot = porGrupo(con), N = Math.max(1, con.length);
     const saldoDe = (g) => con.filter((r) => grupoDe(r) === g).reduce((s, r) => s + r.saldo, 0);
-    return '<div class="cob-tarjetas"><div class="cob-tarjeta cob-tarjeta--navy"><span class="cob-tarjeta-etiqueta"><i data-lucide="layers" class="ico"></i>Lotes que todavía deben</span>' +
-      '<span class="cob-tarjeta-valor num">' + numero(con.length) + '</span><span class="cob-tarjeta-nota">' + M(suma(con, 'saldo')) + ' de saldo insoluto</span></div>' +
+    // sin la tarjeta «Lotes que todavía deben»: repetía el Saldo insoluto de las cifras de arriba
+    return '<div class="cob-tarjetas">' +
       GRUPOS.filter((g) => g.clave !== SIN_PAGOS || tot[SIN_PAGOS]).map((g) =>
-        '<button class="cob-tarjeta cob-tarjeta--' + g.tono + (v.f.grupo === g.clave ? ' es-elegida' : '') + '" data-filtro="grupo" data-valor="' + esc(g.clave) + '" aria-pressed="' + (v.f.grupo === g.clave) + '">' +
+        '<button class="cob-tarjeta cob-tarjeta--' + g.tono + (v.f.grupo === g.clave ? ' es-elegida' : '') + '" data-filtro="grupo" data-valor="' + esc(g.clave) + '" aria-pressed="' + (v.f.grupo === g.clave) + '" title="' + esc(numero(tot[g.clave]) + ' lotes · ' + moneda(saldoDe(g.clave)) + ' de saldo insoluto') + '">' +
         '<span class="cob-tarjeta-etiqueta"><i data-lucide="' + g.icono + '" class="ico"></i>' + esc(g.clave === 'Puntual' ? 'Pagan puntual' : g.clave === SIN_PAGOS ? 'Sin pagos en 6 meses' : 'Atrasados ' + g.nota) + '</span>' +
         '<span class="cob-tarjeta-valor num">' + pct(tot[g.clave] / N) + '</span>' +
-        '<span class="cob-tarjeta-nota">' + numero(tot[g.clave]) + ' lotes · ' + M(saldoDe(g.clave)) + ' de saldo</span></button>').join('') + '</div>';
+        '<span class="cob-tarjeta-nota">' + numero(tot[g.clave]) + ' lotes</span></button>').join('') + '</div>';
   }
   /** Matriz «renglones × semáforo» con % del renglón, lotes y saldo. filas: [{nombre, lista, filtro: {k: valor}}]. */
   function matrizSemaforo(titulo, filas, total) {
@@ -245,20 +247,17 @@ const VistaTerrenos = (function () {
         return '<button class="cob-escalon" data-poner="' + esc(JSON.stringify(acum)) + '" title="Filtrar los que cumplen este paso y los anteriores"><span><i data-lucide="corner-down-right" class="ico"></i>' + esc(p.nombre) + '</span><b class="num">' + numero(quedan.length) + '</b><small>' + pct(quedan.length / Math.max(1, fs.length)) + '</small>' +
           '<span class="cob-escalon-barra"><span style="width:' + (quedan.length / Math.max(1, fs.length) * 100).toFixed(1) + '%"></span></span></button>';
       }).join('') + '</div>';
-    const plazas = {}; fs.forEach((r) => { const p = r.plaza || '(sin plaza)'; plazas[p] = (plazas[p] || 0) + 1; });
-    const itemsPlaza = Object.entries(plazas).sort((a, b) => b[1] - a[1]).map(([p, n]) => ({ clave: p, nombre: p, n }));
     return '<section class="t-kpis">' +
       kpi('neto', 'Lotes', numero(fs.length), 'Terrenos sin casa con 50% o más del capital pagado') +
       kpi('clientes', 'Clientes', numero(clientes), numero(fs.length - clientes) + ' lotes son de clientes con más de uno') +
       kpi('otros', 'Precio (capital)', M(suma(fs, 'precio')), 'Pagado ' + M(suma(fs, 'pagado')) + ' · ' + pct(suma(fs, 'pagado') / Math.max(1, suma(fs, 'precio'))), moneda(suma(fs, 'precio'))) +
       kpi('conta', 'Saldo insoluto', M(suma(fs, 'saldo')), numero(con.length) + ' lotes todavía deben; ' + numero(fs.length - con.length) + ' ya están liquidados', moneda(suma(fs, 'saldo'))) + '</section>' +
       panel('Cómo pagan los que todavía deben', 'Retraso promedio de los últimos 6 meses con fecha de ' + (v.fecha === 'dep' ? 'depósito' : 'aplicación') + '. <button class="cob-ir" data-pestana="cumplimiento">Ver el detalle <i data-lucide="arrow-right" class="ico"></i></button>', tarjetasSemaforo(con)) +
-      '<div class="t-rejilla">' +
-      panel('% pagado', 'Lotes por rango de capital pagado.', barras(R.map((x) => ({ clave: x, nombre: x, n: nR[x] })), 'rango', fs.length)) +
-      panel('Vencidas hoy', 'Mensualidades vencidas sin pagar al ' + fechaCorta(v.datos.meta.corte_ti) + ' (reporte de TI).', barras(ADEUDO.map((a) => ({ clave: a.clave, nombre: a.nombre, n: nA[a.clave] })), 'adeudo', fs.length)) +
-      '</div><div class="t-rejilla">' +
-      panel('¿Qué tan listos están para una casa?', 'Cada paso cumple también los anteriores. Clic en un paso para ver esos lotes.', escalera) +
-      panel('Por plaza', 'Lotes por plaza. <button class="cob-ir" data-pestana="plazas">Ver desarrollos <i data-lucide="arrow-right" class="ico"></i></button>', barras(itemsPlaza, 'plaza', fs.length)) +
+      // tres tablas en un renglón; «Por plaza» ya no va aquí: es la columna Total de la pestaña Plazas
+      '<div class="t-rejilla t-rejilla--3">' +
+      panel('% pagado', '', barras(R.map((x) => ({ clave: x, nombre: x, n: nR[x] })), 'rango', fs.length)) +
+      panel('Vencidas hoy', '<span title="Mensualidades vencidas sin pagar, según el reporte de TI">al ' + fechaCorta(v.datos.meta.corte_ti) + '</span>', barras(ADEUDO.map((a) => ({ clave: a.clave, nombre: a.nombre, n: nA[a.clave] })), 'adeudo', fs.length)) +
+      panel('¿Listos para una casa?', '<span title="Cada paso cumple también los anteriores. Clic en un paso para ver esos lotes.">paso a paso</span>', escalera) +
       '</div>';
   }
 
