@@ -80,6 +80,7 @@
   .tc button.tc-nombre:focus-visible { outline: 2px solid var(--color-acento); outline-offset: 2px; border-radius: 4px; }
   .tc .tc-flecha { width: 15px; height: 15px; color: var(--color-texto-suave); }
   .tc .punto { width: 9px; height: 9px; border-radius: 50%; }
+  .tc-hueco { width: 9px; flex-shrink: 0; }
   .tc-tono { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; background: var(--semaforo-gris); }
   .tc-tono--verde { background: var(--semaforo-verde); } .tc-tono--amarillo { background: var(--semaforo-amarillo); }
   .tc-tono--naranja { background: var(--semaforo-naranja); } .tc-tono--rojo { background: var(--semaforo-rojo); }
@@ -87,7 +88,9 @@
   .tc tr.es-activa td { background: var(--color-acento-suave); }
   .tc tr.es-apagado td { opacity: .45; }
   .tc tr.tc-sub td { font-size: var(--texto-xs); color: var(--color-texto-suave); background: var(--color-superficie-2); }
-  .tc tr.tc-sub td:first-child { padding-left: 40px; }
+  .tc tr.tc-sub td:first-child { padding-left: 56px; }
+  .tc tr.tc-sub[data-producto] td:first-child { box-shadow: inset 3px 0 0 var(--producto-color); }
+  .tc tr.tc-sub td.num { font-variant-numeric: tabular-nums; }
 
   /* ---------- Pestañas tipo carpeta pegadas a su contenido (componente Pestanas; como Inventario de lotes) ----------
      <div class="pestanas-grupo"><div class="pestanas-carpeta" role="tablist"></div><div class="carpeta">…</div></div>

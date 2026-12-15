@@ -41,7 +41,8 @@ const VistaResumen = (function () {
       const r = Renglones.de(h.renglon);
       if (r && ((r.n >= 1 && r.n <= 13) || r.n === 17)) porProducto[h.producto] = (porProducto[h.producto] || 0) + (Number(h.monto) || 0);
     });
-    const conceptos = Conceptos.lista(c.hechos, desg, mes, { rs, producto });
+    // en «Todos» es un vistazo general: cada concepto se abre por producto; en un producto, por su detalle
+    const conceptos = Conceptos.lista(c.hechos, desg, mes, { rs, producto, sub: producto === 'TODOS' ? 'producto' : 'detalle' });
     return { c, rs, producto, tabla, g, grupos, repartidos, mes, conceptos, neto: tabla.totales.neto, porProducto };
   }
 
@@ -135,9 +136,9 @@ const VistaResumen = (function () {
     const titulo = d.producto === 'TODOS' ? '¿Qué pagaron los clientes?' : '¿Qué se pagó en ' + nombreP(d.producto) + '?';
     $('t-conceptos-titulo').textContent = titulo;
     $('t-conceptos-sub').innerHTML = (d.producto === 'TODOS' ? 'Todos los productos. Clic en un producto (arriba o en la tabla) para ver solo el suyo. ' : '') +
-      'Clic en un concepto para ver de dónde sale.' + (d.repartidos.length ? '' : ' <b>Este mes todavía no cuadra contra el oficial</b>: los no aplicados y no especificados se muestran como su propio renglón.');
+(d.producto === 'TODOS' ? 'Clic en un concepto para ver cuánto le toca a cada producto.' : 'Clic en un concepto para ver de dónde sale.') + (d.repartidos.length ? '' : ' <b>Este mes todavía no cuadra contra el oficial</b>: los no aplicados y no especificados se muestran como su propio renglón.');
     const filas = d.conceptos.map((x) => ({ clave: x.concepto, nombre: x.nombre, valor: x.monto, tono: x.concepto === 'POR REVISAR' ? 'rojo' : null,
-      attrs: 'data-concepto="' + esc(x.concepto) + '"', sub: x.sub.map((s) => ({ nombre: s.nombre, valor: s.monto })) }));
+      attrs: 'data-concepto="' + esc(x.concepto) + '"', sub: x.sub.map((s) => ({ nombre: s.nombre, valor: s.monto, producto: s.producto })) }));
     el.innerHTML = TablaCifras.html(filas, { titulo: 'Concepto', formato: m, total: 'Total pagos de clientes', abierta: abierto });
     el.querySelectorAll('[data-concepto]').forEach((b) => { b.onclick = () => { abierto = abierto === b.dataset.concepto ? null : b.dataset.concepto; porConcepto(d); UI.iconos(); }; });
     UI.iconos();

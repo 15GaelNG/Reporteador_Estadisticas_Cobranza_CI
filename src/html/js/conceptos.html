@@ -30,8 +30,9 @@ const Conceptos = (function () {
   const nombre = (c) => NOMBRE[c] || c.charAt(0) + c.slice(1).toLowerCase();
 
   /**
-   * Conceptos de un mes con filtro { rs, producto } (TODAS / TODOS = sin filtro).
-   * Regresa [{ concepto, nombre, monto, n, sub: [{ nombre, monto }] }] en el orden fijo. Si el mes no está en
+   * Conceptos de un mes con filtro { rs, producto, sub } (TODAS / TODOS = sin filtro).
+   * sub: 'detalle' (por omisión: de dónde sale, p. ej. urna o mausoleo) o 'producto' (vistazo general: solo por producto).
+   * Regresa [{ concepto, nombre, monto, n, sub: [{ nombre, monto, producto? }] }] en el orden fijo. Si el mes no está en
    * COB_CONCEPTOS, 13 y 17 salen como su propio renglón (como siempre).
    */
   function lista(hechos, d, mes, filtro) {
@@ -43,6 +44,7 @@ const Conceptos = (function () {
       x.sub.set(sub, (x.sub.get(sub) || 0) + monto);
       acc.set(c, x);
     };
+    const porProd = filtro.sub === 'producto';
     const conDesglose = hay(d, mes);
     // renglones que COB_CONCEPTOS ya trae repartidos en ese mes (13, 17 y, si hay, 11 traspaso interno y 12 identificado)
     const fuera = new Set(conDesglose ? ((d.meta.repartidos || {})[mes] || ['NO APLICADOS', 'NO ESPECIFICADOS']) : []);
@@ -50,13 +52,13 @@ const Conceptos = (function () {
       if (!pasa(h.rs, h.producto)) return;
       const r = Renglones.de(h.renglon);
       if (!r || fuera.has(r.clave)) return;
-      if (r.n >= 1 && r.n <= 12) sumar(r.clave, DEL_SISTEMA, Number(h.monto) || 0, h.n);
-      else if (!conDesglose && (r.n === 13 || r.n === 17)) sumar(r.clave, PEND_ERP, Number(h.monto) || 0, h.n);
+      if (r.n >= 1 && r.n <= 12) sumar(r.clave, porProd ? h.producto : DEL_SISTEMA, Number(h.monto) || 0, h.n);
+      else if (!conDesglose && (r.n === 13 || r.n === 17)) sumar(r.clave, porProd ? h.producto : PEND_ERP, Number(h.monto) || 0, h.n);
     });
-    if (conDesglose) d.filas.forEach((f) => { if (f.mes === mes && pasa(f.rs, f.producto)) sumar(f.concepto, f.subconcepto || PEND_ERP, Number(f.monto) || 0, f.n); });
+    if (conDesglose) d.filas.forEach((f) => { if (f.mes === mes && pasa(f.rs, f.producto)) sumar(f.concepto, porProd ? f.producto : (f.subconcepto || PEND_ERP), Number(f.monto) || 0, f.n); });
     const pos = (c) => { const i = ORDEN.indexOf(c); return i < 0 ? 99 : i; };
     return Array.from(acc.values()).filter((x) => Math.abs(x.monto) >= 0.005).sort((a, b) => pos(a.concepto) - pos(b.concepto))
-      .map((x) => Object.assign(x, { sub: Array.from(x.sub, ([nombre, monto]) => ({ nombre, monto })).filter((s) => Math.abs(s.monto) >= 0.005).sort((a, b) => b.monto - a.monto) }));
+      .map((x) => Object.assign(x, { sub: Array.from(x.sub, ([k, monto]) => (porProd ? { nombre: Producto.info(k).nombre, producto: k, monto } : { nombre: k, monto })).filter((s) => Math.abs(s.monto) >= 0.005).sort((a, b) => b.monto - a.monto) }));
   }
 
   /** Renglones que en un mes con desglose ya no se muestran sueltos (su dinero está en su producto y concepto). */
