@@ -13,7 +13,7 @@ const App = (function () {
   const movil = () => matchMedia('(max-width: 900px)').matches;
 
   function etiquetaCorte(c) {
-    return Formato.mesCorto(c.mes) + (c.tipo === 'foto' ? ' · foto ' + Formato.fechaHora(c.fecha) : ' · en vivo');
+    return Formato.mesCorto(c.mes) + (c.tipo === 'foto' ? ' · foto ' + Formato.fechaHora(c.fecha) : '');
   }
 
   function pintarFiltros(est) {

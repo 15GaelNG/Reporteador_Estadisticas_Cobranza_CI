@@ -96,6 +96,9 @@
   .filtro select { border: 0; background: transparent; padding: 0 2px 0 0; font-size: var(--texto-s); font-weight: 600;
     color: var(--color-texto); max-width: 220px; cursor: pointer; }
   .filtro select:focus { outline: none; }
+  /* las listas nativas de los select siguen el tema (en oscuro salían blancas con texto claro) */
+  :root[data-theme="dark"] { color-scheme: dark; }
+  select option { background: var(--color-superficie); color: var(--color-texto); }
 
   .superior-acciones { margin-left: auto; display: flex; align-items: center; gap: var(--esp-2); min-width: 0; }
   .superior-estado { color: var(--color-texto-suave); font-size: var(--texto-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-right: var(--esp-2); }
