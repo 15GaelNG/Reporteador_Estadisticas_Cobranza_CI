@@ -22,7 +22,7 @@
   .t-eje button { min-height: 26px; }
   /* el aire de los renglones lo calcula VistaResumen.aire() con el espacio libre de la pantalla (2–12 px) */
   [data-vista="resumen"] .tabla-reporte.tx td, [data-vista="resumen"] .tabla-reporte.tx th { padding-top: var(--tx-aire, 4px); padding-bottom: var(--tx-aire, 4px); }
-  .tablero { display: flex; flex-direction: column; gap: var(--esp-5); max-width: 1280px; margin: 0 auto; padding-bottom: var(--esp-8); }
+  .tablero { display: flex; flex-direction: column; gap: var(--esp-5); padding-bottom: var(--esp-8); }
   .tablero b { font-weight: 700; }
 
 
@@ -170,7 +170,7 @@
   .cob-tabla td.izq { white-space: normal; }
   .cob-tabla td:first-child { min-width: 170px; }
   .cob-lote { white-space: normal; text-align: left; }
-  .cob-panel-angosto .cob-barras { max-width: 860px; }
+
   .cob-lote { border: 0; background: none; padding: 0; font: inherit; font-weight: 600; color: var(--color-primario-texto); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
   .cob-paginas { display: flex; justify-content: center; align-items: center; gap: var(--esp-3); }
   .cob-paginas:empty { display: none; }
