@@ -196,8 +196,8 @@
   @keyframes entrar { from { transform: translateY(8px); opacity: 0; } }
 
   /* ---------- Selector segmentado ---------- */
-  .segmentado { display: inline-flex; border: 1px solid var(--color-borde-fuerte); border-radius: var(--radio-m); overflow: hidden; background: var(--color-superficie); }
-  .segmentado button { border: 0; background: transparent; padding: 0 var(--esp-3); min-height: 34px; font-size: var(--texto-xs); font-weight: 600; color: var(--color-texto-suave); cursor: pointer; }
+  .segmentado { display: inline-flex; border: 1px solid var(--color-borde-fuerte); border-radius: var(--radio-m); overflow-x: auto; scrollbar-width: none; max-width: 100%; background: var(--color-superficie); }
+  .segmentado button { border: 0; background: transparent; padding: 0 var(--esp-3); min-height: 34px; font-size: var(--texto-xs); font-weight: 600; color: var(--color-texto-suave); cursor: pointer; white-space: nowrap; flex-shrink: 0; }
   .segmentado button[aria-pressed="true"] { background: var(--color-primario); color: var(--color-sobre-primario); }
 
   .ico { width: 18px; height: 18px; stroke-width: 2; vertical-align: middle; }

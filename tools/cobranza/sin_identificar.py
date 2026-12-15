@@ -120,7 +120,7 @@ def main():
     resumen = {m: {"pagos": int(t.filter(pl.col("mes") == m).height), "monto": round(float(t.filter(pl.col("mes") == m)["monto"].sum()), 2)} for m in meses}
     datos = {c: t[c].to_list() for c in COLS}
     obj = {"esquema": ESQUEMA, "meta": {"meses": meses, "resumen": resumen,
-                                        "fuentes": "ERP (Hoja1) · libros de bancos de Admon · NeoData (depósitos y catálogo) · CRM Casas · GPH Memorial · reporte de lotes de TI"},
+                                        "fuentes": "ERP · libros de bancos de Admon · NeoData (depósitos y catálogo) · CRM Casas · GPH Memorial · reporte de lotes de TI"},
            "cols": COLS, "datos": datos}
     destino = os.path.join(conf["salida"], "COB_SINID.b64")
     txt = empacar(obj)

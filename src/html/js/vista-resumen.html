@@ -4,7 +4,7 @@
 //   3. de qué producto y en qué empresa   4. de dónde sale el neto (grupos → renglones → movimientos)
 //   5. ¿es confiable?
 // Filtros: el producto (pestañas) y la empresa (arriba) aplican a todo. Nunca compara contra otro mes.
-// Cifras en millones con 1 decimal (Formato.m); el monto exacto va en title/tooltip.
+// Cifras con Formato.m (completas o resumidas según Formato.CIFRAS).
 const VistaResumen = (function () {
   const $ = (id) => document.getElementById(id);
   const { esc, moneda, m, pct } = Formato;

@@ -5,14 +5,18 @@ const Formato = (function () {
   const MXN0 = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', maximumFractionDigits: 0 });
   const NUM = new Intl.NumberFormat('es-MX', { maximumFractionDigits: 0 });
   const PCT = new Intl.NumberFormat('es-MX', { style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  // CONFIGURACIÓN GLOBAL de cifras (15-dic-2026): 'completas' = "$448,140,369.79" en todo el sistema
+  // (KPIs, barras, tablas, gráficas); 'resumidas' = "$448.1 M" / "$12.3 mil". Cambiar aquí cambia todas las vistas.
+  const CIFRAS = 'completas';
   const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 
   function esc(v) {
     return String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   }
   function moneda(v) { return MXN.format(Number(v) || 0); }
-  // Millones con un decimal para KPIs y gráficas: "$551.96 M"
+  // Cifra de KPIs y gráficas: completa (CIFRAS) o en millones con dos decimales ("$551.96 M")
   function millones(v) {
+    if (CIFRAS === 'completas') return moneda(v);
     const n = Number(v) || 0;
     if (Math.abs(n) >= 1e6) return '$' + (n / 1e6).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' M';
     if (Math.abs(n) >= 1e3) return '$' + (n / 1e3).toLocaleString('es-MX', { maximumFractionDigits: 1 }) + ' mil';
@@ -20,6 +24,7 @@ const Formato = (function () {
   }
   // Formato único del tablero: millones con 1 decimal ("$448.1 M"); lo menor a 0.05 M se dice así, no en "mil"
   function m(v) {
+    if (CIFRAS === 'completas') return moneda(v);
     const n = Number(v) || 0, a = Math.abs(n), s = n < 0 ? '−' : '';
     if (a < 0.005) return '$0';
     if (a < 5e4) return '<$0.1 M'; // sin signo: la flecha o el contexto dicen la dirección
@@ -35,6 +40,8 @@ const Formato = (function () {
     const d = Math.round(min / 1440);
     return d < 45 ? 'hace ' + d + (d === 1 ? ' día' : ' días') : fechaHora(iso).split(' ').slice(0, 3).join(' ');
   }
+  // Etiqueta del eje de una gráfica: "$80,000,000" (completas) o "80" (millones)
+  function eje(v) { return CIFRAS === 'completas' ? MXN0.format(Number(v) || 0) : ((Number(v) || 0) / 1e6).toLocaleString('es-MX', { maximumFractionDigits: 0 }); }
   function numero(v) { return NUM.format(Number(v) || 0); }
   function pct(v) { return isFinite(v) ? PCT.format(v) : '—'; }
   function mes(aaaamm) {
@@ -53,6 +60,6 @@ const Formato = (function () {
     if (Math.abs(d) < 0.005) return { texto: 'sin cambio', clase: 'delta--igual', valor: 0 };
     return { texto: (d > 0 ? '+' : '−') + millones(Math.abs(d)), clase: d > 0 ? 'delta--sube' : 'delta--baja', valor: d };
   }
-  return { esc, moneda, millones, m, hace, numero, pct, mes, mesCorto, fechaHora, delta };
+  return { CIFRAS, esc, moneda, millones, m, eje, hace, numero, pct, mes, mesCorto, fechaHora, delta };
 })();
 </script>

@@ -272,7 +272,7 @@ const VistaTerrenos = (function () {
     return panel('Semáforo de cumplimiento', 'Lotes que todavía deben, por su retraso promedio entre el vencimiento de cada mensualidad pagada y la fecha de ' + (v.fecha === 'dep' ? 'depósito' : 'aplicación') +
         ' (vencimientos del ' + fechaCorta(m.ventana_desde) + ' al ' + fechaCorta(m.corte_neodata) + '). Clic en una tarjeta o celda para filtrar.', tarjetasSemaforo(con) +
         matrizSemaforo('Cuánto ha pagado', niveles.map((x) => ({ nombre: 'Pagó ' + x, lista: con.filter((r) => r.rango === x), filtro: { rango: x } })), total) +
-        '<p class="cob-nota">% sobre los lotes de cada renglón; saldo en millones de pesos. Se clasifica la costumbre de pago, no si hoy está al corriente: un lote puntual puede tener mensualidades vencidas.' +
+        '<p class="cob-nota">% sobre los lotes de cada renglón; saldo en pesos. Se clasifica la costumbre de pago, no si hoy está al corriente: un lote puntual puede tener mensualidades vencidas.' +
         (liq ? ' No entran ' + numero(liq) + ' lotes liquidados (ya no tienen mensualidades).' : '') + '</p>') +
       panel('Retraso promedio, en días', numero(conRetraso.length) + ' lotes con mensualidades pagadas en la ventana' + (mediana != null ? ' · la mitad paga a ' + dias(Math.round(mediana)) + ' días o menos' : '') + '.',
         barras(RETRASO.map((b) => ({ clave: b.clave, nombre: b.nombre, n: nRet[b.clave], tono: b.tono })), 'retraso', conRetraso.length), ' cob-panel-angosto') +

@@ -29,7 +29,7 @@ const Graficas = (function () {
     };
   }
   const ejeValor = (extra) => Object.assign({
-    type: 'value', axisLabel: { color: css('--dato-eje'), formatter: (v) => (v / 1e6).toLocaleString('es-MX', { maximumFractionDigits: 0 }) },
+    type: 'value', axisLabel: { color: css('--dato-eje'), formatter: (v) => Formato.eje(v) },
     splitLine: { lineStyle: { color: css('--dato-rejilla') } }, axisLine: { show: false }, axisTick: { show: false },
   }, extra || {});
   const ejeCategoria = (datos, extra) => Object.assign({
@@ -65,14 +65,17 @@ const Graficas = (function () {
   function barrasV(el, items, alClic) {
     const g = instancia(el);
     if (!g) return;
+    // cifras completas no caben acostadas sobre barras angostas: van paradas encima de cada barra
+    const parada = Formato.CIFRAS === 'completas';
     g.setOption(Object.assign(base(), {
-      grid: { left: 8, right: 8, top: 28, bottom: 4, containLabel: true },
+      grid: { left: 8, right: 8, top: parada ? 104 : 28, bottom: 4, containLabel: true },
       xAxis: ejeCategoria(items.map((x) => x.nombre), { axisLabel: { color: css('--color-texto'), fontSize: 12, fontWeight: 600 } }),
       yAxis: ejeValor({ axisLabel: { show: false } }),
       tooltip: Object.assign(base().tooltip, { trigger: 'item', formatter: (p) => '<b>' + Formato.esc(items[p.dataIndex].nombre) + '</b><br>' + Formato.moneda(p.value) }),
       series: [{ type: 'bar', barMaxWidth: 56, cursor: alClic ? 'pointer' : 'default',
         data: items.map((x) => ({ value: x.valor, itemStyle: { color: colorDe(x, css('--dato-total')), borderRadius: x.valor >= 0 ? [4, 4, 0, 0] : [0, 0, 4, 4] } })),
-        label: { show: true, position: 'top', color: css('--color-texto'), fontWeight: 600, fontSize: 12, formatter: (p) => Formato.m(p.value) } }],
+        label: Object.assign({ show: true, position: 'top', color: css('--color-texto'), fontWeight: 600, fontSize: 12, formatter: (p) => Formato.m(p.value) },
+          parada ? { rotate: 90, align: 'left', verticalAlign: 'middle', distance: 6 } : {}) }],
     }), true);
     alClicar(g, items, alClic);
   }
