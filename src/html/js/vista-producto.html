@@ -13,12 +13,11 @@ const VistaProducto = (function () {
     const filtro = { producto, rs: est.rs };
 
     const totalMes = Agrega.tabla(hechos, { rs: est.rs }).totales.neto;
-    $('prod-pestanas').innerHTML = [{ clave: 'TODOS', nombre: 'Todos' }].concat(presentes).map((p) => {
-      const neto = p.clave === 'TODOS' ? totalMes : Agrega.tabla(hechos, { producto: p.clave, rs: est.rs }).totales.neto;
-      return '<button class="pestana" role="tab" data-producto="' + esc(p.clave) + '" aria-selected="' + (p.clave === producto) + '">' +
-        (p.clave === 'TODOS' ? '' : '<span class="punto"></span>') + esc(p.nombre) + ' <span class="num">' + millones(neto) + '</span></button>';
-    }).join('');
-    $('prod-pestanas').querySelectorAll('.pestana').forEach((b) => b.addEventListener('click', () => Estado.cambiar({ producto: b.dataset.producto })));
+    const items = [{ clave: 'TODOS', nombre: 'Todos' }].concat(presentes).map((p) => ({
+      clave: p.clave, nombre: p.nombre, icono: p.clave === 'TODOS' ? 'layout-grid' : null, producto: p.clave === 'TODOS' ? null : p.clave,
+      nota: millones(p.clave === 'TODOS' ? totalMes : Agrega.tabla(hechos, { producto: p.clave, rs: est.rs }).totales.neto),
+    }));
+    Pestanas.pintar($('prod-pestanas'), items, producto, (k) => Estado.cambiar({ producto: k }), { prefijo: 'prod-tab-', panel: $('prod-carpeta') });
 
 
     const info = producto === 'TODOS' ? { nombre: 'Todos los productos' } : Producto.info(producto);

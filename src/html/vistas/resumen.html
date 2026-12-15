@@ -1,11 +1,13 @@
 <!--
   Tablero: UN mes, una pantalla, una historia (no compara meses).
-  Ceja del corte → 4 cifras → por producto y por empresa → conceptos → el desglose
+  Pestañas de producto (componente Pestanas) → ceja del corte → 4 cifras → por producto y por empresa → conceptos → el desglose
   Las pestañas de producto y la empresa de arriba filtran todo.
 -->
 <section class="vista tablero" data-vista="resumen" hidden>
 
-  <div class="pestanas pestanas-prod" id="t-pestanas" role="tablist" aria-label="Producto"></div>
+  <div class="pestanas-grupo">
+  <div class="pestanas-carpeta" id="t-pestanas" role="tablist" aria-label="Producto"></div>
+  <div class="carpeta" id="t-carpeta" role="tabpanel">
 
   <header class="t-cabeza">
     <p class="t-ceja" id="t-ceja"></p>
@@ -42,4 +44,6 @@
     <button class="boton boton--secundario" data-ir-vista="reporte"><i data-lucide="table-2" class="ico"></i>Reporte completo (24 renglones)</button>
     <button class="boton boton--secundario" data-ir-vista="cortes"><i data-lucide="camera" class="ico"></i>Cortes y fotos</button>
   </nav>
+  </div>
+  </div>
 </section>

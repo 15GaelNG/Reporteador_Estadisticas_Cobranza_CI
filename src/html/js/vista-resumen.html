@@ -65,10 +65,8 @@ const VistaResumen = (function () {
     const porClasificar = Agrega.tabla(d.c.hechos, { rs: d.rs, producto: 'POR CLASIFICAR' }).totales.neto;
     if (Math.abs(porClasificar) > 0.5 && !lista.includes('POR CLASIFICAR')) lista.push('POR CLASIFICAR');
     // sin montos en la pestaña: las cifras viven abajo (una sola versión de cada número en pantalla)
-    $('t-pestanas').innerHTML = [['TODOS', 'Todos']].concat(lista.map((k) => [k, nombreP(k)]))
-      .map(([k, n]) => '<button class="pestana" role="tab" data-producto="' + esc(k) + '" aria-selected="' + (d.producto === k) + '">' +
-        (k === 'TODOS' ? '' : '<span class="punto"></span>') + esc(n) + '</button>').join('');
-    $('t-pestanas').querySelectorAll('[data-producto]').forEach((b) => { b.onclick = () => Estado.cambiar({ producto: b.dataset.producto }); });
+    const items = [{ clave: 'TODOS', nombre: 'Todos', icono: 'layout-grid' }].concat(lista.map((k) => ({ clave: k, nombre: nombreP(k), producto: k })));
+    Pestanas.pintar($('t-pestanas'), items, d.producto, (k) => Estado.cambiar({ producto: k }), { prefijo: 't-tab-', panel: $('t-carpeta') });
   }
 
   // ---------- ceja: mes, corte y filtros ----------

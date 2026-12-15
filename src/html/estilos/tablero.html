@@ -5,12 +5,10 @@
   el color de cada producto solo donde se habla de ese producto. Sin animaciones de "show".
 */
 @layer vistas {
+  .tablero > .carpeta { gap: var(--esp-5); }
   .tablero { display: flex; flex-direction: column; gap: var(--esp-5); max-width: 1280px; margin: 0 auto; padding-bottom: var(--esp-8); }
   .tablero b { font-weight: 700; }
 
-  /* pestañas de producto */
-  .pestanas-prod { margin-bottom: 0; }
-  .pestanas-prod .punto { width: 8px; height: 8px; border-radius: 50%; }
 
   /* la idea del mes */
   .t-cabeza { display: flex; flex-direction: column; gap: var(--esp-2); }
@@ -286,16 +284,7 @@
   .cob-busca.on input { color: var(--cob-sel-txt); }
 
 
-  /* Pestañas tipo carpeta, pegadas a su contenido */
-  .cob-pestanas { display: flex; align-items: flex-end; gap: 4px; margin: var(--esp-5) 0 -1px; padding-left: 2px; position: relative; z-index: 1; overflow-x: auto; scrollbar-width: none; }
-  .cob-pestanas .pestana { display: inline-flex; align-items: center; gap: 9px; padding: 11px 22px 12px; border: 1px solid var(--cob-linea); border-bottom: 0; border-radius: 14px 14px 0 0;
-    background: var(--cob-ctl-bg); color: var(--cob-ctl-txt); font: inherit; font-weight: 700; font-size: 14.5px; cursor: pointer; white-space: nowrap; }
-  .cob-pestanas .pestana .ico { width: 18px; height: 18px; color: var(--cob-oro); }
-  .cob-pestanas .pestana:hover { background: var(--cob-ctl-hover); }
-  .cob-pestanas .pestana[aria-selected="true"] { background: var(--cob-panel-2); color: var(--color-texto); box-shadow: inset 0 3px 0 var(--cob-oro-vivo); padding-bottom: 13px; cursor: default; }
-  .cob-pestanas .pestana[aria-selected="true"] .ico { color: var(--color-texto); }
-  .cob-pestanas .pestana:focus-visible { outline: 2px solid var(--cob-oro-vivo); outline-offset: -2px; }
-  .cob-carpeta { display: flex; flex-direction: column; gap: var(--esp-4); padding: var(--esp-4); border: 1px solid var(--cob-linea); border-radius: 0 16px 16px 16px; background: var(--cob-panel-2); }
+  .cob .pestanas-grupo { margin-top: var(--esp-5); }
 
   /* Cifras unidas (como los KPI del Inventario) y tablas con encabezado marino */
   .cob .t-kpis { gap: 1px; background: var(--cob-linea); border: 1px solid var(--cob-linea); border-radius: 16px; overflow: hidden; }
@@ -324,8 +313,6 @@
     .cob-fg-pie { flex-direction: row; justify-content: space-between; border-left: 0; border-top: 1px solid var(--cob-linea); }
     .cob-conteo { flex-direction: row; align-items: baseline; gap: 6px; }
     .cob-busca input { width: 150px; }
-    .cob-carpeta { padding: var(--esp-3); }
-    .cob-pestanas .pestana { padding: 10px 14px 11px; font-size: 13.5px; }
   }
   .cob-guia { font-size: var(--texto-s); color: var(--color-texto-suave); display: flex; gap: 8px; align-items: flex-start; }
   .cob-guia::before { content: "i"; flex-shrink: 0; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 700; font-style: italic;

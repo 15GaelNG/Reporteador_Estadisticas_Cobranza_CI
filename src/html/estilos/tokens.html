@@ -200,5 +200,15 @@
   [data-producto="MANTENIMIENTO"] { --producto-color: var(--producto-mantenimiento); }
   [data-producto="POR CLASIFICAR"] { --producto-color: var(--producto-pendiente); }
   [data-producto="TODOS"] { --producto-color: var(--color-acento); }
+
+  /* Pestañas tipo carpeta (componente Pestanas): mismos colores en todas las vistas */
+  :root {
+    --carpeta-linea: #D5DDE3; --carpeta-pestana: #E2EAF0; --carpeta-pestana-hover: #D2DEE7; --carpeta-texto: #06263A;
+    --carpeta-icono: #8C7850; --carpeta-acento: #B4A169; --carpeta-fondo: #F2F5F8;
+  }
+  :root[data-theme="dark"] {
+    --carpeta-linea: var(--color-borde); --carpeta-pestana: #1d3a49; --carpeta-pestana-hover: #24485a; --carpeta-texto: #EEF2F4;
+    --carpeta-icono: #C9B67E; --carpeta-acento: #B4A169; --carpeta-fondo: var(--color-superficie-2);
+  }
 }
 </style>

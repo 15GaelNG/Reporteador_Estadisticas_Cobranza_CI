@@ -506,9 +506,7 @@ const VistaTerrenos = (function () {
 
   // ---------- pestañas y pintado ----------
   function pestanas() {
-    $('cob-pestanas').innerHTML = PESTANAS.map((p) => '<button class="pestana" role="tab" id="cob-tab-' + p.clave + '" data-pestana="' + p.clave + '" aria-selected="' + (p.clave === v.pestana) + '" tabindex="' + (p.clave === v.pestana ? 0 : -1) + '">' +
-      '<i data-lucide="' + p.icono + '" class="ico"></i>' + esc(p.nombre) + '</button>').join('');
-    $('cob-panel').setAttribute('aria-labelledby', 'cob-tab-' + v.pestana);
+    Pestanas.pintar($('cob-pestanas'), PESTANAS, v.pestana, irA, { prefijo: 'cob-tab-', panel: $('cob-panel') });
   }
   function irA(clave) {
     v.pestana = clave;
@@ -574,14 +572,6 @@ const VistaTerrenos = (function () {
         return pintarTodo();
       }
       if (b.dataset.pagina) { v.tablas[b.dataset.tabla].pagina = Number(b.dataset.pagina); pintarTodo(); b.closest('.t-panel') && $('cob-panel').scrollIntoView({ block: 'start' }); }
-    });
-    // flechas izquierda/derecha entre pestañas
-    $('cob-pestanas').addEventListener('keydown', (e) => {
-      if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
-      const i = PESTANAS.findIndex((p) => p.clave === v.pestana);
-      const j = (i + (e.key === 'ArrowRight' ? 1 : PESTANAS.length - 1)) % PESTANAS.length;
-      irA(PESTANAS[j].clave);
-      $('cob-tab-' + PESTANAS[j].clave).focus();
     });
   }
 

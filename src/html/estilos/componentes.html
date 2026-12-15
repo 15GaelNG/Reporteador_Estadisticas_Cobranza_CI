@@ -71,6 +71,25 @@
   .pestana[aria-selected="true"] { color: var(--color-texto); font-weight: 600; border-bottom-color: var(--producto-color, var(--color-acento)); }
   .pestana .num { font-size: var(--texto-xs); color: var(--color-texto-suave); font-weight: 500; }
 
+  /* ---------- Pestañas tipo carpeta pegadas a su contenido (componente Pestanas; como Inventario de lotes) ----------
+     <div class="pestanas-grupo"><div class="pestanas-carpeta" role="tablist"></div><div class="carpeta">…</div></div>
+     (el grupo las mantiene pegadas aunque la vista ponga espacio entre sus bloques) */
+  .pestanas-grupo { display: block; min-width: 0; }
+  .pestanas-carpeta { display: flex; align-items: flex-end; gap: 4px; margin: 0 0 -1px; padding-left: 2px; position: relative; z-index: 1; overflow-x: auto; scrollbar-width: none; }
+  .pestanas-carpeta .pestana { display: inline-flex; align-items: center; gap: 9px; padding: 11px 22px 12px; margin: 0; border: 1px solid var(--carpeta-linea); border-bottom: 0; border-radius: 14px 14px 0 0;
+    background: var(--carpeta-pestana); color: var(--carpeta-texto); font: inherit; font-weight: 700; font-size: 14.5px; cursor: pointer; white-space: nowrap; }
+  .pestanas-carpeta .pestana .ico { width: 18px; height: 18px; color: var(--carpeta-icono); }
+  .pestanas-carpeta .pestana .punto { width: 9px; height: 9px; border-radius: 50%; }
+  .pestanas-carpeta .pestana:hover { background: var(--carpeta-pestana-hover); }
+  .pestanas-carpeta .pestana[aria-selected="true"] { background: var(--carpeta-fondo); color: var(--color-texto); box-shadow: inset 0 3px 0 var(--carpeta-acento); padding-bottom: 13px; cursor: default; }
+  .pestanas-carpeta .pestana[aria-selected="true"] .ico { color: var(--color-texto); }
+  .pestanas-carpeta .pestana:focus-visible { outline: 2px solid var(--carpeta-acento); outline-offset: -2px; }
+  .carpeta { display: flex; flex-direction: column; gap: var(--esp-4); padding: var(--esp-4); border: 1px solid var(--carpeta-linea); border-radius: 0 16px 16px 16px; background: var(--carpeta-fondo); }
+  @media (max-width: 900px) {
+    .carpeta { padding: var(--esp-3); }
+    .pestanas-carpeta .pestana { padding: 10px 14px 11px; font-size: 13.5px; }
+  }
+
   /* ---------- Punto de color (identidad de producto; siempre junto a su nombre) ---------- */
   .punto { width: 10px; height: 10px; border-radius: 3px; background: var(--producto-color, var(--serie-neutra)); flex-shrink: 0; display: inline-block; }
 

@@ -62,4 +62,39 @@ const UI = (function () {
 
   return { kpi, estadoCorte, tonoDiferencia, etiquetaTono, productosPresentes, opciones, empresas, avisar, iconos, esqueleto };
 })();
+
+/**
+ * Pestanas: pestañas tipo carpeta pegadas a su contenido, las mismas en todas las vistas.
+ *   HTML: <div class="pestanas-carpeta" id="x" role="tablist" aria-label="…"></div><div class="carpeta">…</div>
+ *   Pestanas.pintar(cont, items, activa, alCambiar, { prefijo, panel })
+ *     items: [{ clave, nombre, icono? (lucide), producto? (punto del color del producto), nota? (cifra chica al lado) }]
+ *     alCambiar(clave): al hacer clic o con las flechas ←/→ (luego regresa el foco a la pestaña nueva).
+ *     prefijo: id de cada pestaña = prefijo + clave; panel: el tabpanel que se liga con aria-labelledby.
+ */
+const Pestanas = (function () {
+  const { esc } = Formato;
+  function pintar(cont, items, activa, alCambiar, o) {
+    o = o || {};
+    const id = (k) => (o.prefijo ? ' id="' + esc(o.prefijo + k) + '"' : '');
+    cont.innerHTML = items.map((p) => {
+      const sel = p.clave === activa;
+      return '<button class="pestana" role="tab"' + id(p.clave) + ' data-pestana="' + esc(p.clave) + '"' + (p.producto ? ' data-producto="' + esc(p.producto) + '"' : '') +
+        ' aria-selected="' + sel + '" tabindex="' + (sel ? 0 : -1) + '">' +
+        (p.icono ? '<i data-lucide="' + esc(p.icono) + '" class="ico"></i>' : p.producto ? '<span class="punto"></span>' : '') + esc(p.nombre) + (p.nota ? ' <span class="num">' + esc(p.nota) + '</span>' : '') + '</button>';
+    }).join('');
+    if (o.panel && o.prefijo) o.panel.setAttribute('aria-labelledby', o.prefijo + activa);
+    const ir = (clave) => {
+      alCambiar(clave);
+      const b = cont.querySelector('[data-pestana="' + CSS.escape(clave) + '"]');
+      if (b) b.focus();
+    };
+    cont.querySelectorAll('[data-pestana]').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); if (b.dataset.pestana !== activa) alCambiar(b.dataset.pestana); }; });
+    cont.onkeydown = (e) => {
+      if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+      const i = items.findIndex((p) => p.clave === activa);
+      ir(items[(i + (e.key === 'ArrowRight' ? 1 : items.length - 1)) % items.length].clave);
+    };
+  }
+  return { pintar };
+})();
 </script>

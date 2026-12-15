@@ -10,6 +10,11 @@ const { resolver } = require('../tools/vista-previa.cjs');
 const HTML = path.join(__dirname, '..', 'src', 'html');
 const todos = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? todos(path.join(dir, e.name)) : [path.join(dir, e.name)]);
 
+test('las pestañas solo se arman con el componente Pestanas (nunca otra copia a mano)', () => {
+  const malos = todos(path.join(HTML, 'js')).filter((f) => !f.endsWith('componentes.html') && /role="tab"/.test(fs.readFileSync(f, 'utf8')));
+  assert.deepStrictEqual(malos.map((f) => path.basename(f)), []);
+});
+
 test('nucleo.html está al día con src/core (correr npm run construir)', () => {
   assert.strictEqual(fs.readFileSync(DESTINO, 'utf8'), generar());
 });
