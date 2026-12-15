@@ -24,7 +24,6 @@ const VistaResumen = (function () {
   }
   const suma = (tabla, ns) => tabla.filas.filter((f) => ns.includes(f.n)).reduce((s, f) => s + f.monto, 0);
   let desg = null;   // COB_CONCEPTOS (se carga una vez)
-  let abierto = null; // concepto abierto en el panel producto → concepto
 
   function datos(est) {
     const c = est.corte, rs = est.rs, producto = est.producto || 'TODOS';
@@ -113,7 +112,7 @@ const VistaResumen = (function () {
     const titulo = d.producto === 'TODOS' ? '¿Qué pagaron los clientes?' : '¿Qué se pagó en ' + nombreP(d.producto) + '?';
     $('t-conceptos-titulo').textContent = titulo;
     $('t-conceptos-sub').innerHTML =
-(d.producto === 'TODOS' ? 'Cada concepto repartido por producto. Clic en un producto para ver solo el suyo.' : 'Clic en un concepto para ver de dónde sale.') + (d.repartidos.length ? '' : ' <b>Este mes todavía no cuadra contra el oficial</b>: los no aplicados y no especificados se muestran como su propio renglón.');
+(d.producto === 'TODOS' ? 'Cada concepto repartido por producto. Clic en un producto para ver solo el suyo.' : 'Cada concepto repartido por su detalle.') + (d.repartidos.length ? '' : ' <b>Este mes todavía no cuadra contra el oficial</b>: los no aplicados y no especificados se muestran como su propio renglón.');
     if (d.producto === 'TODOS') {
       // vistazo general: concepto × producto en una sola tabla, todo a la vista (sin desglosables)
       // columnas en el mismo orden que la tabla «Producto» (de mayor a menor), con nombre corto para que quepa
@@ -128,10 +127,17 @@ const VistaResumen = (function () {
       el.querySelectorAll('[data-tc-producto]').forEach((b) => { b.onclick = () => Estado.cambiar({ producto: b.dataset.tcProducto }); });
       return;
     }
-    const filas = d.conceptos.map((x) => ({ clave: x.concepto, nombre: x.nombre, valor: x.monto, tono: x.concepto === 'POR REVISAR' ? 'rojo' : null,
-      attrs: 'data-concepto="' + esc(x.concepto) + '"', sub: x.sub.map((s) => ({ nombre: s.nombre, valor: s.monto, producto: s.producto })) }));
-    el.innerHTML = TablaCifras.html(filas, { titulo: 'Concepto', formato: m, total: 'Total pagos de clientes', abierta: abierto });
-    el.querySelectorAll('[data-concepto]').forEach((b) => { b.onclick = () => { abierto = abierto === b.dataset.concepto ? null : b.dataset.concepto; porConcepto(d); UI.iconos(); }; });
+    // un producto: concepto × su detalle (Memorial: jardín, nicho, urna…; OOAM: consumo, pipa…; Lotes: de dónde vino el pago)
+    const DETALLE = { 'Aplicado en el sistema de cobranza': 'Aplicado en sistema', 'Vino por traspaso interno': 'Traspaso interno',
+      'Pagado en cuenta de OOAM': 'En cuenta de OOAM', 'MEDIDOR / ANTENA Y/O ACCESORIOS': 'Medidor / antena', 'PIPA/SUMINISTRO': 'Pipa / suministro' };
+    const bonito = (t) => DETALLE[t] || (t === t.toUpperCase() ? t.charAt(0) + t.slice(1).toLowerCase().replace('jardin', 'jardín') : t);
+    const tot = new Map();
+    d.conceptos.forEach((x) => x.sub.forEach((s) => tot.set(s.nombre, (tot.get(s.nombre) || 0) + s.monto)));
+    const cols = Array.from(tot).filter(([, v]) => Math.abs(v) >= 0.005).sort((a, b) => b[1] - a[1]).map(([k]) => ({ clave: k, nombre: bonito(k), ayuda: k }));
+    el.innerHTML = TablaCruce.html(
+      d.conceptos.map((x) => ({ clave: x.concepto, nombre: x.nombre, tono: x.concepto === 'POR REVISAR' ? 'rojo' : null,
+        valores: Object.fromEntries(x.sub.map((s) => [s.nombre, s.monto])) })),
+      cols, { titulo: 'Concepto', formato: m, total: 'Total pagos de clientes', producto: d.producto });
     UI.iconos();
   }
 

@@ -49,8 +49,8 @@ const TablaCifras = (function () {
  * renglón, % del total y renglón de totales. Sin desglosables.
  *   TablaCruce.html(filas, columnas, o)
  *     filas: [{ clave, nombre, tono?, valores: { [columna]: número } }]
- *     columnas: [{ clave, nombre, producto?, attrs? }]  (attrs: el encabezado es botón, p. ej. para filtrar)
- *     o: { titulo, formato: Formato.moneda, total: 'Total' }
+ *     columnas: [{ clave, nombre, producto?, attrs?, ayuda? }]  (attrs: el encabezado es botón; ayuda: texto al pasar el mouse)
+ *     o: { titulo, formato: Formato.moneda, total: 'Total', producto? (todas las columnas con el color de ese producto) }
  */
 const TablaCruce = (function () {
   const { esc, pct } = Formato;
@@ -65,10 +65,10 @@ const TablaCruce = (function () {
     const marca = (f) => (f.tono ? '<span class="tc-tono tc-tono--' + esc(f.tono) + '"></span>' : conMarca ? '<span class="tc-hueco"></span>' : '');
     const th = (c) => {
       const dentro = (c.producto ? '<span class="punto"></span>' : '') + esc(c.nombre);
-      return '<th class="num tx-col"' + (c.producto ? ' data-producto="' + esc(c.producto) + '"' : '') + '>' +
+      return '<th class="num tx-col"' + (c.producto ? ' data-producto="' + esc(c.producto) + '"' : '') + (c.ayuda ? ' title="' + esc(c.ayuda) + '"' : '') + '>' +
         (c.attrs ? '<button class="tx-col-boton" ' + c.attrs + '>' + dentro + '</button>' : dentro) + '</th>';
     };
-    return '<div class="tabla-envoltura"><table class="tabla-reporte tx"><thead><tr><th>' + esc(o.titulo) + '</th>' + columnas.map(th).join('') +
+    return '<div class="tabla-envoltura"><table class="tabla-reporte tx"' + (o.producto ? ' data-producto="' + esc(o.producto) + '"' : '') + '><thead><tr><th>' + esc(o.titulo) + '</th>' + columnas.map(th).join('') +
       '<th class="num tx-total">Total</th><th class="num tx-pct">%</th></tr></thead><tbody>' +
       filas.map((f) => { const t = totFila(f); return '<tr><td><span class="tx-nombre">' + marca(f) + esc(f.nombre) + '</span></td>' +
         columnas.map((c) => '<td class="num">' + cifra(val(f, c)) + '</td>').join('') +
