@@ -50,7 +50,8 @@ const TablaCifras = (function () {
  *   TablaCruce.html(filas, columnas, o)
  *     filas: [{ clave, nombre, tono?, valores: { [columna]: número } }]
  *     columnas: [{ clave, nombre, producto?, attrs?, ayuda? }]  (attrs: el encabezado es botón; ayuda: texto al pasar el mouse)
- *     o: { titulo, formato: Formato.moneda, total: 'Total', producto? (todas las columnas con el color de ese producto) }
+ *     o: { titulo, formato: Formato.moneda, total: 'Total', producto? (todas las columnas con el color de ese producto),
+ *          pctFila? (texto: agrega abajo el % de cada columna sobre el total) }
  */
 const TablaCruce = (function () {
   const { esc, pct } = Formato;
@@ -74,7 +75,9 @@ const TablaCruce = (function () {
         columnas.map((c) => '<td class="num">' + cifra(val(f, c)) + '</td>').join('') +
         '<td class="num tx-total">' + o.formato(t) + '</td><td class="num tx-pct">' + pct(t / Math.max(1, gran)) + '</td></tr>'; }).join('') +
       '</tbody><tfoot><tr class="fila-subtotal"><td>' + esc(o.total) + '</td>' + columnas.map((c) => '<td class="num">' + cifra(totCol(c)) + '</td>').join('') +
-      '<td class="num tx-total">' + o.formato(gran) + '</td><td class="num tx-pct">' + pct(1) + '</td></tr></tfoot></table></div>';
+      '<td class="num tx-total">' + o.formato(gran) + '</td><td class="num tx-pct">' + pct(1) + '</td></tr>' +
+      (o.pctFila ? '<tr class="tx-fila-pct"><td>' + esc(o.pctFila) + '</td>' + columnas.map((c) => '<td class="num">' + pct(totCol(c) / Math.max(1, gran)) + '</td>').join('') + '<td class="num tx-total">' + pct(1) + '</td><td></td></tr>' : '') +
+      '</tfoot></table></div>';
   }
   return { html };
 })();

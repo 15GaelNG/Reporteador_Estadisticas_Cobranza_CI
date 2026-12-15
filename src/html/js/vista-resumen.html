@@ -1,12 +1,12 @@
 <script>
 // Tablero de UN mes, en una pantalla. Cuenta la historia en este orden (lo que pidió Dirección General):
-//   1. ceja del corte   2. cuatro cifras: neto, clientes, otros ingresos, Contabilidad
-//   3. de qué producto y en qué empresa   4. qué pagaron los clientes (concepto × producto)
+//   1. cuatro cifras: neto, clientes, otros ingresos, Contabilidad   2. qué pagaron los clientes (concepto × producto)
+//   Todo en una pantalla (pedido de Dirección, 15-dic-2026).
 // Filtros: el producto (pestañas) y la empresa (arriba) aplican a todo. Nunca compara contra otro mes.
 // Cifras con Formato.m (completas o resumidas según Formato.CIFRAS).
 const VistaResumen = (function () {
   const $ = (id) => document.getElementById(id);
-  const { esc, moneda, m, pct } = Formato;
+  const { esc, m } = Formato;
   const nombreP = (clave) => Producto.info(clave).nombre;
 
   // Grupos del reporte, en el lenguaje de Dirección: clientes, otros ingresos, Contabilidad, lo que se resta
@@ -49,10 +49,7 @@ const VistaResumen = (function () {
     if (!desg) Conceptos.cargar().then((x) => { if (!desg) { desg = x; const e = Estado.leer(); if (e.vista === 'resumen') pintar(e); } });
     const d = datos(est);
     pestanas(d);
-    cabeza(d);
     kpis(d);
-    productos(d);
-    empresas(d);
     porConcepto(d);
     UI.iconos();
   }
@@ -67,42 +64,19 @@ const VistaResumen = (function () {
     Pestanas.pintar($('t-pestanas'), items, d.producto, (k) => Estado.cambiar({ producto: k }), { prefijo: 't-tab-', panel: $('t-carpeta') });
   }
 
-  // ---------- ceja: mes, corte y filtros ----------
-  function cabeza(d) {
-    const c = d.c.corte;
-    $('t-ceja').innerHTML = esc(Formato.mesCorto(c.mes)) + ' · ' + (c.tipo === 'foto' ? 'foto del ' + esc(Formato.fechaHora(c.fecha)) : 'en vivo') +
-      (d.rs !== 'TODAS' ? ' · ' + esc(d.rs) : '') + (d.producto !== 'TODOS' ? ' · ' + esc(nombreP(d.producto)) : '');
-  }
-
-  // ---------- cuatro cifras ----------
   function kpis(d) {
     const restas = d.g.restas;
-    const tarjeta = (clase, etiqueta, valor, nota) => '<div class="t-kpi t-kpi--' + clase + '" title="' + esc(moneda(valor)) + '"><span class="t-kpi-etiqueta">' + etiqueta + '</span>' +
+    // nota corta (una línea) y la explicación completa al pasar el mouse
+    const tarjeta = (clase, etiqueta, valor, nota, ayuda) => '<div class="t-kpi t-kpi--' + clase + '" title="' + esc(ayuda) + '"><span class="t-kpi-etiqueta">' + etiqueta + '</span>' +
       '<span class="t-kpi-valor num">' + m(valor) + '</span><span class="t-kpi-nota">' + nota + '</span></div>';
     $('t-kpis').innerHTML =
-      tarjeta('neto', 'Ingreso neto del mes', d.neto, 'Lo que entró menos lo que no es ingreso nuevo (' + m(restas) + ')') +
-      tarjeta('clientes', 'Pagos de clientes', d.g.clientes, d.repartidos.length ? 'Aplicados y por aplicar, ya con su producto y concepto' : 'Aplicados en Neodata · renglones 1–12') +
-      tarjeta('otros', d.repartidos.length ? 'Prediales, gastos y deslindes' : 'Otros ingresos', d.g.otros, d.repartidos.length ? 'En el ERP; no se reparten por producto · 14–16' : 'En el ERP sin aplicar: prediales, gastos, deslindes… · 13–17') +
-      tarjeta('conta', 'Contabilidad', d.g.conta, 'Inversiones y registros que suman · 18–20');
-  }
-
-  // ---------- por producto ----------
-  function productos(d) {
-    const lista = Object.entries(d.porProducto).filter(([, v]) => Math.abs(v) > 0.5).sort((a, b) => b[1] - a[1]);
-    const tot = lista.reduce((s, [, v]) => s + v, 0);
-    const filas = lista.map(([k, v]) => ({ clave: k, nombre: nombreP(k), valor: v, producto: k, attrs: 'data-tc-producto="' + esc(k) + '"',
-      activo: d.producto === k, apagado: d.producto !== 'TODOS' && d.producto !== k }));
-    $('t-productos').innerHTML = TablaCifras.html(filas, { titulo: 'Producto', formato: m, total: 'Total' });
-    $('t-productos').querySelectorAll('[data-tc-producto]').forEach((b) => { b.onclick = () => Estado.cambiar({ producto: d.producto === b.dataset.tcProducto ? 'TODOS' : b.dataset.tcProducto }); });
-  }
-
-  // ---------- por empresa ----------
-  function empresas(d) {
-    const por = Agrega.porDimension(d.c.hechos, 'rs', { producto: d.producto }).filter((r) => Math.abs(r.neto) > 0.5).sort((a, b) => b.neto - a.neto);
-    const filas = por.map((r) => ({ clave: r.clave, nombre: r.clave, valor: r.neto, attrs: 'data-tc-rs="' + esc(r.clave) + '"',
-      activo: d.rs === r.clave, apagado: d.rs !== 'TODAS' && d.rs !== r.clave }));
-    $('t-empresas').innerHTML = TablaCifras.html(filas, { titulo: 'Empresa', valor: 'Ingreso neto', formato: m, total: 'Total' });
-    $('t-empresas').querySelectorAll('[data-tc-rs]').forEach((b) => { b.onclick = () => Estado.cambiar({ rs: d.rs === b.dataset.tcRs ? 'TODAS' : b.dataset.tcRs }); });
+      tarjeta('neto', 'Ingreso neto del mes', d.neto, Math.abs(restas) < 0.005 ? 'Sin traspasos que restar' : 'Ya sin ' + m(restas) + ' de traspasos',
+        'Lo que entró menos lo que no es ingreso nuevo: ' + m(restas) + ' de traspasos entre cuentas propias, ajustes de Contabilidad y pólizas inversas (renglones 22–24)') +
+      tarjeta('clientes', 'Pagos de clientes', d.g.clientes, d.repartidos.length ? 'Aplicados y por aplicar' : 'Aplicados · renglones 1–12',
+        d.repartidos.length ? 'Aplicados en los sistemas de cobranza y los que entraron al banco sin aplicar, ya con su producto y concepto' : 'Lo que los clientes pagaron y Neodata ya aplicó (renglones 1–12)') +
+      tarjeta('otros', d.repartidos.length ? 'Prediales, gastos y deslindes' : 'Otros ingresos', d.g.otros, d.repartidos.length ? 'En el ERP · renglones 14–16' : 'En el ERP · renglones 13–17',
+        d.repartidos.length ? 'Registrados en el ERP; no son de ningún producto, por eso no se reparten' : 'Depositado y registrado en el ERP, todavía sin aplicar: no aplicados, prediales, gastos de administración, deslindes, no especificados') +
+      tarjeta('conta', 'Contabilidad', d.g.conta, 'Inversiones · renglones 18–20', 'Registros de Contabilidad que suman: inversiones, OOAM de Contabilidad, INVEX (renglones 18–20)');
   }
 
   // ---------- producto → concepto (con clic: el concepto abre su detalle) ----------
@@ -123,7 +97,7 @@ const VistaResumen = (function () {
         d.conceptos.map((x) => ({ clave: x.concepto, nombre: x.nombre, tono: x.concepto === 'POR REVISAR' ? 'rojo' : null,
           valores: Object.fromEntries(x.sub.map((s) => [s.producto, s.monto])) })),
         prods.map((p) => ({ clave: p.clave, nombre: CORTO[p.clave] || p.nombre, producto: p.clave, attrs: 'data-tc-producto="' + esc(p.clave) + '" title="Ver solo ' + esc(p.nombre) + '"' })),
-        { titulo: 'Concepto', formato: m, total: 'Total pagos de clientes' });
+        { titulo: 'Concepto', formato: m, total: 'Total pagos de clientes', pctFila: '% del total' });
       el.querySelectorAll('[data-tc-producto]').forEach((b) => { b.onclick = () => Estado.cambiar({ producto: b.dataset.tcProducto }); });
       return;
     }

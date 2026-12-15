@@ -1,7 +1,7 @@
 <!--
   Tablero: UN mes, una pantalla, una historia (no compara meses).
-  Pestañas de producto (componente Pestanas) → ceja del corte → 4 cifras → por producto y por empresa → conceptos (concepto × producto)
-  Las pestañas de producto y la empresa de arriba filtran todo.
+  Pestañas de producto (componente Pestanas) → 4 cifras → concepto × producto (o × detalle en un producto).
+  Cabe en una pantalla. Las pestañas de producto y la empresa de arriba filtran todo.
 -->
 <section class="vista tablero" data-vista="resumen" hidden>
 
@@ -9,24 +9,8 @@
   <div class="pestanas-carpeta" id="t-pestanas" role="tablist" aria-label="Producto"></div>
   <div class="carpeta" id="t-carpeta" role="tabpanel">
 
-  <header class="t-cabeza">
-    <p class="t-ceja" id="t-ceja"></p>
-  </header>
-
   <section class="t-kpis" id="t-kpis" aria-label="Cifras del mes"></section>
 
-  <div class="t-rejilla">
-    <article class="t-panel">
-      <h2 class="t-panel-titulo">Producto</h2>
-      <p class="t-panel-sub">Pagos de clientes por producto. Clic en un producto para ver solo el suyo.</p>
-      <div id="t-productos"></div>
-    </article>
-    <article class="t-panel">
-      <h2 class="t-panel-titulo">¿En qué empresa?</h2>
-      <p class="t-panel-sub">Ingreso neto por razón social. Clic en una empresa para ver solo esa.</p>
-      <div id="t-empresas"></div>
-    </article>
-  </div>
 
   <article class="t-panel">
     <h2 class="t-panel-titulo" id="t-conceptos-titulo">¿Qué pagaron los clientes?</h2>
@@ -35,9 +19,6 @@
   </article>
 
 
-  <nav class="t-pie" aria-label="Más detalle">
-    <button class="boton boton--secundario" data-ir-vista="cortes"><i data-lucide="camera" class="ico"></i>Cortes y fotos</button>
-  </nav>
   </div>
   </div>
 </section>

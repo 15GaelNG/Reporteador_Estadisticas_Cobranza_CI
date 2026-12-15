@@ -6,6 +6,14 @@
 */
 @layer vistas {
   .tablero > .carpeta { gap: var(--esp-5); }
+  /* Tablero en una pantalla (15-dic-2026): cifras bajas con nota de una línea y tabla densa */
+  [data-vista="resumen"].tablero { padding-bottom: var(--esp-3); }
+  [data-vista="resumen"] .carpeta { gap: var(--esp-3); }
+  [data-vista="resumen"] .t-kpi { padding: var(--esp-3) var(--esp-4); gap: 4px; }
+  [data-vista="resumen"] .t-kpi-valor { font-size: 26px; }
+  [data-vista="resumen"] .t-kpi-nota { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  [data-vista="resumen"] .t-panel { padding: var(--esp-4) var(--esp-4) var(--esp-3); gap: 4px; }
+  [data-vista="resumen"] .tabla-reporte.tx td { padding-top: 5px; padding-bottom: 5px; }
   .tablero { display: flex; flex-direction: column; gap: var(--esp-5); max-width: 1280px; margin: 0 auto; padding-bottom: var(--esp-8); }
   .tablero b { font-weight: 700; }
 
