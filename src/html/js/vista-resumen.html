@@ -84,22 +84,28 @@ const VistaResumen = (function () {
     Pestanas.pintar($('t-pestanas'), items, d.producto, (k) => Estado.cambiar({ producto: k }), { prefijo: 't-tab-', panel: $('t-carpeta') });
   }
 
+  // La fila de arriba es la cuenta del ingreso neto, de izquierda a derecha (misma fórmula que el reporte oficial):
+  //   Aplicado en Comer (1–12) + En el ERP sin aplicar (13–17) + Contabilidad suma (18–20) − Se resta (22–24) = Ingreso neto
+  // Cada tarjeta dice de qué archivo sale; las que juntan varias cosas las enseñan una por una (nunca sumadas a ciegas).
   function kpis(d) {
-    const restas = d.g.restas;
-    // nota corta (una línea) y la explicación completa al pasar el mouse
-    const tarjeta = (clase, etiqueta, valor, nota, ayuda) => '<div class="t-kpi t-kpi--' + clase + '" title="' + esc(ayuda) + '"><span class="t-kpi-etiqueta">' + etiqueta + '</span>' +
-      '<span class="t-kpi-valor num">' + m(valor) + '</span><span class="t-kpi-nota">' + nota + '</span></div>';
+    const T = d.tabla, todos = d.producto === 'TODOS';
+    const comer = suma(T, rango(1, 12)), erp = suma(T, rango(13, 17)), conta = suma(T, rango(18, 20)), restas = suma(T, rango(22, 24));
+    const tarjeta = (clase, signo, etiqueta, valor, nota, ayuda, lista) => '<div class="t-kpi t-kpi--' + clase + '" title="' + esc(ayuda) + '">' +
+      '<span class="t-kpi-etiqueta">' + (signo ? '<b class="t-kpi-signo">' + signo + '</b>' : '') + etiqueta + '</span>' +
+      '<span class="t-kpi-valor num">' + m(valor) + '</span>' + (lista ? TablaCifras.lista(lista, m) : '<span class="t-kpi-nota">' + nota + '</span>') + '</div>';
+    // predial, gastos admon y deslinde no son de ningún producto: en la pestaña de un producto no aparecen
+    const listaErp = [{ nombre: 'No aplicados', valor: suma(T, [13, 17]) }]
+      .concat(todos ? [{ nombre: 'Predial', valor: suma(T, [14]) }, { nombre: 'Gastos admon', valor: suma(T, [15]) }, { nombre: 'Deslinde', valor: suma(T, [16]) }] : []);
     $('t-kpis').innerHTML =
-      tarjeta('neto', 'Ingreso neto del mes', d.neto, Math.abs(restas) < 0.005 ? 'Sin traspasos que restar' : 'Ya sin ' + m(restas) + ' de traspasos',
-        'Lo que entró menos lo que no es ingreso nuevo: ' + m(restas) + ' de traspasos entre cuentas propias, ajustes de Contabilidad y pólizas inversas (renglones 22–24)') +
-      tarjeta('clientes', 'Pagos de clientes', d.g.clientes, d.repartidos.length ? 'Aplicados y por aplicar' : 'Aplicados · renglones 1–12',
-        d.repartidos.length ? 'Aplicados en los sistemas de cobranza y los que entraron al banco sin aplicar, ya con su producto y concepto' : 'Lo que los clientes pagaron y Neodata ya aplicó (renglones 1–12)') +
-      // prediales, gastos admon y deslindes: no son de ningún producto y cada uno va por separado (nunca sumados).
-      // Sin desglose por concepto, los no aplicados del ERP (13 y 17) van en su propio renglón.
-      '<div class="t-kpi t-kpi--otros" title="Registrados en el ERP; predial, gastos admon y deslinde no son de ningún producto (renglones 14–16)"><span class="t-kpi-etiqueta">En el ERP' + (d.repartidos.length ? ', sin producto' : '') + '</span>' +
-        TablaCifras.lista((d.repartidos.length ? [] : [{ nombre: 'No aplicados', valor: suma(d.tabla, [13, 17]) }])
-          .concat([{ nombre: 'Predial', valor: suma(d.tablaTodos, [14]) }, { nombre: 'Gastos admon', valor: suma(d.tablaTodos, [15]) }, { nombre: 'Deslinde', valor: suma(d.tablaTodos, [16]) }]), m) + '</div>' +
-      tarjeta('conta', 'Contabilidad', d.g.conta, 'Inversiones · renglones 18–20', 'Registros de Contabilidad que suman: inversiones, OOAM de Contabilidad, INVEX (renglones 18–20)');
+      tarjeta('clientes', '', 'Aplicado en Comer', comer, 'Archivos COMER · renglones 1–12',
+        'Hoja «Editado» de cada COMER: columna «Obs CI 1» (enganche, mes corriente, traspaso interno, identificado del mes…). Renglones 1–12.') +
+      tarjeta('otros', '+', 'En el ERP, sin aplicar', erp, '', 'Hoja1 de cada ERP, columna «Descripción»: Encontrados, Seguros, Memorial, OOAM y No especificado (13 y 17); Predial, Gastos admon y Deslinde (14–16). Monto: columna «Cargo».', listaErp) +
+      tarjeta('conta', '+', 'Contabilidad suma', conta, 'Hoja Banco · renglones 18–20',
+        'Lo que Contabilidad registra en la hoja Banco y suma (inversiones, OOAM de Contabilidad, INVEX). Renglones 18–20. No se puede rastrear pago por pago hasta que llegue su cuadre.') +
+      tarjeta('restas', '−', 'Se resta', restas, '', 'No es ingreso nuevo: dinero que solo se movió entre cuentas propias, ajustes de Contabilidad y pólizas inversas. Hoja Banco de cada COMER, renglones 22–24.',
+        [{ nombre: 'Traspasos', valor: suma(T, [22]) }, { nombre: 'Inversas', valor: suma(T, [24]) }, { nombre: 'Contabilidad (−)', valor: suma(T, [23]) }]) +
+      tarjeta('neto', '=', 'Ingreso neto del mes', d.neto, todos ? 'Renglones 1–20 menos 22–24' : 'De ' + nombreP(d.producto) + ' en el mes',
+        'Aplicado en Comer + en el ERP sin aplicar + Contabilidad suma − se resta.');
   }
 
   // ---------- producto → concepto (con clic: el concepto abre su detalle) ----------
