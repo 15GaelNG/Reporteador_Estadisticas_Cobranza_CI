@@ -101,7 +101,8 @@ const VistaResumen = (function () {
     (d.c.erpEtiquetas || []).forEach(([rs, prod, et, monto]) => {
       if ((d.rs !== 'TODAS' && rs !== d.rs) || (!todos && prod !== d.producto)) return;
       // así lo llama Control Interno: con referencia (Encontrados) y sin referencia (No especificado / No encontrado)
-      const nom = /^no (especificado|encontrado)$/i.test(et) ? SIN_REF : /^encontrados$/i.test(et) ? 'No Aplicados (Con Referencia)' : et;
+      // lo que no tiene producto va a «Sin Referencia» aunque traiga etiqueta Encontrados (igual que en la tabla)
+      const nom = /^no (especificado|encontrado)$/i.test(et) || prod === 'POR CLASIFICAR' ? SIN_REF : /^encontrados$/i.test(et) ? 'No Aplicados (Con Referencia)' : et;
       porEtiqueta.set(nom, (porEtiqueta.get(nom) || 0) + monto);
       if (nom === SIN_REF) sinRef.set(prod, (sinRef.get(prod) || 0) + monto);   // desglose (+) por el producto que se logró ubicar
     });

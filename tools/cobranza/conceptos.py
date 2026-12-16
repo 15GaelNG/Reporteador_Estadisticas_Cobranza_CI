@@ -120,7 +120,8 @@ def main():
             sub = (r.get("subconcepto") or "").strip()
             m = float(r["monto"])
             # lo no especificado (17) no lleva concepto: es su propia fila «No aplicados», repartida por producto
-            if ren == "NO ESPECIFICADOS":
+            # tampoco lo que no tiene producto (aunque traiga referencia): no se reparte en conceptos, va a esa fila
+            if ren == "NO ESPECIFICADOS" or producto == "POR CLASIFICAR":
                 concepto = "NO APLICADOS"
             # sin concepto en la propuesta: el más probable (reparto de los aplicados), marcado «estimado»
             for c, f in (reparto(base, r["empresa"], producto) if concepto == "POR REVISAR" else [(concepto, 1.0)]):
@@ -163,7 +164,7 @@ def main():
                     # lo que el sistema tiene y las propuestas no (Ayrton, 15-dic: nada se queda «Por revisar»): se
                     # reparte como se reparten los pagos aplicados de esa empresa y producto en el mes; si no hay, los
                     # del producto; si tampoco, los de todo el mes. Va marcado «estimado».
-                    for c, f in ([("NO APLICADOS", 1.0)] if k[1] == "NO ESPECIFICADOS" else reparto(base, k[0], k[2])):
+                    for c, f in ([("NO APLICADOS", 1.0)] if k[1] == "NO ESPECIFICADOS" or k[2] == "POR CLASIFICAR" else reparto(base, k[0], k[2])):
                         a = agg[(k[0], k[1], k[2], c, "estimado")]
                         a[0] += d * f; a[1] += 0
         for (rs, ren, producto, concepto, sub), (m, n) in sorted(agg.items()):
