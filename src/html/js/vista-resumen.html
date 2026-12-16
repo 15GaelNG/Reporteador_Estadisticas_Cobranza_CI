@@ -98,7 +98,8 @@ const VistaResumen = (function () {
     const porEtiqueta = new Map();
     (d.c.erpEtiquetas || []).forEach(([rs, prod, et, monto]) => {
       if ((d.rs !== 'TODAS' && rs !== d.rs) || (!todos && prod !== d.producto)) return;
-      const nom = /^no (especificado|encontrado)$/i.test(et) ? 'No aplicados' : et;   // así lo llama Control Interno
+      // así lo llama Control Interno: con referencia (Encontrados) y sin referencia (No especificado / No encontrado)
+      const nom = /^no (especificado|encontrado)$/i.test(et) ? 'No aplicados (Sin Referencia)' : /^encontrados$/i.test(et) ? 'No Aplicados (Con Referencia)' : et;
       porEtiqueta.set(nom, (porEtiqueta.get(nom) || 0) + monto);
     });
     const etiquetas = Array.from(porEtiqueta, ([nombre, valor]) => ({ nombre, valor })).filter((x) => Math.abs(x.valor) >= 0.005).sort((a, b) => b.valor - a.valor);
