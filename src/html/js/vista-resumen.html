@@ -101,8 +101,8 @@ const VistaResumen = (function () {
         'Hoja «Editado» de cada COMER: columna «Obs CI 1» (enganche, mes corriente, traspaso interno, identificado del mes…). Renglones 1–12.') +
       tarjeta('otros', '+', 'Ingresos Clientes ERP', erp, '', 'Hoja1 de cada ERP, columna «Descripción»: Encontrados, Seguros, Memorial, OOAM y No especificado (13 y 17); Predial, Gastos admon y Deslinde (14–16). Monto: columna «Cargo».', listaErp) +
       // Contabilidad en un solo cuadro: lo que suma sin detalle (CONTA +) menos traspasos, CONTA (−) e inversas
-      tarjeta('conta', '+', 'Otros ingresos Contabilidad', conta - restas, '', 'Hoja Banco de cada COMER. Lo que Contabilidad suma sin detalle (CONTA +, renglones 18–20) menos lo que no es ingreso nuevo: traspasos entre cuentas propias, ajustes de Contabilidad y pólizas inversas (renglones 22–24).',
-        [{ nombre: 'Sin detallado', valor: conta }, { nombre: '− Traspasos internos', valor: -suma(T, [22]) }, { nombre: '− Contabilidad (−)', valor: -suma(T, [23]) }, { nombre: '− Inversas', valor: -suma(T, [24]) }]) +
+      tarjeta('conta', '+', 'Otros ingresos Contabilidad', conta - restas, '', 'Hoja Banco de cada COMER. Sin detallado (CONTA +, renglones 18–20) ' + m(conta) + ' menos traspasos internos ' + m(suma(T, [22])) + ', Contabilidad (−) ' + m(suma(T, [23])) + ' e inversas ' + m(suma(T, [24])) + ' (renglones 22–24).',
+        [{ nombre: 'Sin detallado', valor: conta }]) +
       tarjeta('neto', '=', 'Ingreso neto del mes', d.neto, todos ? 'Renglones 1–20 menos 22–24' : 'De ' + nombreP(d.producto) + ' en el mes',
         'Ingresos Neodata + ingresos ERP + otros ingresos de Contabilidad.');
   }
