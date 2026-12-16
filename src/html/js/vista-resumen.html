@@ -26,7 +26,7 @@ const VistaResumen = (function () {
   let desg = null;   // COB_CONCEPTOS (se carga una vez)
   let ejeProd = 'via';   // pestaña de un producto: columnas por vía o por tipo
   let productoEje = null;
-  const abiertos = new Set(); // productos de la tabla «Todos» abiertos en capital, interés, moratorio y sin desglose // producto con el que se eligió el eje (al cambiar de producto se vuelve a elegir)
+  const abiertos = new Set(); // producto de la tabla «Todos» abierto en capital, interés, moratorio y sin desglose (uno a la vez) // producto con el que se eligió el eje (al cambiar de producto se vuelve a elegir)
 
   function datos(est) {
     const c = est.corte, rs = est.rs, producto = est.producto || 'TODOS';
@@ -110,8 +110,14 @@ const VistaResumen = (function () {
     const etiquetas = Array.from(porEtiqueta, ([nombre, valor]) => ({ nombre, valor,
       sub: nombre === SIN_REF && todos ? Array.from(sinRef, ([k, v]) => ({ nombre: nombreProd(k), valor: v })).filter((x) => Math.abs(x.valor) >= 0.005).sort((a, b) => b.valor - a.valor) : null }))
       .filter((x) => Math.abs(x.valor) >= 0.005).sort((a, b) => b.valor - a.valor);
-    const listaErp = (d.c.erpEtiquetas ? etiquetas : [{ nombre: 'No aplicados', valor: suma(T, [13, 17]) }])
-      .concat(todos ? [{ nombre: 'Predial', valor: suma(T, [14]) }, { nombre: 'Gastos admon', valor: suma(T, [15]) }, { nombre: 'Deslinde', valor: suma(T, [16]) }] : []);
+    const otros = [{ nombre: 'Predial', valor: suma(T, [14]) }, { nombre: 'Gastos admon', valor: suma(T, [15]) }, { nombre: 'Deslinde', valor: suma(T, [16]) }];
+    // en «Todos» la tarjeta va en 3 grupos que se abren en pop-up (no crece); en un producto, sus pocas etiquetas
+    const grupo = (nombre, sub) => ({ nombre, valor: sub.reduce((s, x) => s + x.valor, 0), sub: sub.filter((x) => Math.abs(x.valor) >= 0.005) });
+    const esNoAplicado = (x) => /^No Aplicados/.test(x.nombre);
+    const listaErp = !d.c.erpEtiquetas ? [{ nombre: 'No aplicados', valor: suma(T, [13, 17]) }].concat(todos ? otros : [])
+      : !todos ? etiquetas
+        : [grupo('De producto', etiquetas.filter((x) => !esNoAplicado(x))), grupo('No aplicados', etiquetas.filter(esNoAplicado)), grupo('Otros', otros)]
+          .filter((x) => Math.abs(x.valor) >= 0.005);
     $('t-kpis').innerHTML =
       tarjeta('clientes', '', 'Ingresos Clientes Neodata', comer, 'Archivos COMER · renglones 1–12',
         'Hoja «Editado» de cada COMER: columna «Obs CI 1» (enganche, mes corriente, traspaso interno, identificado del mes…). Renglones 1–12.') +
@@ -165,7 +171,7 @@ const VistaResumen = (function () {
       });
       el.innerHTML = TablaCruce.html(filas, columnas, { titulo: 'Concepto', formato: m, total: 'Total pagos de clientes', pctFila: '% del total' });
       el.querySelectorAll('[data-tc-producto]').forEach((b) => { b.onclick = () => Estado.cambiar({ producto: b.dataset.tcProducto }); });
-      el.querySelectorAll('[data-tc-abrir]').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); const k = b.dataset.tcAbrir; if (abiertos.has(k)) abiertos.delete(k); else abiertos.add(k); porConcepto(d); requestAnimationFrame(aire); }; });
+      el.querySelectorAll('[data-tc-abrir]').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); const k = b.dataset.tcAbrir, ya = abiertos.has(k); abiertos.clear(); if (!ya) abiertos.add(k); /* uno a la vez: si no, la tabla no cabe */ porConcepto(d); requestAnimationFrame(aire); }; });
       return;
     }
     // un producto: concepto × VÍA (igual en todos los productos, para compararlos) y, si el producto tiene tipos

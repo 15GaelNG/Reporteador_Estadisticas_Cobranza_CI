@@ -29,7 +29,7 @@ const PAGINA = 'file:///' + path.join(__dirname, 'salida', 'index.html').replace
       const page = await browser.newPage();
       page.on('pageerror', (e) => errores.push(v + ': ' + e.message));
       page.on('console', (m) => { if (m.type() === 'error') errores.push(v + ' (consola): ' + m.text()); });
-      await page.setViewport({ width: ancho, height: ancho < 700 ? 844 : 900, deviceScaleFactor: 1 });
+      await page.setViewport({ width: ancho, height: Number(process.env.ALTO) || (ancho < 700 ? 844 : 900), deviceScaleFactor: 1 });   // ALTO: alto de la ventana
       await page.evaluateOnNewDocument((t) => localStorage.setItem('rep-tema', t), oscuro ? 'dark' : 'light');
       // cob-<pestaña>: Cobranza › Terrenos en esa pestaña; ficha: la ficha de un lote desde la pestaña Lotes
       const cob = v.startsWith('cob-') ? v.slice(4) : v === 'ficha' ? 'lotes' : null;
@@ -50,6 +50,11 @@ const PAGINA = 'file:///' + path.join(__dirname, 'salida', 'index.html').replace
       }
       // CLIC="sel1;sel2": botones a picar antes de la captura (p. ej. abrir un (+) de la tabla)
       for (const sel of (process.env.CLIC || '').split(';').filter(Boolean)) { await page.click(sel); await new Promise((r) => setTimeout(r, 500)); }
+      // MEDIR=1: cuánto se sale el contenido a lo alto (scroll vertical) y la tabla a lo ancho
+      if (process.env.MEDIR) console.log(v, JSON.stringify(await page.evaluate(() => {
+        const c = document.getElementById('contenido'), t = document.querySelector('.tabla-envoltura');
+        return { sobraAlto: c.scrollHeight - c.clientHeight, tablaSobraAncho: t ? t.scrollWidth - t.clientWidth : null };
+      })));
       const desborde = await page.evaluate(() => {
         const c = document.getElementById('contenido');
         return c.scrollWidth > c.clientWidth + 2 ? c.scrollWidth - c.clientWidth : 0;

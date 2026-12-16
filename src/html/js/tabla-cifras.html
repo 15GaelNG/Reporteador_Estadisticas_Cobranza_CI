@@ -42,15 +42,31 @@ const TablaCifras = (function () {
       '</table></div>';
   }
   /** Cifras sueltas dentro de una tarjeta (p. ej. predial · gastos admon · deslinde): cada una en su renglón, sin sumarlas. */
-  // items: [{ nombre, valor, sub?: [{ nombre, valor }] }]; con sub, la fila se abre (+) y enseña su desglose
+  // items: [{ nombre, valor, sub?: [{ nombre, valor, sub? }] }]. Con sub, el renglón es un botón «›» que abre su desglose en
+  // un pop-up (atributo popover del navegador): la tarjeta no crece, solo hay uno abierto a la vez y se cierra con clic
+  // afuera o Esc. El desglose puede tener niveles (p. ej. Sin Referencia → por producto), cada uno con sangría.
+  let popId = 0;
   function lista(items, formato) {
     const cifra = (v) => (Math.abs(v) < 0.005 ? '—' : formato(v));
     const fila = (x, cls) => '<span class="' + cls + '"><span>' + esc(x.nombre) + '</span><b class="num">' + cifra(x.valor) + '</b></span>';
-    return '<span class="t-kpi-lista">' + items.map((x) => (x.sub && x.sub.length
-      ? '<details class="t-kpi-lista-det"><summary class="t-kpi-lista-fila">' + fila(x, 't-kpi-lista-cab').replace(/^<span class="t-kpi-lista-cab">|<\/span>$/g, '') + '</summary>' +
-        '<span class="t-kpi-lista-sub">' + x.sub.map((s) => fila(s, 't-kpi-lista-fila')).join('') + '</span></details>'
-      : fila(x, 't-kpi-lista-fila'))).join('') + '</span>';
+    const niveles = (xs, n) => xs.map((s) => fila(s, 't-pop-fila t-pop-n' + n) + (s.sub && s.sub.length ? niveles(s.sub, n + 1) : '')).join('');
+    return '<span class="t-kpi-lista">' + items.map((x) => {
+      if (!(x.sub && x.sub.length)) return fila(x, 't-kpi-lista-fila');
+      const id = 'tpop-' + (++popId);
+      return '<button type="button" class="t-kpi-lista-fila t-kpi-lista-abre" popovertarget="' + id + '"><span>' + esc(x.nombre) + ' <i aria-hidden="true">›</i></span><b class="num">' + cifra(x.valor) + '</b></button>' +
+        '<span class="t-pop" id="' + id + '" popover>' + fila(x, 't-pop-fila t-pop-cab') + niveles(x.sub, 1) + '</span>';
+    }).join('') + '</span>';
   }
+  // el pop-up se pone pegado a su renglón (debajo; arriba si no cabe) y sin salirse de la ventana
+  document.addEventListener('toggle', (e) => {
+    const p = e.target;
+    if (!p.classList || !p.classList.contains('t-pop') || e.newState !== 'open') return;
+    const b = document.querySelector('[popovertarget="' + p.id + '"]');
+    if (!b) return;
+    const r = b.getBoundingClientRect(), w = p.offsetWidth, h = p.offsetHeight;
+    p.style.left = Math.max(8, Math.min(r.left, innerWidth - w - 8)) + 'px';
+    p.style.top = (r.bottom + 6 + h > innerHeight - 8 ? Math.max(8, r.top - h - 6) : r.bottom + 6) + 'px';
+  }, true);
 
   return { html, lista };
 })();
@@ -94,7 +110,7 @@ const TablaCruce = (function () {
         '<td class="num tx-total">' + o.formato(t) + '</td><td class="num tx-pct">' + pct(t / Math.max(1, gran)) + '</td></tr>'; }).join('') +
       '</tbody><tfoot><tr class="fila-subtotal"><td>' + esc(o.total) + '</td>' + columnas.map((c) => '<td class="' + cls(c) + '">' + cifra(totCol(c)) + '</td>').join('') +
       '<td class="num tx-total">' + o.formato(gran) + '</td><td class="num tx-pct">' + pct(1) + '</td></tr>' +
-      (o.pctFila ? '<tr class="tx-fila-pct"><td>' + esc(o.pctFila) + '</td>' + columnas.map((c) => '<td class="' + cls(c) + '">' + pctCol(c) + '</td>').join('') + '<td class="num tx-total">' + pct(1) + '</td><td></td></tr>' : '') +
+      (o.pctFila ? '<tr class="tx-fila-pct"><td>' + esc(o.pctFila) + '</td>' + columnas.map((c) => '<td class="' + cls(c) + '">' + pctCol(c) + '</td>').join('') + '<td class="num tx-total">' + pct(1) + '</td><td class="tx-pct"></td></tr>' : '') +
       '</tfoot></table></div>';
   }
   return { html };
