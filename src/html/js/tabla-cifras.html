@@ -42,9 +42,14 @@ const TablaCifras = (function () {
       '</table></div>';
   }
   /** Cifras sueltas dentro de una tarjeta (p. ej. predial · gastos admon · deslinde): cada una en su renglón, sin sumarlas. */
+  // items: [{ nombre, valor, sub?: [{ nombre, valor }] }]; con sub, la fila se abre (+) y enseña su desglose
   function lista(items, formato) {
-    return '<span class="t-kpi-lista">' + items.map((x) => '<span class="t-kpi-lista-fila"><span>' + esc(x.nombre) + '</span><b class="num">' +
-      (Math.abs(x.valor) < 0.005 ? '—' : formato(x.valor)) + '</b></span>').join('') + '</span>';
+    const cifra = (v) => (Math.abs(v) < 0.005 ? '—' : formato(v));
+    const fila = (x, cls) => '<span class="' + cls + '"><span>' + esc(x.nombre) + '</span><b class="num">' + cifra(x.valor) + '</b></span>';
+    return '<span class="t-kpi-lista">' + items.map((x) => (x.sub && x.sub.length
+      ? '<details class="t-kpi-lista-det"><summary class="t-kpi-lista-fila">' + fila(x, 't-kpi-lista-cab').replace(/^<span class="t-kpi-lista-cab">|<\/span>$/g, '') + '</summary>' +
+        '<span class="t-kpi-lista-sub">' + x.sub.map((s) => fila(s, 't-kpi-lista-fila')).join('') + '</span></details>'
+      : fila(x, 't-kpi-lista-fila'))).join('') + '</span>';
   }
 
   return { html, lista };

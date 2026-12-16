@@ -95,14 +95,19 @@ const VistaResumen = (function () {
       '<span class="t-kpi-valor num">' + m(valor) + '</span>' + (lista ? TablaCifras.lista(lista, m) : '<span class="t-kpi-nota">' + nota + '</span>') + '</div>';
     // predial, gastos admon y deslinde no son de ningún producto: en la pestaña de un producto no aparecen
     // no aplicados por la etiqueta de Contabilidad en el ERP (si el corte la trae); si no, en un solo renglón
-    const porEtiqueta = new Map();
+    const porEtiqueta = new Map(), sinRef = new Map();
+    const SIN_REF = 'No aplicados (Sin Referencia)';
+    const nombreProd = (k) => (k === 'MANTENIMIENTO' ? 'GPH' : k === 'POR CLASIFICAR' ? 'Por clasificar' : nombreP(k));
     (d.c.erpEtiquetas || []).forEach(([rs, prod, et, monto]) => {
       if ((d.rs !== 'TODAS' && rs !== d.rs) || (!todos && prod !== d.producto)) return;
       // así lo llama Control Interno: con referencia (Encontrados) y sin referencia (No especificado / No encontrado)
-      const nom = /^no (especificado|encontrado)$/i.test(et) ? 'No aplicados (Sin Referencia)' : /^encontrados$/i.test(et) ? 'No Aplicados (Con Referencia)' : et;
+      const nom = /^no (especificado|encontrado)$/i.test(et) ? SIN_REF : /^encontrados$/i.test(et) ? 'No Aplicados (Con Referencia)' : et;
       porEtiqueta.set(nom, (porEtiqueta.get(nom) || 0) + monto);
+      if (nom === SIN_REF) sinRef.set(prod, (sinRef.get(prod) || 0) + monto);   // desglose (+) por el producto que se logró ubicar
     });
-    const etiquetas = Array.from(porEtiqueta, ([nombre, valor]) => ({ nombre, valor })).filter((x) => Math.abs(x.valor) >= 0.005).sort((a, b) => b.valor - a.valor);
+    const etiquetas = Array.from(porEtiqueta, ([nombre, valor]) => ({ nombre, valor,
+      sub: nombre === SIN_REF && todos ? Array.from(sinRef, ([k, v]) => ({ nombre: nombreProd(k), valor: v })).filter((x) => Math.abs(x.valor) >= 0.005).sort((a, b) => b.valor - a.valor) : null }))
+      .filter((x) => Math.abs(x.valor) >= 0.005).sort((a, b) => b.valor - a.valor);
     const listaErp = (d.c.erpEtiquetas ? etiquetas : [{ nombre: 'No aplicados', valor: suma(T, [13, 17]) }])
       .concat(todos ? [{ nombre: 'Predial', valor: suma(T, [14]) }, { nombre: 'Gastos admon', valor: suma(T, [15]) }, { nombre: 'Deslinde', valor: suma(T, [16]) }] : []);
     $('t-kpis').innerHTML =

@@ -30,16 +30,14 @@ function configDe(N, crudo, mes) {
   };
 }
 
-/** Renglones 13 y 17 del ERP sumados por empresa, producto y etiqueta de Contabilidad (Encontrados, OOAM, Seguros…). */
-const ETIQUETA_DE = { MEMORIAL: 'Memorial', OOAM: 'OOAM', SEGUROS: 'Seguros' };
+/** Renglones 13 y 17 del ERP sumados por empresa, producto y etiqueta de Contabilidad (Encontrados, OOAM, Seguros…).
+ *  El «No Especificado» conserva su etiqueta aunque ya se sepa el producto: la tarjeta lo desglosa por producto. */
 function erpPorEtiqueta(N, t, cfg) {
   const acc = new Map();
   N.Clasifica.recorrer(t, cfg, {
     sumar(rs, producto, renglon, c, n, f, fuente) {
       if (fuente !== 'hoja1' || (renglon !== 'NO APLICADOS' && renglon !== 'NO ESPECIFICADOS')) return;
-      // «No Especificado» que el sistema ya sabe de quién es (Memorial, OOAM, Seguros): va con la etiqueta de su producto
-      const et = String(f.etiqueta || '').trim();
-      const k = rs + '|' + producto + '|' + (renglon === 'NO ESPECIFICADOS' && ETIQUETA_DE[producto] ? ETIQUETA_DE[producto] : et);
+      const k = rs + '|' + producto + '|' + String(f.etiqueta || '').trim();
       acc.set(k, (acc.get(k) || 0) + (Number(c.monto) || 0));
     },
     sinEtiqueta() {},

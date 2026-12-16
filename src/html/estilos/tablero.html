@@ -49,6 +49,12 @@
   .t-kpi-lista { display: flex; flex-direction: column; gap: 1px; margin-top: 2px; }
   .t-kpi-lista-fila { display: flex; justify-content: space-between; gap: var(--esp-3); font-size: var(--texto-s); color: var(--color-texto-suave); }
   .t-kpi-lista-fila b { color: var(--color-texto); font-weight: 650; }
+  .t-kpi-lista-det > summary { cursor: pointer; list-style: none; }
+  .t-kpi-lista-det > summary::-webkit-details-marker { display: none; }
+  .t-kpi-lista-det > summary > span:first-child::before { content: '+'; display: inline-block; width: 1.1em; font-weight: 700; color: var(--color-texto); }
+  .t-kpi-lista-det[open] > summary > span:first-child::before { content: '−'; }
+  .t-kpi-lista-sub { display: flex; flex-direction: column; gap: 1px; padding-left: 1.1em; margin: 1px 0 3px; border-left: 2px solid var(--color-borde, #ddd); }
+  .t-kpi-lista-sub .t-kpi-lista-fila { font-size: var(--texto-xs); }
   .t-kpi-etiqueta { font-size: var(--texto-xs); font-weight: 600; color: var(--color-texto-suave); }
   .t-kpi-valor { font-size: 30px; font-weight: 700; line-height: 1.05; letter-spacing: -.02em; white-space: nowrap; }
   .t-kpi-nota { font-size: var(--texto-xs); color: var(--color-texto-suave); line-height: 1.35; }
