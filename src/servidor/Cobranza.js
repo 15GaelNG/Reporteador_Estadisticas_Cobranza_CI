@@ -13,7 +13,7 @@
 var Cobranza = (function () {
   function carpeta() {
     var p = PropertiesService.getScriptProperties();
-    var guardado = p.getProperty('COBRANZA_ID');
+    var guardado = Config.prop('COBRANZA_ID');
     if (guardado) return DriveApp.getFolderById(guardado);
     var padres = Config.carpetaCortes().getParents();
     while (padres.hasNext()) {

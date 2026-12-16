@@ -16,15 +16,26 @@ var Config = (function () {
 
   function props() { return PropertiesService.getScriptProperties(); }
 
+  /**
+   * Ambiente (pruebas, etc.): src/servidor/Entorno.js define ENTORNO = { scriptId, nombre, MODELO_ID, CONFIG_ID, CORTES_ID,
+   * COBRANZA_ID }. Ese archivo NO va al repo (ids de Drive) y solo vale en el proyecto con ese scriptId: producción no lo
+   * tiene y sigue con sus propiedades del script.
+   */
+  function entorno() {
+    return (typeof ENTORNO !== 'undefined' && ENTORNO && ENTORNO.scriptId === ScriptApp.getScriptId()) ? ENTORNO : null;
+  }
+  function nombreEntorno() { var e = entorno(); return e ? e.nombre : ''; }
+  function prop(clave) { var e = entorno(); return (e && e[clave]) || props().getProperty(clave); }
+
   function id(clave) {
-    var v = props().getProperty(clave);
+    var v = prop(clave);
     if (!v) throw new Error('Falta ' + clave + ' en las propiedades del script.');
     return v;
   }
 
   /** Carpeta de artefactos: 30 Oro/cortes (la crea el job). */
   function carpetaCortes() {
-    var guardado = props().getProperty('CORTES_ID');
+    var guardado = prop('CORTES_ID');
     if (guardado) return DriveApp.getFolderById(guardado);
     var padres = DriveApp.getFileById(id('MODELO_ID')).getParents();
     while (padres.hasNext()) {
@@ -34,5 +45,5 @@ var Config = (function () {
     throw new Error('Todavía no hay datos: falta la carpeta "30 Oro/cortes" (la crea la carga, tools/job/cargar.cjs).');
   }
 
-  return { ZONA: ZONA, ESQUEMAS: ESQUEMAS, id: id, carpetaCortes: carpetaCortes };
+  return { ZONA: ZONA, ESQUEMAS: ESQUEMAS, id: id, prop: prop, nombreEntorno: nombreEntorno, carpetaCortes: carpetaCortes };
 })();

@@ -123,6 +123,12 @@ const App = (function () {
       const inicio = await Servidor.llamar('apiInicio');
       Estado.cambiar({ inicio });
       $('menu-usuario').textContent = inicio.usuario ? inicio.usuario.correo : '';
+      // ambiente que no es producción: banda fija arriba para que nadie lo confunda
+      if (inicio.entorno) {
+        document.title = inicio.entorno + ' · ' + document.title;
+        document.body.insertAdjacentHTML('afterbegin', '<div style="position:fixed;top:0;left:50%;transform:translateX(-50%);z-index:9999;background:#b45309;color:#fff;' +
+          'font:700 12px/1 sans-serif;letter-spacing:.06em;padding:5px 14px;border-radius:0 0 8px 8px">AMBIENTE DE ' + inicio.entorno + ' · NO ES PRODUCCIÓN</div>');
+      }
       const primero = inicio.cortes.find((c) => c.id === url.corteId) || inicio.cortes.find((c) => c.tipo === 'vivo') || inicio.cortes[0];
       if (!primero) { if (!SIN_CORTE[Estado.leer().vista]) Estado.cambiar({ vista: 'carga' }); $('sup-sub').textContent = 'Sin datos todavía: falta correr la carga'; return; }
       await abrirCorte(primero.id);

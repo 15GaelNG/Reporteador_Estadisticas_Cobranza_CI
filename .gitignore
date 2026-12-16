@@ -33,3 +33,7 @@ docs/encontrados-*.md
 tools/cobranza/config.json
 tools/cobranza/__pycache__/
 tools/job/.candado
+
+# Ambientes: ids del ambiente (pruebas) y su proyecto de Apps Script
+src/servidor/Entorno.js
+.clasp.prod.json

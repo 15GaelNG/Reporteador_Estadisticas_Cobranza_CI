@@ -21,7 +21,7 @@ function apiInicio() {
   var cortes = i.cortes.concat(Artefactos.fotos()).sort(function (a, b) { return (b.mes + b.fecha).localeCompare(a.mes + a.fecha); });
   return {
     esquema: i.esquema, renglones: i.renglones, bloques: i.bloques, productos: i.productos,
-    cortes: cortes, serie: i.serie, job: i.job, usuario: u,
+    cortes: cortes, serie: i.serie, job: i.job, usuario: u, entorno: Config.nombreEntorno(),
   };
 }
 
