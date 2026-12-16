@@ -7,8 +7,8 @@
 // PREDIALES, GASTOS ADMON y DESLINDES (14–16) no son de ningún producto: se quedan como líneas propias.
 const Conceptos = (function () {
   const ORDEN = ['ENGANCHE', 'ABONO A CAPITAL', 'MES CORRIENTE', 'MES ADELANTADO', 'MES VENCIDO', 'PAGO DE CONTADO', 'CESIÓN DE DERECHOS',
-    'DINERO EXCEDENTE', 'OOAM', 'MODIFICACIÓN DE PAGOS', 'TRASPASO INTERNO', 'IDENTIFICADO DEL MES', 'POR REVISAR'];
-  const NOMBRE = { 'OOAM': 'OOAM (aplicado en Comer)', 'TRASPASO INTERNO': 'Traspaso interno (+)', 'POR REVISAR': 'Por revisar' };
+    'DINERO EXCEDENTE', 'OOAM', 'MODIFICACIÓN DE PAGOS', 'TRASPASO INTERNO', 'IDENTIFICADO DEL MES', 'NO APLICADOS', 'POR REVISAR'];
+  const NOMBRE = { 'OOAM': 'OOAM (aplicado en Comer)', 'TRASPASO INTERNO': 'Traspaso interno (+)', 'NO APLICADOS': 'No aplicados', 'POR REVISAR': 'Por revisar' };
   const DEL_SISTEMA = 'Aplicado en el sistema de cobranza';
   const PEND_ERP = 'Por aplicar (ERP)';
   let datos = null;

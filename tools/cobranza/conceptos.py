@@ -23,7 +23,7 @@ from empaque import empacar  # noqa: E402
 
 ESQUEMA = 1
 RENGLON = {"Encontrados": "NO APLICADOS", "No Especificado": "NO ESPECIFICADOS", "No Encontrado": "NO ESPECIFICADOS"}
-CONCEPTOS = {"ENGANCHE", "ABONO A CAPITAL", "MES CORRIENTE", "MES ADELANTADO", "MES VENCIDO", "PAGO DE CONTADO", "POR REVISAR"}
+CONCEPTOS = {"NO APLICADOS", "ENGANCHE", "ABONO A CAPITAL", "MES CORRIENTE", "MES ADELANTADO", "MES VENCIDO", "PAGO DE CONTADO", "POR REVISAR"}
 # conceptos de los pagos aplicados (renglones 1–7): base para estimar lo que no trae propuesta
 APLICADOS = ("ENGANCHE", "ABONO A CAPITAL", "MES CORRIENTE", "MES ADELANTADO", "MES VENCIDO", "PAGO DE CONTADO", "CESIÓN DE DERECHOS")
 # productos que ya no existen y a dónde va su dinero (las propuestas viejas todavía los nombran)
@@ -119,6 +119,9 @@ def main():
             concepto = concepto if concepto in CONCEPTOS else "POR REVISAR"
             sub = (r.get("subconcepto") or "").strip()
             m = float(r["monto"])
+            # lo no especificado (17) no lleva concepto: es su propia fila «No aplicados», repartida por producto
+            if ren == "NO ESPECIFICADOS":
+                concepto = "NO APLICADOS"
             # sin concepto en la propuesta: el más probable (reparto de los aplicados), marcado «estimado»
             for c, f in (reparto(base, r["empresa"], producto) if concepto == "POR REVISAR" else [(concepto, 1.0)]):
                 # el tipo (jardín, mausoleo…) se conserva; solo el concepto es el estimado
@@ -160,7 +163,7 @@ def main():
                     # lo que el sistema tiene y las propuestas no (Ayrton, 15-dic: nada se queda «Por revisar»): se
                     # reparte como se reparten los pagos aplicados de esa empresa y producto en el mes; si no hay, los
                     # del producto; si tampoco, los de todo el mes. Va marcado «estimado».
-                    for c, f in reparto(base, k[0], k[2]):
+                    for c, f in ([("NO APLICADOS", 1.0)] if k[1] == "NO ESPECIFICADOS" else reparto(base, k[0], k[2])):
                         a = agg[(k[0], k[1], k[2], c, "estimado")]
                         a[0] += d * f; a[1] += 0
         for (rs, ren, producto, concepto, sub), (m, n) in sorted(agg.items()):
