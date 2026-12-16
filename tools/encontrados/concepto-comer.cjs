@@ -41,7 +41,7 @@ function concepto(desc, fdoc, fdep) {
 
 const A_REPARTIR = new Set(['TRASPASO INTERNO', 'IDENTIFICADO DEL MES', 'OOAM', 'MODIFICACIÓN DE PAGOS']);
 const PRUEBA = new Set(['ENGANCHE', 'ABONO A CAPITAL', 'MES CORRIENTE', 'MES ADELANTADO', 'MES VENCIDO', 'PAGO DE CONTADO']);
-const reparto = {}, sistema = {}, matriz = {};
+const reparto = {}, partes = {}, sistema = {}, matriz = {};   // partes: capital, interés y moratorio de cada reparto
 let filasLeidas = 0;
 for (const nombre of fs.readdirSync(dir).filter((n) => /COMER/i.test(n) && /\.xlsx$/i.test(n)).sort()) {
   const r = F.reconocer(nombre);
@@ -62,6 +62,9 @@ for (const nombre of fs.readdirSync(dir).filter((n) => /COMER/i.test(n) && /\.xl
     if (A_REPARTIR.has(etiqueta)) {
       const k = [rs, etiqueta, producto, c || 'POR REVISAR'].join('|');
       reparto[k] = (reparto[k] || 0) + total;
+      const pt = (partes[k] = partes[k] || [0, 0, 0]);
+      pt[0] += Number(fila[i.MontoPagoCapital]) || 0; pt[1] += Number(fila[i.MontoPagoInteres]) || 0;
+      pt[2] += (Number(fila[i.MontoPagoMoratorio]) || 0) + (Number(fila[i.MontoPagoIvaMoratorio]) || 0);
       const ks = [rs, etiqueta, producto].join('|');
       sistema[ks] = (sistema[ks] || 0) + total;
     } else if (PRUEBA.has(etiqueta)) {
@@ -78,7 +81,8 @@ for (const [k, x] of Object.entries(matriz)) {
   e.n += x.n; e.monto += x.monto;
   if (etq === regla) { e.aciertaN += x.n; e.aciertaMonto += x.monto; }
 }
-const out = { mes, filasLeidas, reparto: Object.entries(reparto).map(([k, m]) => { const [rs, renglon, producto, concepto] = k.split('|'); return { rs, renglon, producto, concepto, monto: Math.round(m * 100) / 100 }; }),
+const out = { mes, filasLeidas, reparto: Object.entries(reparto).map(([k, m]) => { const [rs, renglon, producto, concepto] = k.split('|'); const pt = partes[k] || [0, 0, 0], r2 = (x) => Math.round(x * 100) / 100;
+  return { rs, renglon, producto, concepto, monto: r2(m), capital: r2(pt[0]), interes: r2(pt[1]), moratorio: r2(pt[2]) }; }),
   validacion: porEtq, matriz };
 fs.writeFileSync(salida, JSON.stringify(out, null, 1));
 console.log(mes, 'filas', filasLeidas);
