@@ -38,7 +38,6 @@ var ProductoErp = (function () {
   var CONCEPTO_PRODUCTO = [
     [/PROTECCI[OÓ]N MADERAS|SEGURO/, 'SEGUROS'],
     [/TOMA|CONSUMO|MEDIDOR|RECONEXI[OÓ]N|PIPA|FACTIBILIDAD|OOAM/, 'OOAM'],
-    [/LIVING/, 'LIVING MADERAS'],
   ];
   var CONCEPTO_LOTES = /INGRESOS LOTES|PREDIAL|EXCEDENTE|CESI[OÓ]N|DESLINDE|GASTOS ADMIN|STP MES ANTERIOR/;
   // "CASA" en singular: en las observaciones de Admon también aparecen nombres de clientes y "Casas" es apellido.

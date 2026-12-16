@@ -26,6 +26,8 @@ RENGLON = {"Encontrados": "NO APLICADOS", "No Especificado": "NO ESPECIFICADOS",
 CONCEPTOS = {"ENGANCHE", "ABONO A CAPITAL", "MES CORRIENTE", "MES ADELANTADO", "MES VENCIDO", "PAGO DE CONTADO", "POR REVISAR"}
 # conceptos de los pagos aplicados (renglones 1–7): base para estimar lo que no trae propuesta
 APLICADOS = ("ENGANCHE", "ABONO A CAPITAL", "MES CORRIENTE", "MES ADELANTADO", "MES VENCIDO", "PAGO DE CONTADO", "CESIÓN DE DERECHOS")
+# productos que ya no existen y a dónde va su dinero (las propuestas viejas todavía los nombran)
+ANTES = {"LIVING MADERAS": "CASAS", "MADERAS FLEX": "LOTES"}
 COLS = ["mes", "rs", "renglon", "producto", "concepto", "subconcepto", "monto", "n"]
 MESES = {"01": "Enero", "02": "Febrero", "03": "Marzo", "04": "Abril", "05": "Mayo", "06": "Junio", "07": "Julio",
          "08": "Agosto", "09": "Septiembre", "10": "Octubre", "11": "Noviembre", "12": "Diciembre"}
@@ -112,6 +114,7 @@ def main():
             if not ren:
                 continue
             producto = r["producto"] if r["producto"] != "TRASPASO INTERNO" else "MEMORIAL"
+            producto = ANTES.get(producto, producto)
             concepto = (r.get("concepto") or "").strip().upper()
             concepto = concepto if concepto in CONCEPTOS else "POR REVISAR"
             sub = (r.get("subconcepto") or "").strip()
