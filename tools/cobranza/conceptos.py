@@ -28,7 +28,8 @@ CONCEPTOS = {"NO APLICADOS", "ENGANCHE", "ABONO A CAPITAL", "MES CORRIENTE", "ME
 APLICADOS = ("ENGANCHE", "ABONO A CAPITAL", "MES CORRIENTE", "MES ADELANTADO", "MES VENCIDO", "PAGO DE CONTADO", "CESIÓN DE DERECHOS")
 # productos que ya no existen y a dónde va su dinero (las propuestas viejas todavía los nombran)
 ANTES = {"LIVING MADERAS": "CASAS", "MADERAS FLEX": "LOTES"}
-COLS = ["mes", "rs", "renglon", "producto", "concepto", "subconcepto", "monto", "n"]
+# capital, interes, moratorio: cómo se aplicó en el COMER (solo lo que viene del COMER; lo del ERP no está aplicado: 0)
+COLS = ["mes", "rs", "renglon", "producto", "concepto", "subconcepto", "monto", "n", "capital", "interes", "moratorio"]
 MESES = {"01": "Enero", "02": "Febrero", "03": "Marzo", "04": "Abril", "05": "Mayo", "06": "Junio", "07": "Julio",
          "08": "Agosto", "09": "Septiembre", "10": "Octubre", "11": "Noviembre", "12": "Diciembre"}
 # Tipo de cobro de GPH (mantenimiento) según el plan del pago en el COMER (dato crudo; «Obs CI 2» lo repite a mano)
@@ -107,7 +108,7 @@ def main():
             if h[i["renglon"]] in APLICADOS:
                 base[(h[i["rs"]], h[i["producto"]], h[i["renglon"]])] += h[i["monto"]]
         p = pl.read_csv(os.path.join(carpeta, arch), infer_schema_length=0)
-        agg = collections.defaultdict(lambda: [0.0, 0])
+        agg = collections.defaultdict(lambda: [0.0, 0, 0.0, 0.0, 0.0])
         prop = collections.defaultdict(float)
         for r in p.iter_rows(named=True):
             ren = RENGLON.get(r["etiqueta_erp"])
@@ -155,6 +156,7 @@ def main():
                 for c, f in ([(c0, 1.0)] if c0 else reparto(base, r["rs"], r["producto"])):
                     a = agg[(r["rs"], r["renglon"], r["producto"], c, SUB[r["renglon"]])]
                     a[0] += r["monto"] * f; a[1] += 0
+                    a[2] += r.get("capital", 0) * f; a[3] += r.get("interes", 0) * f; a[4] += r.get("moratorio", 0) * f
                 prop[(r["rs"], r["renglon"], r["producto"])] += r["monto"]
         for k in set(sistema) | set(prop):
             d = round(sistema.get(k, 0) - prop.get(k, 0), 2)
@@ -167,8 +169,8 @@ def main():
                     for c, f in ([("NO APLICADOS", 1.0)] if k[1] == "NO ESPECIFICADOS" or k[2] == "POR CLASIFICAR" else reparto(base, k[0], k[2])):
                         a = agg[(k[0], k[1], k[2], c, "estimado")]
                         a[0] += d * f; a[1] += 0
-        for (rs, ren, producto, concepto, sub), (m, n) in sorted(agg.items()):
-            filas.append([mes, rs, ren, producto, concepto, sub, round(m, 2), n])
+        for (rs, ren, producto, concepto, sub), (m, n, cap, inte, mor) in sorted(agg.items()):
+            filas.append([mes, rs, ren, producto, concepto, sub, round(m, 2), n, round(cap, 2), round(inte, 2), round(mor, 2)])
         meses.append(mes); fuente[mes] = arch + (" + concepto-comer" if ren_comer else "")
         repartidos[mes] = ["NO APLICADOS", "NO ESPECIFICADOS"] + list(ren_comer)
         tipos += tipos_gph(job["copia_local"], mes)

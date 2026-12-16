@@ -48,6 +48,8 @@ const PAGINA = 'file:///' + path.join(__dirname, 'salida', 'index.html').replace
         await page.click('#prod-tabla .celda-clic');
         await new Promise((r) => setTimeout(r, 700));
       }
+      // CLIC="sel1;sel2": botones a picar antes de la captura (p. ej. abrir un (+) de la tabla)
+      for (const sel of (process.env.CLIC || '').split(';').filter(Boolean)) { await page.click(sel); await new Promise((r) => setTimeout(r, 500)); }
       const desborde = await page.evaluate(() => {
         const c = document.getElementById('contenido');
         return c.scrollWidth > c.clientWidth + 2 ? c.scrollWidth - c.clientWidth : 0;

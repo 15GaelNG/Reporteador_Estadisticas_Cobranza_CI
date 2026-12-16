@@ -128,9 +128,51 @@ const Conceptos = (function () {
     return cruce(hechos, d, mes, filtro, 'tipo').columnas.some((c) => c !== SIN_TIPO);
   }
 
+  // ---------- cómo se aplicó el pago: capital, interés y moratorio (columnas del COMER) ----------
+  // Solo tiene sentido en los productos con financiamiento o cuota (Lotes, Casas, GPH). Lo que viene del ERP no está aplicado
+  // todavía: no tiene partes y queda como «Sin desglose» (la diferencia contra el total de la celda), sin estimar nada.
+  const CON_PARTES = ['LOTES', 'CASAS', 'MANTENIMIENTO'];
+  const PARTES = [{ clave: 'capital', nombre: 'Capital' }, { clave: 'interes', nombre: 'Interés' }, { clave: 'moratorio', nombre: 'Moratorio' }];
+  const SIN_DESGLOSE = { clave: 'sin', nombre: 'Sin desglose', ayuda: 'Dinero del ERP que no está aplicado en el sistema de cobranza: todavía no se sabe qué parte es capital, interés o moratorio' };
+
+  /** concepto → producto → { capital, interes, moratorio } de un mes, con el mismo filtro y las mismas fuentes que lista(). */
+  function partes(hechos, d, mes, filtro) {
+    const pasa = (rs, prod) => (filtro.rs === 'TODAS' || rs === filtro.rs) && (filtro.producto === 'TODOS' || prod === filtro.producto);
+    const out = new Map();
+    const sumar = (c, prod, o) => {
+      if (!CON_PARTES.includes(prod)) return;
+      const porProd = out.get(c) || new Map(), x = porProd.get(prod) || { capital: 0, interes: 0, moratorio: 0 };
+      PARTES.forEach((p) => { x[p.clave] += Number(o[p.clave]) || 0; });
+      porProd.set(prod, x); out.set(c, porProd);
+    };
+    const conDesglose = hay(d, mes);
+    const fuera = new Set(conDesglose ? ((d.meta.repartidos || {})[mes] || ['NO APLICADOS', 'NO ESPECIFICADOS']) : []);
+    hechos.forEach((h) => {
+      if (!pasa(h.rs, h.producto)) return;
+      const r = Renglones.de(h.renglon);
+      if (r && !fuera.has(r.clave) && r.n >= 1 && r.n <= 12) sumar(r.clave, h.producto, h);
+    });
+    if (conDesglose) d.filas.forEach((f) => { if (f.mes === mes && pasa(f.rs, f.producto)) sumar(f.concepto, f.producto, f); });
+    return out;
+  }
+
+  /** Pestaña de un producto: concepto × (Capital, Interés, Moratorio, Sin desglose); mismas filas y totales que la vía. */
+  function crucePago(hechos, d, mes, filtro) {
+    const p = partes(hechos, d, mes, filtro);
+    const filas = lista(hechos, d, mes, Object.assign({}, filtro, { sub: 'producto' })).map((x) => {
+      const t = (p.get(x.concepto) || new Map()).get(filtro.producto) || { capital: 0, interes: 0, moratorio: 0 };
+      const valores = { Capital: t.capital, 'Interés': t.interes, Moratorio: t.moratorio };
+      valores[SIN_DESGLOSE.nombre] = x.monto - t.capital - t.interes - t.moratorio;
+      return { clave: x.concepto, nombre: x.nombre, valores };
+    });
+    const columnas = PARTES.map((q) => q.nombre).concat(SIN_DESGLOSE.nombre)
+      .filter((k) => Math.abs(filas.reduce((s, f) => s + f.valores[k], 0)) >= 0.005);
+    return { filas, columnas };
+  }
+
   /** Renglones que en un mes con desglose ya no se muestran sueltos (su dinero está en su producto y concepto). */
   const repartidos = (d, mes) => (hay(d, mes) ? [13, 17] : []);
 
-  return { cargar, lista, cruce, tieneTipos, hay, repartidos, nombre, DEL_SISTEMA, PEND_ERP };
+  return { cargar, lista, cruce, crucePago, partes, tieneTipos, hay, repartidos, nombre, DEL_SISTEMA, PEND_ERP, CON_PARTES, PARTES, SIN_DESGLOSE };
 })();
 </script>

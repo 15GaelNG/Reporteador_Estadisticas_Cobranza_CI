@@ -25,7 +25,8 @@ const VistaResumen = (function () {
   const suma = (tabla, ns) => tabla.filas.filter((f) => ns.includes(f.n)).reduce((s, f) => s + f.monto, 0);
   let desg = null;   // COB_CONCEPTOS (se carga una vez)
   let ejeProd = 'via';   // pestaña de un producto: columnas por vía o por tipo
-  let productoEje = null; // producto con el que se eligió el eje (al cambiar de producto se vuelve a elegir)
+  let productoEje = null;
+  const abiertos = new Set(); // productos de la tabla «Todos» abiertos en capital, interés, moratorio y sin desglose // producto con el que se eligió el eje (al cambiar de producto se vuelve a elegir)
 
   function datos(est) {
     const c = est.corte, rs = est.rs, producto = est.producto || 'TODOS';
@@ -138,12 +139,33 @@ const VistaResumen = (function () {
       const CORTO = { MANTENIMIENTO: 'GPH', 'POR CLASIFICAR': 'Por clasif.' };
       const totalDe = (k) => d.conceptos.reduce((s, x) => s + x.sub.filter((u) => u.producto === k).reduce((a, u) => a + u.monto, 0), 0);
       const prods = Producto.PRODUCTOS.filter((p) => Math.abs(totalDe(p.clave)) >= 0.005).sort((a, b) => totalDe(b.clave) - totalDe(a.clave));
-      el.innerHTML = TablaCruce.html(
-        d.conceptos.map((x) => ({ clave: x.concepto, nombre: x.nombre, tono: x.concepto === 'POR REVISAR' ? 'rojo' : null,
-          valores: Object.fromEntries(x.sub.map((s) => [s.producto, s.monto])) })),
-        prods.map((p) => ({ clave: p.clave, nombre: CORTO[p.clave] || p.nombre, producto: p.clave, attrs: 'data-tc-producto="' + esc(p.clave) + '" title="Ver solo ' + esc(p.nombre) + '"' })),
-        { titulo: 'Concepto', formato: m, total: 'Total pagos de clientes', pctFila: '% del total' });
+      // Lotes, Casas y GPH se abren (+) en cómo se aplicó el pago: capital, interés, moratorio y lo que aún no está aplicado
+      const partes = desg ? Conceptos.partes(d.c.hechos, desg, d.mes, { rs: d.rs, producto: 'TODOS' }) : new Map();
+      const subcols = [...Conceptos.PARTES, Conceptos.SIN_DESGLOSE];
+      const filas = d.conceptos.map((x) => {
+        const valores = Object.fromEntries(x.sub.map((s) => [s.producto, s.monto]));
+        x.sub.forEach((s) => {
+          if (!abiertos.has(s.producto)) return;
+          const t = (partes.get(x.concepto) || new Map()).get(s.producto) || {};
+          let resto = s.monto;
+          Conceptos.PARTES.forEach((q) => { valores[s.producto + '|' + q.clave] = t[q.clave] || 0; resto -= t[q.clave] || 0; });
+          valores[s.producto + '|sin'] = resto;
+        });
+        return { clave: x.concepto, nombre: x.nombre, tono: x.concepto === 'POR REVISAR' ? 'rojo' : null, valores };
+      });
+      const columnas = [];
+      prods.forEach((p) => {
+        const puede = !!desg && Conceptos.CON_PARTES.includes(p.clave), abierta = puede && abiertos.has(p.clave);
+        columnas.push({ clave: p.clave, nombre: CORTO[p.clave] || p.nombre, producto: p.clave, attrs: 'data-tc-producto="' + esc(p.clave) + '" title="Ver solo ' + esc(p.nombre) + '"',
+          abrir: puede ? { attrs: 'data-tc-abrir="' + esc(p.clave) + '"', abierta } : null });
+        if (abierta) subcols.forEach((q) => {
+          const k = p.clave + '|' + q.clave;
+          if (filas.some((f) => Math.abs(f.valores[k] || 0) >= 0.005)) columnas.push({ clave: k, nombre: q.nombre, producto: p.clave, parte: true, base: p.clave, ayuda: q.ayuda || q.nombre + ' (' + p.nombre + ')' });
+        });
+      });
+      el.innerHTML = TablaCruce.html(filas, columnas, { titulo: 'Concepto', formato: m, total: 'Total pagos de clientes', pctFila: '% del total' });
       el.querySelectorAll('[data-tc-producto]').forEach((b) => { b.onclick = () => Estado.cambiar({ producto: b.dataset.tcProducto }); });
+      el.querySelectorAll('[data-tc-abrir]').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); const k = b.dataset.tcAbrir; if (abiertos.has(k)) abiertos.delete(k); else abiertos.add(k); porConcepto(d); requestAnimationFrame(aire); }; });
       return;
     }
     // un producto: concepto × VÍA (igual en todos los productos, para compararlos) y, si el producto tiene tipos
@@ -155,13 +177,19 @@ const VistaResumen = (function () {
     const conVia = !desg || sirve('via');
     if (desg && productoEje !== d.producto) { productoEje = d.producto; ejeProd = conTipos ? 'tipo' : 'via'; }
     if (ejeProd === 'tipo' && !conTipos) ejeProd = 'via';
-    const r = Conceptos.cruce(d.c.hechos, desg, d.mes, filtro, ejeProd);
+    // Lotes, Casas y GPH: también cómo se aplicó el pago (capital, interés, moratorio y sin desglose)
+    const conPago = !!desg && Conceptos.CON_PARTES.includes(d.producto);
+    if (ejeProd === 'pago' && !conPago) ejeProd = 'via';
+    const ejes = [['via', 'Vía'], conTipos && ['tipo', 'Tipo'], conPago && ['pago', 'Capital e interés']].filter(Boolean);
+    const r = ejeProd === 'pago' ? Conceptos.crucePago(d.c.hechos, desg, d.mes, filtro) : Conceptos.cruce(d.c.hechos, desg, d.mes, filtro, ejeProd);
     const AYUDA = { 'Aplicado en sistema': 'Pagos aplicados en el sistema de cobranza (Comer)', 'Por aplicar (ERP)': 'Pagos que entraron al banco y no están aplicados (Encontrados y no especificados), con su concepto',
       'Traspaso interno': 'Pagos que llegaron por traspaso entre contratos o cuentas', 'Identificado del mes': 'Entró sin identificar y se aplicó el mismo mes',
-      'Modificación de pagos': 'Pagos reaplicados', 'En cuenta de OOAM': 'Pagos de este producto que cayeron en una cuenta de OOAM' };
-    $('t-conceptos-sub').innerHTML = (ejeProd === 'via' ? 'Cada concepto según cómo llegó el dinero.' : 'Cada concepto según lo que se pagó.') +
+      'Modificación de pagos': 'Pagos reaplicados', 'En cuenta de OOAM': 'Pagos de este producto que cayeron en una cuenta de OOAM',
+      Capital: 'Lo pagado que baja la deuda (MontoPagoCapital del COMER)', 'Interés': 'Intereses del financiamiento (MontoPagoInteres del COMER)',
+      Moratorio: 'Lo pagado por atraso (MontoPagoMoratorio del COMER)', 'Sin desglose': Conceptos.SIN_DESGLOSE.ayuda };
+    $('t-conceptos-sub').innerHTML = ({ via: 'Cada concepto según cómo llegó el dinero.', tipo: 'Cada concepto según lo que se pagó.', pago: 'Cada concepto según cómo se aplicó el pago.' })[ejeProd] +
       (d.repartidos.length ? '' : ' <b>Este mes todavía no cuadra contra el oficial.</b>') +
-      (conTipos ? ' <span class="segmentado t-eje" role="radiogroup" aria-label="Columnas"><button role="radio" data-eje="via" aria-checked="' + (ejeProd === 'via') + '">Vía</button><button role="radio" data-eje="tipo" aria-checked="' + (ejeProd === 'tipo') + '">Tipo</button></span>' : '');
+      (ejes.length > 1 ? ' <span class="segmentado t-eje" role="radiogroup" aria-label="Columnas">' + ejes.map(([k, t]) => '<button role="radio" data-eje="' + k + '" aria-checked="' + (ejeProd === k) + '">' + t + '</button>').join('') + '</span>' : '');
     el.innerHTML = TablaCruce.html(
       r.filas.map((x) => Object.assign(x, { tono: x.clave === 'POR REVISAR' ? 'rojo' : null })),
       r.columnas.map((k) => ({ clave: k, nombre: k, ayuda: AYUDA[k] || k })),

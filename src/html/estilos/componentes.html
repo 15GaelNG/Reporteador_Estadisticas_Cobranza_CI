@@ -109,6 +109,12 @@
   .tx .tx-total { font-weight: 700; background: var(--color-superficie-2); }
   .tx .tx-pct { color: var(--color-texto-suave); font-size: var(--texto-xs); }
   .tx tr.tx-fila-pct td { color: var(--color-texto-suave); font-size: var(--texto-xs); font-weight: 500; }
+  /* columna que se abre (+) en sus partes: las partes van más tenues, con un fondo leve del color de su producto */
+  .tx .tx-abrir { border: 1px solid var(--color-borde); background: var(--color-superficie); color: var(--color-texto); border-radius: 4px;
+    width: 18px; height: 18px; padding: 0; margin-right: 6px; font-weight: 700; font-size: 12px; line-height: 1; cursor: pointer; vertical-align: 1px; }
+  .tx .tx-abrir:hover { border-color: var(--color-acento-hover); color: var(--color-acento-hover); }
+  .tx .tx-parte { color: var(--color-texto-suave); font-size: 11.5px; background: color-mix(in srgb, var(--producto-color, var(--color-borde)) 6%, transparent); }
+  .tx th.tx-parte { border-bottom-width: 1px; font-weight: 600; min-width: 64px; }
 
   /* ---------- Pestañas tipo carpeta pegadas a su contenido (componente Pestanas; como Inventario de lotes) ----------
      <div class="pestanas-grupo"><div class="pestanas-carpeta" role="tablist"></div><div class="carpeta">…</div></div>

@@ -57,10 +57,13 @@ const TablaCifras = (function () {
 
 /**
  * TablaCruce: tabla completa de dos entradas (p. ej. concepto × producto), todo a la vista, con total por
- * renglón, % del total y renglón de totales. Sin desglosables.
+ * renglón, % del total y renglón de totales.
  *   TablaCruce.html(filas, columnas, o)
  *     filas: [{ clave, nombre, tono?, valores: { [columna]: número } }]
- *     columnas: [{ clave, nombre, producto?, attrs?, ayuda? }]  (attrs: el encabezado es botón; ayuda: texto al pasar el mouse)
+ *     columnas: [{ clave, nombre, producto?, attrs?, ayuda?, abrir?, parte?, base? }]
+ *       attrs: el encabezado es botón · ayuda: texto al pasar el mouse
+ *       abrir: { attrs, abierta } → botón (+)/(−) junto al nombre (la vista decide qué columnas agrega al abrir)
+ *       parte: columna que DESGLOSA a otra (no cuenta en el total de la fila); base: clave de esa columna (su % es sobre ella)
  *     o: { titulo, formato: Formato.moneda, total: 'Total', producto? (todas las columnas con el color de ese producto),
  *          pctFila? (texto: agrega abajo el % de cada columna sobre el total) }
  */
@@ -69,25 +72,29 @@ const TablaCruce = (function () {
   function html(filas, columnas, o) {
     o = Object.assign({ titulo: '', formato: Formato.moneda, total: 'Total' }, o || {});
     const val = (f, c) => Number(f.valores[c.clave]) || 0;
-    const totFila = (f) => columnas.reduce((s, c) => s + val(f, c), 0);
+    const suman = columnas.filter((c) => !c.parte);
+    const totFila = (f) => suman.reduce((s, c) => s + val(f, c), 0);
     const totCol = (c) => filas.reduce((s, f) => s + val(f, c), 0);
     const gran = filas.reduce((s, f) => s + totFila(f), 0);
     const cifra = (v) => (Math.abs(v) < 0.005 ? '<span class="tx-cero">—</span>' : o.formato(v));
     const conMarca = filas.some((f) => f.tono);
     const marca = (f) => (f.tono ? '<span class="tc-tono tc-tono--' + esc(f.tono) + '"></span>' : conMarca ? '<span class="tc-hueco"></span>' : '');
+    const cls = (c) => 'num' + (c.parte ? ' tx-parte' : '');
     const th = (c) => {
-      const dentro = (c.producto ? '<span class="punto"></span>' : '') + esc(c.nombre);
-      return '<th class="num tx-col"' + (c.producto ? ' data-producto="' + esc(c.producto) + '"' : '') + (c.ayuda ? ' title="' + esc(c.ayuda) + '"' : '') + '>' +
+      const dentro = (c.producto && !c.parte ? '<span class="punto"></span>' : '') + esc(c.nombre);
+      const abrir = c.abrir ? '<button class="tx-abrir" ' + c.abrir.attrs + ' aria-expanded="' + !!c.abrir.abierta + '" title="' + (c.abrir.abierta ? 'Cerrar' : 'Ver capital, interés y moratorio') + '">' + (c.abrir.abierta ? '−' : '+') + '</button>' : '';
+      return '<th class="' + cls(c) + ' tx-col"' + (c.producto ? ' data-producto="' + esc(c.producto) + '"' : '') + (c.ayuda ? ' title="' + esc(c.ayuda) + '"' : '') + '>' + abrir +
         (c.attrs ? '<button class="tx-col-boton" ' + c.attrs + '>' + dentro + '</button>' : dentro) + '</th>';
     };
+    const pctCol = (c) => { const b = c.base && columnas.find((x) => x.clave === c.base); return pct(totCol(c) / Math.max(1, b ? totCol(b) : gran)); };
     return '<div class="tabla-envoltura"><table class="tabla-reporte tx"' + (o.producto ? ' data-producto="' + esc(o.producto) + '"' : '') + '><thead><tr><th>' + esc(o.titulo) + '</th>' + columnas.map(th).join('') +
       '<th class="num tx-total">Total</th><th class="num tx-pct">%</th></tr></thead><tbody>' +
       filas.map((f) => { const t = totFila(f); return '<tr><td><span class="tx-nombre">' + marca(f) + esc(f.nombre) + '</span></td>' +
-        columnas.map((c) => '<td class="num">' + cifra(val(f, c)) + '</td>').join('') +
+        columnas.map((c) => '<td class="' + cls(c) + '">' + cifra(val(f, c)) + '</td>').join('') +
         '<td class="num tx-total">' + o.formato(t) + '</td><td class="num tx-pct">' + pct(t / Math.max(1, gran)) + '</td></tr>'; }).join('') +
-      '</tbody><tfoot><tr class="fila-subtotal"><td>' + esc(o.total) + '</td>' + columnas.map((c) => '<td class="num">' + cifra(totCol(c)) + '</td>').join('') +
+      '</tbody><tfoot><tr class="fila-subtotal"><td>' + esc(o.total) + '</td>' + columnas.map((c) => '<td class="' + cls(c) + '">' + cifra(totCol(c)) + '</td>').join('') +
       '<td class="num tx-total">' + o.formato(gran) + '</td><td class="num tx-pct">' + pct(1) + '</td></tr>' +
-      (o.pctFila ? '<tr class="tx-fila-pct"><td>' + esc(o.pctFila) + '</td>' + columnas.map((c) => '<td class="num">' + pct(totCol(c) / Math.max(1, gran)) + '</td>').join('') + '<td class="num tx-total">' + pct(1) + '</td><td></td></tr>' : '') +
+      (o.pctFila ? '<tr class="tx-fila-pct"><td>' + esc(o.pctFila) + '</td>' + columnas.map((c) => '<td class="' + cls(c) + '">' + pctCol(c) + '</td>').join('') + '<td class="num tx-total">' + pct(1) + '</td><td></td></tr>' : '') +
       '</tfoot></table></div>';
   }
   return { html };
