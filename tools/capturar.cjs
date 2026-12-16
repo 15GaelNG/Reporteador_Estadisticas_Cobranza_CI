@@ -35,7 +35,7 @@ const PAGINA = 'file:///' + path.join(__dirname, 'salida', 'index.html').replace
       const cob = v.startsWith('cob-') ? v.slice(4) : v === 'ficha' ? 'lotes' : null;
       const vista = v === 'detalle' ? 'producto' : cob ? 'terrenos' : v;
       if (cob) await page.evaluateOnNewDocument((p) => localStorage.setItem('cob-pestana', p), cob);
-      const extra = PRODUCTO ? '&producto=' + encodeURIComponent(PRODUCTO) : v === 'producto' || v === 'detalle' ? '&producto=CASAS&compara=VIVO_2026-07' : '';
+      const extra = (process.env.RS ? '&rs=' + process.env.RS : '') + (PRODUCTO ? '&producto=' + encodeURIComponent(PRODUCTO) : v === 'producto' || v === 'detalle' ? '&producto=CASAS&compara=VIVO_2026-07' : '');
       await page.goto(PAGINA + '#' + vista + '?corte=' + CORTE + extra, { waitUntil: 'networkidle0', timeout: 60000 });
       await new Promise((r) => setTimeout(r, 900));
       if (vista === 'terrenos') await page.waitForSelector('#cob-panel .t-panel', { timeout: 60000 });

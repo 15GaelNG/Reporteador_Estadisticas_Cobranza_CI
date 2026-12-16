@@ -30,6 +30,20 @@ function configDe(N, crudo, mes) {
   };
 }
 
+/** Renglones 13 y 17 del ERP sumados por empresa, producto y etiqueta de Contabilidad (Encontrados, OOAM, Seguros…). */
+function erpPorEtiqueta(N, t, cfg) {
+  const acc = new Map();
+  N.Clasifica.recorrer(t, cfg, {
+    sumar(rs, producto, renglon, c, n, f, fuente) {
+      if (fuente !== 'hoja1' || (renglon !== 'NO APLICADOS' && renglon !== 'NO ESPECIFICADOS')) return;
+      const k = rs + '|' + producto + '|' + String(f.etiqueta || '').trim();
+      acc.set(k, (acc.get(k) || 0) + (Number(c.monto) || 0));
+    },
+    sinEtiqueta() {},
+  });
+  return Array.from(acc, ([k, m]) => k.split('|').concat([N.Renglones.redondear(m)]));
+}
+
 function mes(N, mesId, tablas, config, meta) {
   const t = Object.assign({}, tablas, { ajustes: config.ajustes });
   const cfg = N.Clasifica.preparar(config);
@@ -45,6 +59,8 @@ function mes(N, mesId, tablas, config, meta) {
     calidad: calidad.map((c) => Object.assign({ id_corte: corte.id }, c)),
     banco: t.bancoResumen.map((b) => Object.assign({ mes: mesId }, b)),
     oficial: t.oficial.map((o) => Object.assign({ mes: mesId }, o)),
+    // ingresos del ERP sin aplicar (13 y 17) por la etiqueta que les puso Contabilidad: [rs, producto, etiqueta, monto]
+    erpEtiquetas: erpPorEtiqueta(N, t, cfg),
   };
 
   // Detalle: todos los movimientos, agrupados por celda; se guardan los TOP más grandes de cada una
