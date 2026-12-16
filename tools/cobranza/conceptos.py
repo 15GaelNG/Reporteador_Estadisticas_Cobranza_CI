@@ -118,7 +118,8 @@ def main():
             m = float(r["monto"])
             # sin concepto en la propuesta: el más probable (reparto de los aplicados), marcado «estimado»
             for c, f in (reparto(base, r["empresa"], producto) if concepto == "POR REVISAR" else [(concepto, 1.0)]):
-                a = agg[(r["empresa"], ren, producto, c, "estimado" if concepto == "POR REVISAR" else sub)]
+                # el tipo (jardín, mausoleo…) se conserva; solo el concepto es el estimado
+                a = agg[(r["empresa"], ren, producto, c, sub or ("estimado" if concepto == "POR REVISAR" else ""))]
                 a[0] += m * f; a[1] += 1 if c == concepto or concepto != "POR REVISAR" else 0
             prop[(r["empresa"], ren, producto)] += m
         # Seguros: la póliza «Seguros» de Contabilidad no está en las propuestas; su concepto sale de concepto-seguros.py
