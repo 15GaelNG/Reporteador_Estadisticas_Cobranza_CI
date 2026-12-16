@@ -97,9 +97,9 @@ const VistaResumen = (function () {
     const listaErp = [{ nombre: 'No aplicados', valor: suma(T, [13, 17]) }]
       .concat(todos ? [{ nombre: 'Predial', valor: suma(T, [14]) }, { nombre: 'Gastos admon', valor: suma(T, [15]) }, { nombre: 'Deslinde', valor: suma(T, [16]) }] : []);
     $('t-kpis').innerHTML =
-      tarjeta('clientes', '', 'Aplicado en Comer', comer, 'Archivos COMER · renglones 1–12',
+      tarjeta('clientes', '', 'Ingresos Neodata', comer, 'Archivos COMER · renglones 1–12',
         'Hoja «Editado» de cada COMER: columna «Obs CI 1» (enganche, mes corriente, traspaso interno, identificado del mes…). Renglones 1–12.') +
-      tarjeta('otros', '+', 'En el ERP, sin aplicar', erp, '', 'Hoja1 de cada ERP, columna «Descripción»: Encontrados, Seguros, Memorial, OOAM y No especificado (13 y 17); Predial, Gastos admon y Deslinde (14–16). Monto: columna «Cargo».', listaErp) +
+      tarjeta('otros', '+', 'Ingresos ERP', erp, '', 'Hoja1 de cada ERP, columna «Descripción»: Encontrados, Seguros, Memorial, OOAM y No especificado (13 y 17); Predial, Gastos admon y Deslinde (14–16). Monto: columna «Cargo».', listaErp) +
       tarjeta('conta', '+', 'Contabilidad suma', conta, 'Hoja Banco · renglones 18–20',
         'Lo que Contabilidad registra en la hoja Banco y suma (inversiones, OOAM de Contabilidad, INVEX). Renglones 18–20. No se puede rastrear pago por pago hasta que llegue su cuadre.') +
       tarjeta('restas', '−', 'Se resta', restas, '', 'No es ingreso nuevo: dinero que solo se movió entre cuentas propias, ajustes de Contabilidad y pólizas inversas. Hoja Banco de cada COMER, renglones 22–24.',
