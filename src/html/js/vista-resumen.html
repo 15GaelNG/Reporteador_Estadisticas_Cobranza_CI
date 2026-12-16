@@ -96,7 +96,7 @@ const VistaResumen = (function () {
     // predial, gastos admon y deslinde no son de ningún producto: en la pestaña de un producto no aparecen
     // no aplicados por la etiqueta de Contabilidad en el ERP (si el corte la trae); si no, en un solo renglón
     const porEtiqueta = new Map(), sinRef = new Map();
-    const SIN_REF = 'No aplicados (Sin Referencia)';
+    const SIN_REF = 'No Aplicados (Sin Referencia)';
     const nombreProd = (k) => (k === 'MANTENIMIENTO' ? 'GPH' : k === 'POR CLASIFICAR' ? 'Por clasificar' : nombreP(k));
     (d.c.erpEtiquetas || []).forEach(([rs, prod, et, monto]) => {
       if ((d.rs !== 'TODAS' && rs !== d.rs) || (!todos && prod !== d.producto)) return;
