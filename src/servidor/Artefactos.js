@@ -77,7 +77,8 @@ var Artefactos = (function () {
   /** Resúmenes de las fotos (van en la descripción de cada FOTO_…json). */
   function fotos() {
     var ver = PropertiesService.getScriptProperties().getProperty('FOTOS_VER') || '0';
-    return Cache.recordar('fotos:' + ver, function () {
+    // 5 minutos: una foto que se borra en Drive deja de salir en la lista sin esperar a que caduque la caché
+    return Cache.recordar('fotos:v2:' + ver, function () {
       var out = [];
       var it = Config.carpetaCortes().searchFiles("title contains 'FOTO_' and trashed = false");
       while (it.hasNext()) {
@@ -86,7 +87,7 @@ var Artefactos = (function () {
         try { out.push(JSON.parse(f.getDescription() || '{}')); } catch (e) { /* foto sin resumen: se omite */ }
       }
       return out.filter(function (c) { return c && c.id; });
-    });
+    }, 300);
   }
 
   function corte(id) {
