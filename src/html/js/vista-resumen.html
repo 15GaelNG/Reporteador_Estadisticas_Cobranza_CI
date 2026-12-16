@@ -100,12 +100,11 @@ const VistaResumen = (function () {
       tarjeta('clientes', '', 'Ingresos Neodata', comer, 'Archivos COMER · renglones 1–12',
         'Hoja «Editado» de cada COMER: columna «Obs CI 1» (enganche, mes corriente, traspaso interno, identificado del mes…). Renglones 1–12.') +
       tarjeta('otros', '+', 'Ingresos ERP', erp, '', 'Hoja1 de cada ERP, columna «Descripción»: Encontrados, Seguros, Memorial, OOAM y No especificado (13 y 17); Predial, Gastos admon y Deslinde (14–16). Monto: columna «Cargo».', listaErp) +
-      tarjeta('conta', '+', 'Contabilidad suma', conta, 'Hoja Banco · renglones 18–20',
-        'Lo que Contabilidad registra en la hoja Banco y suma (inversiones, OOAM de Contabilidad, INVEX). Renglones 18–20. No se puede rastrear pago por pago hasta que llegue su cuadre.') +
-      tarjeta('restas', '−', 'Se resta', restas, '', 'No es ingreso nuevo: dinero que solo se movió entre cuentas propias, ajustes de Contabilidad y pólizas inversas. Hoja Banco de cada COMER, renglones 22–24.',
-        [{ nombre: 'Traspasos', valor: suma(T, [22]) }, { nombre: 'Inversas', valor: suma(T, [24]) }, { nombre: 'Contabilidad (−)', valor: suma(T, [23]) }]) +
+      // Contabilidad en un solo cuadro: lo que suma sin detalle (CONTA +) menos traspasos, CONTA (−) e inversas
+      tarjeta('conta', '+', 'Otros ingresos Contabilidad', conta - restas, '', 'Hoja Banco de cada COMER. Lo que Contabilidad suma sin detalle (CONTA +, renglones 18–20) menos lo que no es ingreso nuevo: traspasos entre cuentas propias, ajustes de Contabilidad y pólizas inversas (renglones 22–24).',
+        [{ nombre: 'Sin detallado', valor: conta }, { nombre: '− Traspasos internos', valor: -suma(T, [22]) }, { nombre: '− Contabilidad (−)', valor: -suma(T, [23]) }, { nombre: '− Inversas', valor: -suma(T, [24]) }]) +
       tarjeta('neto', '=', 'Ingreso neto del mes', d.neto, todos ? 'Renglones 1–20 menos 22–24' : 'De ' + nombreP(d.producto) + ' en el mes',
-        'Aplicado en Comer + en el ERP sin aplicar + Contabilidad suma − se resta.');
+        'Ingresos Neodata + ingresos ERP + otros ingresos de Contabilidad.');
   }
 
   // ---------- producto → concepto (con clic: el concepto abre su detalle) ----------
