@@ -1,0 +1,26 @@
+<!--
+  Ingresos · Desde el banco: la MISMA pantalla que el Tablero (resumen.html), con otra fuente: el monto sale del
+  estado de cuenta y el producto de los libros de Administración. Si cambia una, cambia la otra.
+-->
+<section class="vista tablero" data-vista="bancos" hidden>
+
+  <p class="cob-cargando" id="b-estado">Cargando…</p>
+  <div class="pestanas-grupo" id="b-cuerpo" hidden>
+  <div class="pestanas-carpeta" id="b-pestanas" role="tablist" aria-label="Producto"></div>
+  <div class="carpeta" id="b-carpeta" role="tabpanel">
+
+  <section class="t-kpis" id="b-kpis" aria-label="Cifras del mes"></section>
+
+
+  <article class="t-panel t-panel--plano">
+    <header class="t-panel-cabeza">
+      <h2 class="t-panel-titulo" id="b-conceptos-titulo">¿Qué pagaron los clientes?</h2>
+      <p class="t-panel-sub" id="b-conceptos-sub"></p>
+    </header>
+    <div id="b-conceptos"></div>
+  </article>
+
+
+  </div>
+  </div>
+</section>

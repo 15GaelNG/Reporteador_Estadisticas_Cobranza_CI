@@ -4,12 +4,12 @@
 // son globales: todas las vistas los respetan.
 const App = (function () {
   const $ = (id) => document.getElementById(id);
-  const VISTAS = { resumen: VistaResumen, producto: VistaProducto, cortes: VistaCortes, carga: VistaCarga, terrenos: VistaTerrenos, sinid: VistaSinId, cuentas: VistaCuentas };
-  const TITULOS = { resumen: 'Tablero', producto: 'Por producto', cortes: 'Cortes y fotos', carga: 'Carga de archivos', terrenos: 'Cumplimiento', sinid: 'Pagos sin identificar', cuentas: 'Ingresos por cuenta' };
+  const VISTAS = { resumen: VistaResumen, producto: VistaProducto, cortes: VistaCortes, carga: VistaCarga, terrenos: VistaTerrenos, sinid: VistaSinId, bancos: VistaBancos, macro: VistaMacro, macrocomer: VistaMacroComer };
+  const TITULOS = { resumen: 'Tablero', producto: 'Por producto', cortes: 'Cortes y fotos', carga: 'Carga de archivos', terrenos: 'Cumplimiento', sinid: 'Pagos sin identificar', bancos: 'Desde el banco', macro: 'Macro ERP', macrocomer: 'Macro COMER' };
   // sección del cajón a la que pertenece cada vista (Ingresos por omisión)
-  const SECCION = { terrenos: 'Cobranza', sinid: 'Cobranza' };
+  const SECCION = { terrenos: 'Cobranza', sinid: 'Cobranza', macro: 'Herramientas', macrocomer: 'Herramientas' };
   // vistas que no dependen de un corte de Ingresos (no esperan ni muestran el periodo)
-  const SIN_CORTE = { cortes: true, carga: true, terrenos: true, sinid: true, cuentas: true };
+  const SIN_CORTE = { cortes: true, carga: true, terrenos: true, sinid: true, macro: true, macrocomer: true };
   const movil = () => matchMedia('(max-width: 900px)').matches;
 
   function etiquetaCorte(c) {
@@ -115,7 +115,7 @@ const App = (function () {
       tema();
       pintar();
     });
-    window.addEventListener('hashchange', () => { const u = Estado.leerUrl(); if (u.vista !== Estado.leer().vista) Estado.cambiar({ vista: u.vista }); });
+    window.addEventListener('hashchange', () => { const u = Estado.leerUrl(); if (VISTAS[u.vista] && u.vista !== Estado.leer().vista) Estado.cambiar({ vista: u.vista }); });
 
     const url = Estado.leerUrl();
     Estado.cambiar({ vista: VISTAS[url.vista] ? url.vista : 'resumen', producto: url.producto, rs: url.rs });

@@ -7,7 +7,7 @@ const path = require('path');
 const vm = require('vm');
 
 const RAIZ = path.join(__dirname, '..');
-const ORDEN_CORE = ['Renglones', 'Producto', 'ProductoErp', 'Clasifica', 'Agrega', 'Calidad', 'Extrae', 'Detalle', 'Xlsx'];
+const ORDEN_CORE = ['Renglones', 'Producto', 'ProductoErp', 'Clasifica', 'Agrega', 'Calidad', 'Extrae', 'Detalle', 'Xlsx', 'Macro', 'XlsxSalida', 'MacroComer', 'Ligas', 'Bancos'];
 
 function nucleo() {
   const ctx = vm.createContext({ console });

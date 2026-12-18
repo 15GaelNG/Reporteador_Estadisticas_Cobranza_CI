@@ -1,5 +1,45 @@
 <script>
 /**
+ * Ayuda: un nombre con su explicación breve. Se ve igual que el texto, con un subrayado punteado tenue.
+ *   Ayuda.html(nombre, texto, origen?) → HTML; sin texto devuelve solo el nombre. origen: nombres originales, para buscarlos en el libro.
+ * Abre al pasar el mouse, con un toque o con Enter; cierra al salir, con Esc o con clic afuera.
+ */
+const Ayuda = (function () {
+  const { esc } = Formato;
+  const ESPERA = 180;             // ms: que no parpadee al cruzar la tabla con el mouse
+  let id = 0, reloj = null, porMouse = null;
+  function html(nombre, texto, origen) {
+    if (!texto) return esc(nombre);
+    const p = 'ayuda-' + (++id);
+    return '<button type="button" class="t-ayuda" popovertarget="' + p + '" aria-describedby="' + p + '">' + esc(nombre) + '</button>' +
+      '<span class="t-pop t-pop-ayuda" id="' + p + '" popover><b>' + esc(nombre) + '</b><span>' + esc(texto) + '</span>' + (origen ? '<small>En el libro: ' + esc(origen) + '</small>' : '') + '</span>';
+  }
+  const pop = (b) => document.getElementById(b.getAttribute('popovertarget'));
+  const abierto = (p) => p && p.matches(':popover-open');
+  const boton = (e) => (e.target.closest ? e.target.closest('.t-ayuda') : null);
+  document.addEventListener('pointerover', (e) => {
+    const b = boton(e);
+    if (!b || e.pointerType !== 'mouse') return;
+    clearTimeout(reloj);
+    reloj = setTimeout(() => { const p = b.isConnected && pop(b); if (p && !abierto(p)) { p.showPopover(); porMouse = p; } }, ESPERA);
+  });
+  document.addEventListener('pointerout', (e) => {
+    if (!boton(e) || e.pointerType !== 'mouse') return;
+    clearTimeout(reloj);
+    if (abierto(porMouse)) porMouse.hidePopover();
+    porMouse = null;
+  });
+  // el clic no debe cerrar lo que el mouse acaba de abrir: lo deja fijo
+  document.addEventListener('click', (e) => {
+    const b = boton(e);
+    if (!b) return;
+    clearTimeout(reloj);
+    if (porMouse && pop(b) === porMouse && abierto(porMouse)) { e.preventDefault(); porMouse = null; }
+  });
+  return { html };
+})();
+
+/**
  * TablaCifras: una lista de cifras como TABLA (Dirección prefiere tablas a gráficas). Sustituye barras y gráficas
  * de "monto por algo": producto, empresa, concepto, rangos de lotes… Una sola pieza para todas las vistas.
  *
@@ -42,19 +82,19 @@ const TablaCifras = (function () {
       '</table></div>';
   }
   /** Cifras sueltas dentro de una tarjeta (p. ej. predial · gastos admon · deslinde): cada una en su renglón, sin sumarlas. */
-  // items: [{ nombre, valor, sub?: [{ nombre, valor, sub? }] }]. Con sub, el renglón es un botón «›» que abre su desglose en
+  // items: [{ nombre, valor, explica?, sub?: [{ nombre, valor, sub? }] }]. explica: texto de ayuda (con sub, va dentro del pop-up). Con sub, el renglón es un botón «›» que abre su desglose en
   // un pop-up (atributo popover del navegador): la tarjeta no crece, solo hay uno abierto a la vez y se cierra con clic
   // afuera o Esc. El desglose puede tener niveles (p. ej. Sin Referencia → por producto), cada uno con sangría.
   let popId = 0;
   function lista(items, formato) {
     const cifra = (v) => (Math.abs(v) < 0.005 ? '—' : formato(v));
-    const fila = (x, cls) => '<span class="' + cls + '"><span>' + esc(x.nombre) + '</span><b class="num">' + cifra(x.valor) + '</b></span>';
+    const fila = (x, cls) => '<span class="' + cls + '"><span>' + (cls === 't-kpi-lista-fila' ? Ayuda.html(x.nombre, x.explica) : esc(x.nombre)) + '</span><b class="num">' + cifra(x.valor) + '</b></span>';
     const niveles = (xs, n) => xs.map((s) => fila(s, 't-pop-fila t-pop-n' + n) + (s.sub && s.sub.length ? niveles(s.sub, n + 1) : '')).join('');
     return '<span class="t-kpi-lista">' + items.map((x) => {
       if (!(x.sub && x.sub.length)) return fila(x, 't-kpi-lista-fila');
       const id = 'tpop-' + (++popId);
       return '<button type="button" class="t-kpi-lista-fila t-kpi-lista-abre" popovertarget="' + id + '"><span>' + esc(x.nombre) + ' <i aria-hidden="true">›</i></span><b class="num">' + cifra(x.valor) + '</b></button>' +
-        '<span class="t-pop" id="' + id + '" popover>' + fila(x, 't-pop-fila t-pop-cab') + niveles(x.sub, 1) + '</span>';
+        '<span class="t-pop" id="' + id + '" popover>' + fila(x, 't-pop-fila t-pop-cab') + (x.explica ? '<span class="t-pop-texto">' + esc(x.explica) + '</span>' : '') + niveles(x.sub, 1) + '</span>';
     }).join('') + '</span>';
   }
   // el pop-up se pone pegado a su renglón (debajo; arriba si no cabe) y sin salirse de la ventana
@@ -75,12 +115,12 @@ const TablaCifras = (function () {
  * TablaCruce: tabla completa de dos entradas (p. ej. concepto × producto), todo a la vista, con total por
  * renglón, % del total y renglón de totales.
  *   TablaCruce.html(filas, columnas, o)
- *     filas: [{ clave, nombre, tono?, valores: { [columna]: número } }]
+ *     filas: [{ clave, nombre, tono?, explica?, valores: { [columna]: número } }]
  *     columnas: [{ clave, nombre, producto?, attrs?, ayuda?, abrir?, parte?, base? }]
- *       attrs: el encabezado es botón · ayuda: texto al pasar el mouse
- *       abrir: { attrs, abierta } → botón (+)/(−) junto al nombre (la vista decide qué columnas agrega al abrir)
+ *       attrs: el encabezado es botón · ayuda: texto al pasar el mouse · explica, origen: ver Ayuda (no junto con attrs)
+ *       abrir: { attrs, abierta, titulo? } → botón (+)/(−) junto al nombre (la vista decide qué columnas agrega al abrir)
  *       parte: columna que DESGLOSA a otra (no cuenta en el total de la fila); base: clave de esa columna (su % es sobre ella)
- *     o: { titulo, formato: Formato.moneda, total: 'Total', producto? (todas las columnas con el color de ese producto),
+ *     o: { titulo, explica?, formato: Formato.moneda, total: 'Total', producto? (todas las columnas con el color de ese producto),
  *          pctFila? (texto: agrega abajo el % de cada columna sobre el total) }
  */
 const TablaCruce = (function () {
@@ -97,15 +137,15 @@ const TablaCruce = (function () {
     const marca = (f) => (f.tono ? '<span class="tc-tono tc-tono--' + esc(f.tono) + '"></span>' : conMarca ? '<span class="tc-hueco"></span>' : '');
     const cls = (c) => 'num' + (c.parte ? ' tx-parte' : '');
     const th = (c) => {
-      const dentro = (c.producto && !c.parte ? '<span class="punto"></span>' : '') + esc(c.nombre);
-      const abrir = c.abrir ? '<button class="tx-abrir" ' + c.abrir.attrs + ' aria-expanded="' + !!c.abrir.abierta + '" title="' + (c.abrir.abierta ? 'Cerrar' : 'Ver capital, interés y moratorio') + '">' + (c.abrir.abierta ? '−' : '+') + '</button>' : '';
+      const dentro = (c.producto && !c.parte ? '<span class="punto"></span>' : '') + (c.attrs ? esc(c.nombre) : Ayuda.html(c.nombre, c.explica, c.origen));
+      const abrir = c.abrir ? '<button class="tx-abrir" ' + c.abrir.attrs + ' aria-expanded="' + !!c.abrir.abierta + '" title="' + (c.abrir.abierta ? 'Cerrar' : esc(c.abrir.titulo || 'Ver capital, interés y moratorio')) + '">' + (c.abrir.abierta ? '−' : '+') + '</button>' : '';
       return '<th class="' + cls(c) + ' tx-col"' + (c.producto ? ' data-producto="' + esc(c.producto) + '"' : '') + (c.ayuda ? ' title="' + esc(c.ayuda) + '"' : '') + '>' + abrir +
         (c.attrs ? '<button class="tx-col-boton" ' + c.attrs + '>' + dentro + '</button>' : dentro) + '</th>';
     };
     const pctCol = (c) => { const b = c.base && columnas.find((x) => x.clave === c.base); return pct(totCol(c) / Math.max(1, b ? totCol(b) : gran)); };
-    return '<div class="tabla-envoltura"><table class="tabla-reporte tx"' + (o.producto ? ' data-producto="' + esc(o.producto) + '"' : '') + '><thead><tr><th>' + esc(o.titulo) + '</th>' + columnas.map(th).join('') +
+    return '<div class="tabla-envoltura"><table class="tabla-reporte tx"' + (o.producto ? ' data-producto="' + esc(o.producto) + '"' : '') + '><thead><tr><th>' + Ayuda.html(o.titulo, o.explica) + '</th>' + columnas.map(th).join('') +
       '<th class="num tx-total">Total</th><th class="num tx-pct">%</th></tr></thead><tbody>' +
-      filas.map((f) => { const t = totFila(f); return '<tr><td><span class="tx-nombre">' + marca(f) + esc(f.nombre) + '</span></td>' +
+      filas.map((f) => { const t = totFila(f); return '<tr><td><span class="tx-nombre">' + marca(f) + Ayuda.html(f.nombre, f.explica) + '</span></td>' +
         columnas.map((c) => '<td class="' + cls(c) + '">' + cifra(val(f, c)) + '</td>').join('') +
         '<td class="num tx-total">' + o.formato(t) + '</td><td class="num tx-pct">' + pct(t / Math.max(1, gran)) + '</td></tr>'; }).join('') +
       '</tbody><tfoot><tr class="fila-subtotal"><td>' + esc(o.total) + '</td>' + columnas.map((c) => '<td class="' + cls(c) + '">' + cifra(totCol(c)) + '</td>').join('') +

@@ -312,4 +312,1706 @@ var Agrega = (function () {
 
   return { juntar: juntar, filtrar: filtrar, tabla: tabla, porDimension: porDimension, matriz: matriz, comparar: comparar };
 })();
+
+// ---- src/core/Xlsx.js (copia generada: no editar aquí) ----
+/**
+ * Lee una hoja de un .xlsx con los VALORES QUE EXCEL DEJÓ GUARDADOS (no recalcula fórmulas).
+ *
+ * Por qué existe: al convertir un xlsx a Google Sheets, Google recalcula las fórmulas; las que
+ * apuntan a otros libros (vínculos externos, como el saldo de banco de la hoja Banco o la hoja
+ * TOTAL del reporte oficial) quedan en 0 o #REF!. Aquí se lee el valor <v> que Excel guardó.
+ *
+ * Un xlsx es un zip. Solo se piden los pedazos necesarios (directorio del zip, workbook, la hoja
+ * y sus textos compartidos) a través de un `lector`, sin bajar el archivo completo:
+ *
+ *   lector = {
+ *     tamano: bytes del archivo,
+ *     leer(desde, hasta) → bytes [desde, hasta)   (arreglo de números; con o sin signo)
+ *     inflar(bytes, entrada) → texto UTF-8 de una entrada (entrada.metodo 0 = sin comprimir, 8 = deflate)
+ *   }
+ *
+ * En Apps Script el lector usa peticiones Range a Drive y Utilities.ungzip (ver Ingesta);
+ * en las pruebas, fs + zlib. Esta parte es pura: no usa servicios de Google.
+ */
+var Xlsx = (function () {
+  function u16(b, i) { return (b[i] & 255) | ((b[i + 1] & 255) << 8); }
+  function u32(b, i) { return ((b[i] & 255) | ((b[i + 1] & 255) << 8) | ((b[i + 2] & 255) << 16)) + (b[i + 3] & 255) * 16777216; }
+  function ascii(b, desde, n) { var s = ''; for (var i = 0; i < n; i++) s += String.fromCharCode(b[desde + i] & 255); return s; }
+
+  /** Directorio del zip: { 'xl/workbook.xml': { metodo, crc, comprimido, tamano, offset }, … } */
+  function directorio(lector) {
+    var cola = Math.min(lector.tamano, 65557);
+    var base = lector.tamano - cola;
+    var b = lector.leer(base, lector.tamano);
+    var i = b.length - 22;
+    while (i >= 0 && u32(b, i) !== 0x06054b50) i--;
+    if (i < 0) throw new Error('No es un archivo xlsx válido (no encontré el directorio del zip)');
+    var n = u16(b, i + 10), tam = u32(b, i + 12), off = u32(b, i + 16);
+    var cd = off >= base ? Array.prototype.slice.call(b, off - base, off - base + tam) : lector.leer(off, off + tam);
+    var dir = {}, p = 0;
+    for (var k = 0; k < n; k++) {
+      if (u32(cd, p) !== 0x02014b50) throw new Error('Directorio del zip dañado');
+      var nlen = u16(cd, p + 28), xlen = u16(cd, p + 30), clen = u16(cd, p + 32);
+      dir[ascii(cd, p + 46, nlen)] = { metodo: u16(cd, p + 10), crc: u32(cd, p + 16), comprimido: u32(cd, p + 20), tamano: u32(cd, p + 24), offset: u32(cd, p + 42) };
+      p += 46 + nlen + xlen + clen;
+    }
+    return dir;
+  }
+
+  function entrada(lector, dir, nombre) {
+    var e = dir[nombre];
+    if (!e) return null;
+    var h = lector.leer(e.offset, e.offset + 30);
+    var inicio = e.offset + 30 + u16(h, 26) + u16(h, 28);
+    return lector.inflar(lector.leer(inicio, inicio + e.comprimido), e);
+  }
+
+  /**
+   * Envuelve datos deflate "crudos" de un zip como un archivo gzip (cabecera + datos + CRC + tamaño),
+   * para descomprimirlos con un gunzip normal (Utilities.ungzip no acepta deflate crudo).
+   * Devuelve bytes con signo (-128..127), como los pide Utilities.newBlob.
+   */
+  function envolverGzip(datos, crc, tamano) {
+    var out = [0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 255];
+    for (var i = 0; i < datos.length; i++) out.push(datos[i]);
+    [crc, tamano].forEach(function (v) { for (var k = 0; k < 4; k++) out.push(Math.floor(v / Math.pow(256, k)) & 255); });
+    return out.map(function (x) { x = x & 255; return x > 127 ? x - 256 : x; });
+  }
+
+  var ENTIDADES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
+  function xmlTexto(s) {
+    return s.replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos);/gi, function (_, e) {
+      if (e[0] === '#') return String.fromCharCode(e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10));
+      return ENTIDADES[e.toLowerCase()];
+    });
+  }
+  function atributo(etiqueta, nombre) {
+    var m = new RegExp('\\s' + nombre + '="([^"]*)"').exec(etiqueta);
+    return m ? xmlTexto(m[1]) : null;
+  }
+
+  /** Nombres de las hojas y la ruta de su XML dentro del zip. */
+  function hojas(lector, dir) {
+    var wb = entrada(lector, dir, 'xl/workbook.xml');
+    var rels = entrada(lector, dir, 'xl/_rels/workbook.xml.rels') || '';
+    var destino = {};
+    (rels.match(/<Relationship\b[^>]*>/g) || []).forEach(function (r) {
+      var t = atributo(r, 'Target');
+      destino[atributo(r, 'Id')] = t.charAt(0) === '/' ? t.slice(1) : 'xl/' + t;
+    });
+    return (wb.match(/<sheet\b[^>]*>/g) || []).map(function (s) {
+      return { nombre: atributo(s, 'name'), ruta: destino[atributo(s, 'r:id')] };
+    });
+  }
+
+  function columna(ref) {
+    var n = 0;
+    for (var i = 0; i < ref.length; i++) {
+      var c = ref.charCodeAt(i);
+      if (c < 65 || c > 90) break;
+      n = n * 26 + (c - 64);
+    }
+    return n - 1;
+  }
+
+  /** Textos compartidos hasta el índice `hasta` (no hace falta leer más allá). */
+  function textos(xml, hasta) {
+    var lista = [], re = /<si>([\s\S]*?)<\/si>|<si\/>/g, m;
+    while ((m = re.exec(xml)) && lista.length <= hasta) {
+      var cuerpo = (m[1] || '').replace(/<rPh\b[\s\S]*?<\/rPh>/g, '');
+      var partes = cuerpo.match(/<t\b[^>]*>([\s\S]*?)<\/t>|<t\b[^>]*\/>/g) || [];
+      lista.push(xmlTexto(partes.map(function (t) { return t.replace(/^<t\b[^>]*>|<\/t>$|^<t\b[^>]*\/>$/g, ''); }).join('')));
+    }
+    return lista;
+  }
+
+  /**
+   * Celdas de una hoja como arreglo de filas (como values.get de la API de Sheets con
+   * UNFORMATTED_VALUE: número, texto o booleano; vacío = ''). Solo las primeras `filas` × `cols`.
+   */
+  function valores(xmlHoja, compartidos, filas, cols) {
+    var out = [], re = /<row\b([^>]*?)(?:\/>|>([\s\S]*?)<\/row>)/g, m, siguiente = 1;
+    while ((m = re.exec(xmlHoja))) {
+      var r = Number(atributo(m[1], 'r')) || siguiente;
+      siguiente = r + 1;
+      if (r > filas) break;
+      var fila = [], rc = /<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g, c, col = 0;
+      while ((c = rc.exec(m[2] || ''))) {
+        var ref = atributo(c[1], 'r');
+        col = ref ? columna(ref) : col;
+        if (col < cols) {
+          var t = atributo(c[1], 't') || 'n', cuerpo = c[2] || '';
+          var v = /<v>([\s\S]*?)<\/v>/.exec(cuerpo);
+          var valor = '';
+          if (t === 's') valor = v ? (compartidos[Number(v[1])] || '') : '';
+          else if (t === 'inlineStr') valor = textos('<si>' + cuerpo.replace(/<\/?is>/g, '') + '</si>', 0)[0] || '';
+          else if (t === 'str' || t === 'e') valor = v ? xmlTexto(v[1]) : '';
+          else if (t === 'b') valor = v ? v[1] === '1' : '';
+          else valor = v ? Number(v[1]) : '';
+          while (fila.length < col) fila.push('');
+          fila[col] = valor;
+        }
+        col++;
+      }
+      while (fila.length && fila[fila.length - 1] === '') fila.pop();
+      while (out.length < r - 1) out.push([]);
+      out[r - 1] = fila;
+    }
+    return out;
+  }
+
+  /** Índices de textos compartidos que usa una hoja (para no leer los demás). */
+  function maxCompartido(xmlHoja) {
+    var max = -1, re = /<c\b[^>]*\bt="s"[^>]*>\s*(?:<f\b[\s\S]*?(?:\/>|<\/f>))?\s*<v>(\d+)<\/v>/g, m;
+    while ((m = re.exec(xmlHoja))) max = Math.max(max, Number(m[1]));
+    return max;
+  }
+
+  /**
+   * La primera hoja cuyo nombre cumpla `prueba` (RegExp). Devuelve { nombre, valores } o null.
+   * opciones: { filas: 400, cols: 26 }
+   */
+  function hoja(lector, prueba, opciones) {
+    var o = opciones || {};
+    var dir = directorio(lector);
+    var lista = hojas(lector, dir);
+    var h = null;
+    for (var i = 0; i < lista.length && !h; i++) if (prueba.test(lista[i].nombre)) h = lista[i];
+    if (!h) return null;
+    // opciones.maxBytes: si la hoja descomprimida pesa más, no se lee (quien llama decide otro camino)
+    if (o.maxBytes && dir[h.ruta] && dir[h.ruta].tamano > o.maxBytes) return { nombre: h.nombre, demasiado: dir[h.ruta].tamano, valores: null };
+    var xml = entrada(lector, dir, h.ruta);
+    var max = maxCompartido(xml);
+    var compartidos = max >= 0 ? textos(entrada(lector, dir, 'xl/sharedStrings.xml') || '', max) : [];
+    return { nombre: h.nombre, valores: valores(xml, compartidos, o.filas || 400, o.cols || 26), hojas: lista.map(function (x) { return x.nombre; }) };
+  }
+
+  return { hoja: hoja, directorio: directorio, hojas: hojas, valores: valores, textos: textos, envolverGzip: envolverGzip, columna: columna };
+})();
+
+// ---- src/core/Extrae.js (copia generada: no editar aquí) ----
+/**
+ * Bronce → Plata: de los valores crudos de una hoja (arreglo de arreglos, como los entrega la
+ * API de Sheets: filas disparejas, vacío = '') a filas limpias con los nombres de docs/esquema.md.
+ *
+ * Lógica pura (sin servicios de Google) para probarla con los Excel reales en Node.
+ * Cada función recibe `valores` de UNA hoja y la razón social del archivo.
+ */
+var Extrae = (function () {
+  /** Columna de Comer (hoja Editado) → campo plata. */
+  var COMER = {
+    Folio: 'folio', Contrato: 'contrato', Banco: 'banco', CuentaBanco: 'cuenta_banco',
+    NombreProyecto: 'nombre_proyecto', DescripcionDocumento: 'desc_documento', DescripcionPlanPago: 'desc_plan',
+    'Obs CI 1': 'obs_ci1', FechaAplicacion: 'fecha_aplicacion',
+    MontoPagoMoratorio: 'moratorio', MontoPagoCapital: 'capital', MontoPagoIvaDocumento: 'iva',
+    MontoPagoInteres: 'interes', MontoTotalAplicadoDocumento: 'total',
+  };
+  var NUMERICOS = { moratorio: 1, capital: 1, iva: 1, interes: 1, total: 1, cargo: 1, excedente: 1, banco: 1, ic: 1, diferencia: 1 };
+
+  /** Columna de ERP (hoja Hoja1) → campo plata. La de la etiqueta llega a veces como "Descripci?n". */
+  var HOJA1 = {
+    'Cta. Banco': 'cuenta', TipoPoliza: 'tipo', NumPoliza: 'num_poliza', Fecha: 'fecha', Proyecto: 'proyecto',
+    DescripcionPoliza: 'desc_poliza', Cargo: 'cargo', Folio: 'folio',
+  };
+
+  var ETIQUETAS_BANCO = { 'IC': 'ic', 'CONTA (+)': 'conta_mas', 'CONTA (-)': 'conta_menos', 'INVERSAS (-)': 'inversas', 'T INTERNOS (-)': 't_internos' };
+
+  function celda(f, j) { var v = f && f[j]; return v === undefined || v === null ? '' : v; }
+  function texto(v) { return String(v === undefined || v === null ? '' : v).trim(); }
+  function numero(v) {
+    if (typeof v === 'number') return isFinite(v) ? v : 0;
+    var n = parseFloat(texto(v).replace(/[$,\s]/g, ''));
+    return isFinite(n) ? n : 0;
+  }
+  /** Fechas: del xlsx llegan como número de serie de Excel; se dejan como AAAA-MM-DD (igual que la plata validada). */
+  var FECHAS = { fecha_aplicacion: 1, fecha: 1 };
+  function fechaIso(v) {
+    if (typeof v !== 'number' || !isFinite(v)) return typeof v === 'string' ? v.trim() : v;
+    var d = new Date(Math.round((v - 25569) * 86400000));
+    return d.toISOString().slice(0, 10);
+  }
+  function esNumero(v) { return typeof v === 'number' && isFinite(v); }
+
+  /** Índice de cada encabezado; `mapa` traduce nombres de columna a campos plata. */
+  function indices(encabezado, mapa) {
+    var idx = {};
+    encabezado.forEach(function (h, j) {
+      var k = texto(h);
+      if (mapa[k]) idx[mapa[k]] = j;
+    });
+    return idx;
+  }
+
+  function filasCon(valores, idx, rs, faltantes) {
+    var campos = Object.keys(idx);
+    var out = [];
+    for (var i = 1; i < valores.length; i++) {
+      var f = valores[i];
+      if (!f || !f.length) continue;
+      var o = { rs: rs }, vacia = true;
+      campos.forEach(function (c) {
+        var v = celda(f, idx[c]);
+        if (v !== '') vacia = false;
+        o[c] = NUMERICOS[c] ? numero(v) : FECHAS[c] ? fechaIso(v) : (typeof v === 'string' ? v.trim() : v);
+      });
+      if (!vacia) out.push(o);
+    }
+    if (faltantes.length) throw new Error('Faltan columnas: ' + faltantes.join(', '));
+    return out;
+  }
+
+  function faltan(idx, requeridos) { return requeridos.filter(function (c) { return !(c in idx); }); }
+
+  /** Hoja "Editado" de un COMER → pagos. */
+  function comer(valores, rs) {
+    if (!valores.length) return [];
+    var idx = indices(valores[0], COMER);
+    return filasCon(valores, idx, rs, faltan(idx, ['obs_ci1', 'total']));
+  }
+
+  /** Hoja "Hoja1" de un ERP → pólizas IC del cruce, sin las "OK" (ya están en Comer). */
+  function hoja1(valores, rs) {
+    if (!valores.length) return [];
+    var idx = indices(valores[0], HOJA1);
+    valores[0].forEach(function (h, j) { if (/^descripci.n$/i.test(texto(h))) idx.etiqueta = j; });
+    return filasCon(valores, idx, rs, faltan(idx, ['etiqueta', 'cargo']))
+      .filter(function (f) { return texto(f.etiqueta).toUpperCase() !== 'OK'; });
+  }
+
+  /**
+   * Hoja "Banco" de un COMER (valores de A1:S250). Tres cosas:
+   *  - cuentas: una fila por cuenta (columna B) con $ del banco, pólizas IC, TOTAL y DIFERENCIA
+   *  - resumen: los totales de la fila "TOTAL …"; debajo vienen las etiquetas (IC, CONTA (+), …)
+   *             en la MISMA columna que su valor (no siempre la misma columna en cada empresa)
+   *  - cruce:   la tabla BANCO | PÓLIZA IC | NEODATA | … | EXCEDENTE, con el número de cuenta completo
+   */
+  function banco(valores, rs) {
+    var hi = -1;
+    for (var i = 0; i < valores.length; i++) {
+      if (texto(celda(valores[i], 1)) === 'BANCO' && /IC/.test(texto(celda(valores[i], 3)))) { hi = i; break; }
+    }
+    if (hi < 0) throw new Error('Hoja Banco de ' + rs + ': no encontré el encabezado BANCO / PÓLIZA IC');
+    var enc = (valores[hi] || []).map(texto);
+    var col = function (nombre) { return enc.indexOf(nombre); };
+    var cBanco = col('$'), cIc = col('PÓLIZA IC'), cTotal = col('TOTAL'), cDif = col('DIFERENCIA');
+
+    var cuentas = [], j = hi + 1;
+    while (j < valores.length && texto(celda(valores[j], 1)) && !/^TOTAL/i.test(texto(celda(valores[j], 1)))) {
+      var f = valores[j];
+      cuentas.push({ rs: rs, cuenta: texto(celda(f, 1)), banco: numero(celda(f, cBanco)), ic: numero(celda(f, cIc)),
+        total: numero(celda(f, cTotal)), diferencia: numero(celda(f, cDif)) });
+      j++;
+    }
+    var filaTotal = valores[j] || [], filaEtiq = valores[j + 1] || [];
+    var resumen = { rs: rs, banco: numero(celda(filaTotal, cBanco)), ic: 0, conta_mas: 0, conta_menos: 0, inversas: 0, t_internos: 0 };
+    filaEtiq.forEach(function (e, k) {
+      var campo = ETIQUETAS_BANCO[texto(e)];
+      if (campo) resumen[campo] = numero(celda(filaTotal, k));
+    });
+
+    var nombres = {};
+    cuentas.forEach(function (c) { nombres[c.cuenta] = true; });
+    var cruce = [];
+    valores.forEach(function (f) {
+      var nombre = texto(celda(f, 4));
+      if (nombres[nombre] && texto(celda(f, 3)) && esNumero(celda(f, 5))) {
+        cruce.push({ rs: rs, cuenta: texto(celda(f, 3)), nombre: nombre, excedente: esNumero(celda(f, 15)) ? celda(f, 15) : 0 });
+      }
+    });
+    return { cuentas: cuentas, resumen: resumen, cruce: cruce };
+  }
+
+  /** Hoja "TOTAL <MES>" del Reporte por observaciones oficial (A1:G60) → monto por renglón. */
+  function oficial(valores) {
+    var por = {}, seccion = 'COBRANZA';
+    valores.forEach(function (f) {
+      var a = texto(celda(f, 0)), b = texto(celda(f, 1)), g = celda(f, 6);
+      if (a === 'ERP' || a === 'GPH' || a === '($ - )') seccion = a;
+      if (!b || b === 'TOTAL' || !esNumero(g)) return;
+      var r = Renglones.normalizar(b.replace(/^GPH\s+/i, ''));
+      if (seccion === 'ERP' && r === 'OOAM') r = 'OOAM2';
+      if (!Renglones.de(r)) return;
+      por[r] = (por[r] || 0) + g;
+    });
+    return Object.keys(por).map(function (k) { return { renglon: k, monto: Renglones.redondear(por[k]) }; });
+  }
+
+  /** Qué es un archivo según su nombre: { tipo: comer|erp|oficial, rs } o null. */
+  function tipoDeArchivo(nombre) {
+    var n = texto(nombre);
+    var m = /^\d+\.\s*([A-Z]{3})\s+COMER/i.exec(n);
+    if (m) return { tipo: 'comer', rs: m[1].toUpperCase() };
+    m = /^\d+\.-\s*([A-Z]{3})\s+ERP/i.exec(n);
+    if (m) return { tipo: 'erp', rs: m[1].toUpperCase() };
+    if (/reporte por observaciones/i.test(n)) return { tipo: 'oficial', rs: '' };
+    return null;
+  }
+
+  return { COMER: COMER, comer: comer, hoja1: hoja1, banco: banco, oficial: oficial, tipoDeArchivo: tipoDeArchivo };
+})();
+
+// ---- src/core/Macro.js (copia generada: no editar aquí) ----
+/**
+ * Macro del ERP (antes Menú_Estadisticas.bas, opciones 5 «CrearTabla» y 6 «Descripcion»), sin VBA.
+ *
+ * Recibe la hoja Sheet1 de un ERP (todas las líneas de póliza del mes) y devuelve la Hoja1:
+ * una fila por cada línea que mueve una cuenta de banco, con UNA sola etiqueta.
+ *
+ * Diferencias con la macro (docs/macro-erp.md):
+ *  - Todas las cuentas de banco (1120 y las de EUA dentro de 1160), no solo «1120*»; las de EUA van marcadas USD.
+ *  - Todos los tipos de póliza (IC, I, DC, D…). Las IC siguen la cascada de palabras de la macro; las demás se
+ *    etiquetan por su contrapartida (las salidas netas que no son de cobranza no entran) (2150-0002 OOAM, 2150-0003 Seguros, 1153 OOAM, 1130 inversiones, 2200 préstamos…).
+ *  - Monto neto (cargo − abono): una devolución por IC ya no desaparece.
+ *  - OK solo si el folio del depósito está en Comer (el BUSCARV lo hace el código); sin Comer, «SIN BUSCAR».
+ *  - Palabras sin los errores de la macro: «gasadmo» se busca, una descripción vacía no es Gastos Admon,
+ *    «ref» ya no atrapa «TRANSFERENCIA».
+ *  - Nada queda en blanco: «SIN CLASIFICAR». Cada fila dice qué regla la etiquetó.
+ *  - Columnas por nombre.
+ *
+ * Lógica pura (sin servicios de Google). Las reglas vienen en `config` (SEMILLA si no se pasa).
+ */
+var Macro = (function () {
+  var SEMILLA = {
+    /** Cuentas de banco: prefijo de la cuenta contable y, si hace falta, texto de su descripción. */
+    bancos: [
+      { cuenta: '^1120-', moneda: 'MXN' },
+      { cuenta: '^1160-', descripcion: '\\b(bank|chase|pnc)\\b', moneda: 'USD' },
+    ],
+    /** Banco en cuentas de orden: la macro no las tomaba y no son dinero. */
+    orden: '^9120-',
+    /**
+     * Pólizas que no son IC: etiqueta por la contrapartida (las otras cuentas de la póliza). Gana la primera regla
+     * que encuentre alguna contrapartida que coincida. `palabras: true` = se decide con la cascada de palabras.
+     */
+    contrapartidas: [
+      { cuenta: '^2150-0002', etiqueta: 'OOAM' },
+      { cuenta: '^2150-0003', etiqueta: 'Seguros' },
+      { cuenta: '^2150-0005', etiqueta: 'Memorial' },
+      { cuenta: '^2150-0004', etiqueta: 'No Especificado', nota: 'depósitos por identificar de Casas' },
+      { cuenta: '^2150-0006', etiqueta: 'No Especificado', nota: 'depósitos por identificar de Living' },
+      { cuenta: '^1153-', etiqueta: 'OOAM', nota: 'cobro de OOAM con IVA (2140)' },
+      { cuenta: '^4600-', etiqueta: 'Intereses de inversion *' },
+      { cuenta: '^113[01]-', etiqueta: 'Intereses de inversion *', nota: 'inversiones: van por Contabilidad' },
+      { cuenta: '^2150-0001', palabras: true },
+      { cuenta: '^1120-', etiqueta: 'Traspaso interno' },
+      // E8 (R13): una 1160 que no es banco (no pasó por `bancos`) es un préstamo a parte relacionada, no un traspaso
+      { cuenta: '^1160-', etiqueta: 'Financiamiento / partes relacionadas', nota: '1160 que no es banco: préstamo a parte relacionada' },
+      // E1 (R1): sin palabra no es dinero de clientes (venta de terreno, maquinaria, factoraje, intereses): Contabilidad
+      { cuenta: '^1150-0003|^1150-0099|^4500-0002', palabras: true, sinPalabra: 'Contabilidad', nota: 'gastos admon, predial, deslinde' },
+    ],
+    /** Lo que no tomó ninguna regla de contrapartida en una póliza que no es IC. */
+    otraPoliza: 'Contabilidad',
+    /**
+     * Cascada de la macro sobre DescripcionPoliza (la primera que coincide gana). Patrón como el «Like» de Excel:
+     * * = cualquier texto, sin distinguir mayúsculas. La macro la aplicaba solo a lo que no era OK.
+     */
+    palabras: [
+      { patron: 'poliza*', etiqueta: 'Poliza Inversa' },
+      // E6 (R8): «PAGO DESLINDE» gana a Predial y Gastos Admon
+      { patron: '*PAGO DESLINDE*', etiqueta: 'Deslinde' },
+      { patron: '*gasadmo*', etiqueta: 'Gastos Admon' },
+      { patron: '*GASTO ADMINIS*', etiqueta: 'Gastos Admon' },
+      { patron: '*predial*', etiqueta: 'Predial' },
+      { patron: '*deslinde*', etiqueta: 'Deslinde' },
+      { patron: 'CTA*', etiqueta: 'No Especificado' },
+      { patron: '*ref*', etiqueta: 'Encontrados', excepto: '*transferencia*' },
+      { patron: '*depósito*', etiqueta: 'Encontrados' },
+      { patron: '*deposito*', etiqueta: 'Encontrados' },
+    ],
+    sinClasificar: 'SIN CLASIFICAR',
+    /** IC que no están en Comer: antes de las palabras, las subcuentas de depósitos por identificar con dueño. */
+    icContrapartidas: [
+      { cuenta: '^2150-0002', etiqueta: 'OOAM' },
+      { cuenta: '^2150-0003', etiqueta: 'Seguros' },
+      { cuenta: '^2150-0005', etiqueta: 'Memorial' },
+    ],
+    /** Pólizas que no son IC con salida neta del banco y sin contrapartida de cobranza: egresos, no entran a la Hoja1. */
+    cobranza: '^(2150|1153)-',
+    /** E7 (R12): pólizas sin regla de contrapartida que son créditos, préstamos o partes relacionadas (no suman). */
+    financiamiento: { etiqueta: 'Financiamiento / partes relacionadas', cuenta: '^(2200|2190)-',
+      texto: 'DISPOSICI?ON? (DE )?CREDITO|DISPOCICION|PRESTAMO|PARTES RELACIONADAS|TRASPASO DE RECURSOS|ENTREGA DE RECURSOS' },
+    /** E3 (R3): IC de OOAM que la macro no reconocía («CTA BANC: … CTE: <lote> CON-FAC: …», «PAGO CFDI: …-OOAM-…»). */
+    icOoam: 'CON-FAC:|-OOAM-',
+    /** Lo que no es OK en cuentas de EUA lleva « (USD)» al final: así no se suma hasta decidir qué hacer con él. */
+    marcarUsd: true,
+  };
+
+  var COLS = ['Cuenta', 'DescripcionCuenta', 'Proyecto', 'Fecha', 'TipoPoliza', 'NumPoliza', 'DescripcionPoliza',
+    'DescripcionPolizaDet', 'Cancelada', 'Cargo', 'Abono'];
+
+  function texto(v) { return String(v === undefined || v === null ? '' : v).trim(); }
+  function numero(v) {
+    if (typeof v === 'number') return isFinite(v) ? v : 0;
+    var n = parseFloat(texto(v).replace(/[$,\s]/g, ''));
+    return isFinite(n) ? n : 0;
+  }
+  function r2(x) { return Math.round(x * 100) / 100; }
+  /** Mayúsculas sin acentos, para buscar texto. */
+  function sa(s) {
+    return texto(s).toUpperCase().replace(/[ÁÀÄ]/g, 'A').replace(/[ÉÈË]/g, 'E').replace(/[ÍÌÏ]/g, 'I').replace(/[ÓÒÖ]/g, 'O').replace(/[ÚÙÜ]/g, 'U');
+  }
+  var LOTE = /[A-Z0-9]{3,7}-[A-Z]{3,5}[A-Z0-9]?-\d{3}/;
+  function fechaIso(v) {
+    if (typeof v === 'number' && isFinite(v)) return new Date(Math.round((v - 25569) * 86400000)).toISOString().slice(0, 10);
+    var s = texto(v), m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s) || /^(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(s);
+    if (!m) return s;
+    return m[1].length === 4 ? m[1] + '-' + m[2] + '-' + m[3] : m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2);
+  }
+
+  /** «Like» de Excel → RegExp (solo * y ?). */
+  function like(patron) {
+    var s = texto(patron).replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.');
+    return new RegExp('^' + s + '$', 'i');
+  }
+
+  function preparar(config) {
+    var c = config || SEMILLA;
+    return {
+      bancos: (c.bancos || SEMILLA.bancos).map(function (b) {
+        return { cuenta: new RegExp(b.cuenta), descripcion: b.descripcion ? new RegExp(b.descripcion, 'i') : null, moneda: b.moneda || 'MXN' };
+      }),
+      orden: new RegExp(c.orden || SEMILLA.orden),
+      contrapartidas: (c.contrapartidas || SEMILLA.contrapartidas).map(function (r) {
+        return { cuenta: new RegExp(r.cuenta), etiqueta: r.etiqueta || '', palabras: !!r.palabras, sinPalabra: r.sinPalabra || '', nota: r.nota || '' };
+      }),
+      otraPoliza: c.otraPoliza || SEMILLA.otraPoliza,
+      palabras: (c.palabras || SEMILLA.palabras).map(function (p) {
+        return { re: like(p.patron), patron: p.patron, etiqueta: p.etiqueta, excepto: p.excepto ? like(p.excepto) : null };
+      }),
+      sinClasificar: c.sinClasificar || SEMILLA.sinClasificar,
+      icContrapartidas: (c.icContrapartidas || SEMILLA.icContrapartidas).map(function (r) { return { cuenta: new RegExp(r.cuenta), etiqueta: r.etiqueta }; }),
+      cobranza: new RegExp(c.cobranza || SEMILLA.cobranza),
+      marcarUsd: c.marcarUsd === undefined ? SEMILLA.marcarUsd : !!c.marcarUsd,
+      financiamiento: (function (x) { return { etiqueta: x.etiqueta, cuenta: new RegExp(x.cuenta), texto: new RegExp(x.texto) }; })(c.financiamiento || SEMILLA.financiamiento),
+      icOoam: new RegExp(c.icOoam || SEMILLA.icOoam, 'i'),
+    };
+  }
+
+  /**
+   * Número de la cuenta bancaria desde su descripción. La macro tomaba el primer bloque de dígitos, y así
+   * «BBVA FID 5678 Cta. 0999888777» e «INVEX 5678» salían las dos «5678» (E9). Ahora: el bloque más largo de 7 o más
+   * dígitos; si no hay, el primero (como antes); si no hay ninguno, la cuenta contable.
+   */
+  function ctaBanco(descripcion, cuenta) {
+    var bloques = (texto(descripcion).match(/\d[\d ]*/g) || []).map(function (b) { return b.replace(/\s/g, ''); }).filter(Boolean);
+    var largos = bloques.filter(function (b) { return b.length >= 7; }).sort(function (a, b) { return b.length - a.length; });
+    return largos[0] || bloques[0] || texto(cuenta);
+  }
+
+  /** Folio del depósito: lo que sigue a «…sito » (como ExtraerFolioDos: 4 a 7 dígitos). */
+  function folioDe(descripcionDet) {
+    var s = texto(descripcionDet), i = s.toLowerCase().indexOf('sito');
+    if (i < 0) return '';
+    var f = s.substr(i + 5, 7).split(' ')[0];
+    return /^\d{4,7}$/.test(f) ? String(parseInt(f, 10)) : '';
+  }
+
+  function palabra(cfg, desc) {
+    for (var i = 0; i < cfg.palabras.length; i++) {
+      var p = cfg.palabras[i];
+      if (p.re.test(desc) && !(p.excepto && p.excepto.test(desc))) return { etiqueta: p.etiqueta, regla: 'palabra ' + p.patron };
+    }
+    return null;
+  }
+
+  function banco(cfg, cuenta, descripcion) {
+    for (var i = 0; i < cfg.bancos.length; i++) {
+      var b = cfg.bancos[i];
+      if (b.cuenta.test(cuenta) && (!b.descripcion || b.descripcion.test(descripcion))) return b;
+    }
+    return null;
+  }
+
+  /**
+   * Sheet1 → Hoja1.
+   *   valores   arreglo de arreglos de la hoja Sheet1 (encabezado en la fila 0)
+   *   rs        empresa del archivo
+   *   opciones  { config, comer: { folio: monto } | null }  (null = no se pudo buscar → «SIN BUSCAR»)
+   * Devuelve { filas, resumen } ; resumen = { lineas, polizas, banco, orden }.
+   */
+  function hoja1(valores, rs, opciones) {
+    var o = opciones || {};
+    var cfg = preparar(o.config);
+    var comer = o.comer === undefined ? null : o.comer;
+    if (!valores || !valores.length) return { filas: [], resumen: { lineas: 0, polizas: 0 } };
+    var enc = valores[0].map(texto), ix = {};
+    COLS.forEach(function (c) { ix[c] = enc.indexOf(c); });
+    var faltan = COLS.filter(function (c) { return ix[c] < 0 && c !== 'Cancelada' && c !== 'Proyecto'; });
+    if (faltan.length) throw new Error('Sheet1 de ' + rs + ': faltan columnas ' + faltan.join(', '));
+    var v = function (f, c) { return ix[c] < 0 ? '' : f[ix[c]]; };
+
+    // pólizas: todas sus líneas juntas
+    var polizas = {}, orden = [], lineas = 0;
+    for (var i = 1; i < valores.length; i++) {
+      var f = valores[i];
+      if (!f || !texto(v(f, 'TipoPoliza'))) continue;
+      lineas++;
+      var k = texto(v(f, 'TipoPoliza')) + '|' + texto(v(f, 'NumPoliza'));
+      if (!polizas[k]) { polizas[k] = []; orden.push(k); }
+      polizas[k].push({ f: f, fila: i + 1 });
+    }
+
+    var filas = [], enOrden = 0, salidas = 0;
+    orden.forEach(function (k) {
+      var ls = polizas[k];
+      var esBanco = ls.map(function (l) { return banco(cfg, texto(v(l.f, 'Cuenta')), texto(v(l.f, 'DescripcionCuenta'))); });
+      if (!esBanco.some(Boolean)) {
+        if (ls.some(function (l) { return cfg.orden.test(texto(v(l.f, 'Cuenta'))); })) enOrden++;
+        return;
+      }
+      var contra = [];
+      ls.forEach(function (l, j) { if (!esBanco[j]) contra.push(texto(v(l.f, 'Cuenta'))); });
+      // otras cuentas de banco de la misma póliza = traspaso entre cuentas propias
+      var bancosPol = {};
+      ls.forEach(function (l, j) { if (esBanco[j]) bancosPol[texto(v(l.f, 'Cuenta'))] = true; });
+      var dePoliza = [];
+      ls.forEach(function (l, j) {
+        var b = esBanco[j];
+        if (!b) return;
+        var f = l.f;
+        var tipo = texto(v(f, 'TipoPoliza')).toUpperCase();
+        var cargo = numero(v(f, 'Cargo')), abono = numero(v(f, 'Abono'));
+        var desc = texto(v(f, 'DescripcionPoliza')), det = texto(v(f, 'DescripcionPolizaDet'));
+        var folio = folioDe(det) || folioDe(desc);   // E17: si el detalle no trae folio, se busca en la descripción
+        var deCobranza = contra.some(function (x) { return cfg.cobranza.test(x); });
+        if (tipo !== 'IC' && cargo - abono <= 0 && !deCobranza) { salidas++; return; }
+        var r = { rs: rs, cuenta: ctaBanco(v(f, 'DescripcionCuenta'), v(f, 'Cuenta')), cuenta_contable: texto(v(f, 'Cuenta')),
+          moneda: b.moneda, tipo: tipo, num_poliza: texto(v(f, 'NumPoliza')), fecha: fechaIso(v(f, 'Fecha')),
+          proyecto: texto(v(f, 'Proyecto')), desc_poliza: desc, desc_det: det, folio: folio,
+          cargo: r2(cargo - abono), cargo_bruto: r2(cargo), abono: r2(abono),
+          contrapartida: contra.slice(0, 6).join(' '), etiqueta: '', regla: '', monto_comer: '', fila_sheet1: l.fila, lote: '' };
+        r.dia1 = /-01$/.test(r.fecha) && (tipo === 'IC' || tipo === 'DC');
+        if (/^S/i.test(texto(v(f, 'Cancelada')))) { r.etiqueta = 'Cancelada'; r.regla = 'póliza cancelada'; }
+        else if (Object.keys(bancosPol).length > 1 && !contra.length) { r.etiqueta = 'Traspaso interno'; r.regla = 'solo cuentas de banco'; }
+        else if (tipo === 'IC') etiquetaIc(cfg, r, comer, contra);
+        else etiquetaOtra(cfg, r, contra);
+        dePoliza.push(r);
+      });
+      complementariasUsd(dePoliza);
+      dePoliza.forEach(function (r) {
+        if (cfg.marcarUsd && r.moneda === 'USD' && r.etiqueta !== 'OK') r.etiqueta += ' (USD)';
+        filas.push(r);
+      });
+    });
+    return { filas: filas, resumen: { lineas: lineas, polizas: orden.length, banco: filas.length, orden: enOrden, salidas: salidas } };
+  }
+
+  /**
+   * E4 (R2): en las cuentas USD reales, cada depósito tiene la línea base (dólares) y la complementaria
+   * (USD × (TC − 1)). A veces la complementaria viene sin DescripcionPolizaDet: no tiene folio y salía «Encontrados»
+   * aunque su base fuera OK. Hereda etiqueta, folio y monto de Comer de la línea USD de la misma póliza que sí trae
+   * detalle y es de la misma familia de cuenta (la cuenta contable sin su último segmento).
+   */
+  function complementariasUsd(dePoliza) {
+    var familia = function (c) { return c.split('-').slice(0, -1).join('-'); };
+    dePoliza.forEach(function (r) {
+      if (r.moneda !== 'USD' || r.desc_det || r.etiqueta === 'Cancelada') return;
+      var base = dePoliza.filter(function (b) { return b !== r && b.desc_det && b.moneda === 'USD' && familia(b.cuenta_contable) === familia(r.cuenta_contable); })[0];
+      if (!base || base.etiqueta === r.etiqueta) return;
+      r.etiqueta = base.etiqueta; r.folio = r.folio || base.folio; r.monto_comer = base.monto_comer; r.lote = r.lote || base.lote;
+      r.regla = 'complementaria USD: hereda de su base ' + base.cuenta_contable + ' (' + base.regla + ')';
+    });
+  }
+
+  /** IC: OK si el folio está en Comer; si no, la cascada de palabras de la macro. */
+  function etiquetaIc(cfg, r, comer, contra) {
+    if (r.folio && comer && Object.prototype.hasOwnProperty.call(comer, r.folio)) {
+      r.etiqueta = 'OK'; r.regla = 'folio en Comer'; r.monto_comer = comer[r.folio];
+      return;
+    }
+    var inv = palabra(cfg, r.desc_poliza);
+    if (inv && inv.etiqueta === 'Poliza Inversa') { r.etiqueta = inv.etiqueta; r.regla = inv.regla; return; }
+    if (cfg.icOoam.test(r.desc_poliza)) {
+      var lt = /CTE:\s*([A-Z0-9][A-Z0-9-]*)/i.exec(r.desc_poliza);
+      r.etiqueta = 'OOAM'; r.lote = lt ? lt[1].toUpperCase() : '';
+      r.regla = 'IC de OOAM por texto (' + (/CON-FAC:/i.test(r.desc_poliza) ? 'CON-FAC:' : '-OOAM-') + ')';
+      return;
+    }
+    for (var i = 0; i < cfg.icContrapartidas.length; i++) {
+      var c = cfg.icContrapartidas[i], hit = contra.filter(function (x) { return c.cuenta.test(x); })[0];
+      if (hit) { r.etiqueta = c.etiqueta; r.regla = 'contrapartida ' + hit.slice(0, 9); return; }
+    }
+    var p = palabra(cfg, r.desc_poliza);
+    if (p) { r.etiqueta = p.etiqueta; r.regla = p.regla; }
+    else { r.etiqueta = cfg.sinClasificar; r.regla = 'ninguna palabra'; }
+    if (!comer && r.etiqueta === 'Encontrados') { r.etiqueta = 'SIN BUSCAR'; r.regla = 'sin Comer de ' + r.rs; }
+  }
+
+  /** I, DC, D…: por la contrapartida; si la regla lo pide, con la cascada de palabras. */
+  function etiquetaOtra(cfg, r, contra) {
+    for (var i = 0; i < cfg.contrapartidas.length; i++) {
+      var c = cfg.contrapartidas[i];
+      var hit = contra.filter(function (x) { return c.cuenta.test(x); })[0];
+      if (!hit) continue;
+      if (c.palabras) {
+        // «Encontrados» es solo para IC (un depósito que no se ha aplicado); en I/D es dinero sin identificar
+        var p = palabra(cfg, r.desc_poliza);
+        if (p && p.etiqueta === 'Encontrados') p = null;
+        var pre = 'contrapartida ' + hit.slice(0, 9);
+        if (p) { r.etiqueta = p.etiqueta; r.regla = pre + ' + ' + p.regla; return; }
+        var t = sa(r.desc_poliza), td = sa(r.desc_poliza + ' ' + r.desc_det);
+        if (c.sinPalabra) { r.etiqueta = c.sinPalabra; r.regla = pre + ' sin palabra: no es dinero de clientes'; return; }
+        // E2 (R4): póliza inversa con el texto en medio («I-204 … POLIZA INVERSA DEPOSITOS POR IDENTIFICAR…») y salida
+        if (r.cargo < 0 && /POLIZA INVERSA|POL\. INVERSA/.test(t)) { r.etiqueta = 'Poliza Inversa'; r.regla = pre + ' + «POLIZA INVERSA» en el texto, con salida'; return; }
+        // E5 (R6): gastos administrativos / cesión de derechos escritos de otra forma (también en el detalle)
+        if (r.cargo > 0 && /GASTOS? ADMINISTRATIV|CESION DE DERECHO|GAS ADMON/.test(td)) { r.etiqueta = 'Gastos Admon'; r.regla = pre + ' + texto gastos administrativos / cesión de derechos'; return; }
+        r.etiqueta = 'No Especificado';
+        r.regla = pre;
+      } else {
+        r.etiqueta = c.etiqueta;
+        r.regla = 'contrapartida ' + hit.slice(0, 9) + (c.nota ? ' (' + c.nota + ')' : '');
+      }
+      return;
+    }
+    // E7 (R12): créditos, préstamos y partes relacionadas. No toma la cobranza de otra empresa (lote + TINTERNO,
+    // o «DEPOSITOS ERRONEOS» con lote, contra 2115): esa se queda para las ligas entre empresas.
+    var f = cfg.financiamiento, t = sa(r.desc_poliza), tt = sa(r.desc_poliza + ' ' + r.desc_det);
+    var es2115 = contra.some(function (x) { return /^2115-/.test(x); });
+    var cobranzaOtra = es2115 && LOTE.test(tt) && (/TINTERNO|T\. ?INTERNO|TRASPASO INTERNO|\bTI\b/.test(t) || /ERRONEO/.test(t));
+    var hitF = contra.filter(function (x) { return f.cuenta.test(x); })[0];
+    if (!cobranzaOtra && (hitF || f.texto.test(t))) {
+      r.etiqueta = f.etiqueta; r.regla = hitF ? 'contrapartida ' + hitF.slice(0, 9) + ' (crédito / préstamo)' : 'texto de crédito / préstamo / partes relacionadas';
+      return;
+    }
+    r.etiqueta = cfg.otraPoliza;
+    r.regla = 'contrapartida sin regla' + (cobranzaOtra ? ' (parece cobranza de otra empresa: va a ligas)' : '');
+  }
+
+  /** Tabla dinámica de la macro: Cta. Banco × etiqueta, ahora con el monto neto. */
+  function dinamica(filas) {
+    var t = {};
+    filas.forEach(function (f) {
+      var k = f.rs + '|' + f.cuenta + '|' + f.etiqueta;
+      var o = t[k] || (t[k] = { rs: f.rs, cuenta: f.cuenta, moneda: f.moneda, etiqueta: f.etiqueta, n: 0, monto: 0 });
+      o.n++; o.monto += f.cargo;
+    });
+    return Object.keys(t).sort().map(function (k) { t[k].monto = r2(t[k].monto); return t[k]; });
+  }
+
+  /** Folios de Comer de una empresa → { folio: monto }. */
+  function foliosComer(comer, rs) {
+    var m = {};
+    (comer || []).forEach(function (p) {
+      if (p.rs !== rs) return;
+      var f = texto(p.folio).replace(/\D/g, '');
+      if (!f) return;
+      f = String(parseInt(f, 10));
+      m[f] = r2((m[f] || 0) + numero(p.total));
+    });
+    return m;
+  }
+
+  /**
+   * Las hojas del Excel de salida (arreglos de arreglos, encabezado primero):
+   *   Hoja1          una fila por movimiento de banco, con su etiqueta (columna «Descripción», como la macro)
+   *   TablaDinamica  Cta. Banco × etiqueta, monto neto, con totales
+   *   Resumen        qué se hizo, cuántas filas por etiqueta y regla, y avisos
+   * meta = { rs, archivo, comer: nombre del COMER usado o '' }
+   */
+  var COLS_HOJA1 = [
+    ['Cuenta', 'cuenta_contable', 20], ['Cta. Banco', 'cuenta', 16], ['Moneda', 'moneda', 7], ['Origen', 'origen', 8], ['Proyecto', 'proyecto', 9],
+    ['Fecha', 'fecha', 11], ['Día 1', 'dia1', 6], ['TipoPoliza', 'tipo', 7], ['NumPoliza', 'num_poliza', 10],
+    ['DescripcionPoliza', 'desc_poliza', 45], ['DescripcionPolizaDet', 'desc_det', 40], ['Folio', 'folio', 10],
+    ['Buscador', 'monto_comer', 12], ['Descripción', 'etiqueta', 22], ['Cargo', 'cargo', 14], ['Cargo bruto', 'cargo_bruto', 14],
+    ['Abono', 'abono', 14], ['Regla', 'regla', 34], ['Contrapartida', 'contrapartida', 34], ['Lote', 'lote', 16], ['Fila Sheet1', 'fila_sheet1', 9],
+  ];
+
+  // columnas que no vienen en Sheet1 (las agrega la macro): encabezado en azul
+  var NUEVAS_HOJA1 = { 'Cta. Banco': 1, 'Moneda': 1, 'Origen': 1, 'Día 1': 1, 'Folio': 1, 'Buscador': 1, 'Descripción': 1, 'Cargo bruto': 1, 'Regla': 1, 'Contrapartida': 1, 'Lote': 1, 'Fila Sheet1': 1 };
+
+  function hojasSalida(res, meta) {
+    var m = meta || {};
+    var h1 = [COLS_HOJA1.map(function (c) { return c[0]; })];
+    res.filas.forEach(function (f) {
+      h1.push(COLS_HOJA1.map(function (c) {
+        var v = f[c[1]];
+        if (c[1] === 'dia1') return v ? 'Sí' : '';
+        if (c[1] === 'origen') return f.moneda === 'USD' ? 'EUA' : 'México';   // bancos 1160 de EUA (Bank of America, Chase, PNC)
+        return v;
+      }));
+    });
+
+    // tabla dinámica: cuentas en renglones, etiquetas en columnas (de mayor a menor monto absoluto)
+    var porEt = {}, porCta = {}, celda = {};
+    res.filas.forEach(function (f) {
+      var c = f.cuenta + (f.moneda === 'USD' ? ' (USD)' : '');
+      porEt[f.etiqueta] = (porEt[f.etiqueta] || 0) + f.cargo;
+      porCta[c] = (porCta[c] || 0) + f.cargo;
+      celda[c + '|' + f.etiqueta] = (celda[c + '|' + f.etiqueta] || 0) + f.cargo;
+    });
+    var ets = Object.keys(porEt).sort(function (a, b) { return Math.abs(porEt[b]) - Math.abs(porEt[a]); });
+    var ctas = Object.keys(porCta).sort();
+    var td = [['Cta. Banco'].concat(ets, ['Total'])];
+    ctas.forEach(function (c) {
+      td.push([c].concat(ets.map(function (e) { var v = celda[c + '|' + e]; return v === undefined ? '' : r2(v); }), [r2(porCta[c])]));
+    });
+    var total = 0; ets.forEach(function (e) { total += porEt[e]; });
+    td.push(['Total'].concat(ets.map(function (e) { return r2(porEt[e]); }), [r2(total)]));
+
+    // resumen
+    var porRegla = {};
+    res.filas.forEach(function (f) {
+      var k = f.etiqueta + '|' + f.tipo + '|' + f.regla;
+      var o = porRegla[k] || (porRegla[k] = { etiqueta: f.etiqueta, tipo: f.tipo, regla: f.regla, n: 0, monto: 0 });
+      o.n++; o.monto += f.cargo;
+    });
+    var dia1 = res.filas.filter(function (f) { return f.dia1 && f.etiqueta !== 'OK'; });
+    var rs = [
+      ['Macro del ERP (sin VBA)', ''],
+      ['Empresa', m.rs || ''],
+      ['Archivo ERP', m.archivo || ''],
+      ['Comer para el OK', m.comer || 'no se dio: las IC que no son OOAM/Seguros/Memorial ni de palabra salen «SIN BUSCAR»'],
+      ['Líneas del Sheet1', res.resumen.lineas],
+      ['Pólizas', res.resumen.polizas],
+      ['Movimientos de banco en la Hoja1', res.resumen.banco],
+      ['Salidas de banco que no son cobranza (no entran)', res.resumen.salidas || 0],
+      ['Pólizas en cuentas de orden 9120 (no entran)', res.resumen.orden || 0],
+      ['IC/DC del día 1 que no son OK (solo se marcan)', dia1.length],
+      ['', ''],
+      ['Etiqueta', 'Tipo', 'Regla', 'Movimientos', 'Monto neto'],
+    ];
+    Object.keys(porRegla).sort().forEach(function (k) { var o = porRegla[k]; rs.push([o.etiqueta, o.tipo, o.regla, o.n, r2(o.monto)]); });
+    rs.push(['', ''], ['Cómo leerlo', '']);
+    [
+      'Descripción = la etiqueta (como la columna de la macro). Cargo = cargo − abono del banco.',
+      'OK = el folio del depósito está en el Comer. Buscador = monto con el que está en el Comer.',
+      'Las I, DC y D se etiquetan por su contrapartida; esas ya vienen en CONTA (+) de la hoja Banco: no sumarlas dos veces.',
+      'Lo que no es OK en cuentas de EUA lleva «(USD)». SIN CLASIFICAR = ninguna regla aplicó: revisar a mano.',
+    ].forEach(function (t) { rs.push([t]); });
+
+    return [
+      { nombre: 'Resultado', filas: h1, opciones: { filtro: true, fijar: true, anchos: COLS_HOJA1.map(function (c) { return c[2]; }),
+        destacar: COLS_HOJA1.map(function (c, j) { return NUEVAS_HOJA1[c[0]] ? j : -1; }).filter(function (j) { return j >= 0; }) } },
+      { nombre: 'TablaDinamica', filas: td, opciones: { fijar: true, anchos: [20].concat(ets.map(function () { return 16; }), [16]) } },
+      { nombre: 'Resumen', filas: rs, opciones: { anchos: [48, 30, 40, 12, 16] } },
+    ];
+  }
+
+  /** Cambios contra la macro vieja (para el cuadro de la pantalla y docs/reglas-macro.md). */
+  var CAMBIOS = [
+    'Todas las cuentas de banco (también las de EUA dentro de 1160) y todos los tipos de póliza (IC, I, DC, D), no solo las IC de 1120.',
+    'OK solo si el folio del depósito está en el COMER (antes el BUSCARV se pegaba a mano). Si el detalle no trae folio, se busca en la descripción.',
+    'Monto neto (cargo − abono): las devoluciones ya no desaparecen.',
+    '«gasadmo» se busca; una descripción vacía ya no es Gastos Admon; «ref» ya no atrapa «TRANSFERENCIA»; nada queda en blanco (SIN CLASIFICAR).',
+    'E1: contrapartidas 1150-0003, 1150-0099 y 4500-0002 sin palabra (venta de terreno, maquinaria, factoraje, intereses) → Contabilidad, no NO ESPECIFICADOS.',
+    'E2: póliza inversa con «POLIZA INVERSA» en medio del texto y salida → Poliza Inversa (antes se restaba dos veces).',
+    'E3: IC de OOAM por texto («CON-FAC:», «-OOAM-») → OOAM, con el lote de «CTE:».',
+    'E4: la complementaria de una cuenta en dólares sin descripción hereda la etiqueta de su base en la misma póliza.',
+    'E5: «GASTOS ADMINISTRATIVOS», «GAS ADMON» y «CESIÓN DE DERECHOS» en pólizas I/D de depósitos por identificar → Gastos Admon.',
+    'E6: «PAGO DESLINDE» gana a Predial y Gastos Admon.',
+    'E7: créditos, préstamos y partes relacionadas (contrapartida 2200/2190 o el texto) → Financiamiento / partes relacionadas (no suma).',
+    'E8: una 1160 que no es banco es un préstamo a parte relacionada, no un traspaso interno → Financiamiento.',
+    'E9: la cuenta bancaria se toma del bloque más largo de 7 o más dígitos (antes dos cuentas distintas podían salir con el mismo número).',
+    'Columnas nuevas: Origen (México/EUA), Lote, Regla, Contrapartida, Fila Sheet1.',
+  ];
+
+  return { SEMILLA: SEMILLA, CAMBIOS: CAMBIOS, hojasSalida: hojasSalida, hoja1: hoja1, dinamica: dinamica, foliosComer: foliosComer, folioDe: folioDe, ctaBanco: ctaBanco, like: like };
+})();
+
+// ---- src/core/XlsxSalida.js (copia generada: no editar aquí) ----
+/**
+ * Escribe un .xlsx: al libro original se le AGREGAN hojas nuevas, sin tocar las que ya tenía.
+ *
+ * Las entradas del zip original se copian tal cual (ya comprimidas). Solo se reescriben tres archivos
+ * (workbook.xml, su .rels y [Content_Types].xml) y se agregan los XML de las hojas nuevas.
+ * Las hojas nuevas usan textos en línea (inlineStr), así que sharedStrings no cambia.
+ *
+ * Lógica pura. Comprimir es asíncrono en el navegador, así que va en dos pasos:
+ *   1. plan = XlsxSalida.plan(textos, nuevas) → { reescribir: { nombre: xml }, agregar: { nombre: xml } }
+ *      textos = { workbook, rels, tipos } (los tres XML originales como texto)
+ *   2. quien llama comprime cada XML (o no) y arma las entradas; XlsxSalida.zip(entradas) → bytes del archivo
+ *      entrada = { nombre, datos (bytes ya comprimidos o no), metodo (0 o 8), crc, tamano }
+ *
+ * Nota para Apps Script: este archivo también va al navegador dentro de un .html; por eso las URL y
+ * la declaración XML se arman por partes (dos barras seguidas o el inicio de un scriptlet dentro de un texto rompen el .html).
+ */
+var XlsxSalida = (function () {
+  var BARRAS = '/' + '/';
+  var NS = 'http:' + BARRAS + 'schemas.openxmlformats.org/';
+  var DECL = '<' + '?xml version="1.0" encoding="UTF-8" standalone="yes"?' + '>';
+  var TIPO_HOJA = 'application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml';
+  var REL_HOJA = NS + 'officeDocument/2006/relationships/worksheet';
+
+  var TABLA_CRC = (function () {
+    var t = [];
+    for (var n = 0; n < 256; n++) {
+      var c = n;
+      for (var k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+      t[n] = c >>> 0;
+    }
+    return t;
+  })();
+  function crc32(bytes) {
+    var c = 0xffffffff;
+    for (var i = 0; i < bytes.length; i++) c = TABLA_CRC[(c ^ bytes[i]) & 255] ^ (c >>> 8);
+    return (c ^ 0xffffffff) >>> 0;
+  }
+
+  /** Texto → bytes UTF-8 (sin depender de TextEncoder ni Buffer). */
+  function utf8(s) {
+    var out = [];
+    for (var i = 0; i < s.length; i++) {
+      var c = s.charCodeAt(i);
+      if (c >= 0xd800 && c <= 0xdbff && i + 1 < s.length) { c = 0x10000 + ((c - 0xd800) << 10) + (s.charCodeAt(++i) - 0xdc00); }
+      if (c < 0x80) out.push(c);
+      else if (c < 0x800) out.push(0xc0 | (c >> 6), 0x80 | (c & 63));
+      else if (c < 0x10000) out.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
+      else out.push(0xf0 | (c >> 18), 0x80 | ((c >> 12) & 63), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
+    }
+    return out;
+  }
+
+  function esc(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+      .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '');
+  }
+  function letra(j) { var s = ''; j++; while (j > 0) { var r = (j - 1) % 26; s = String.fromCharCode(65 + r) + s; j = Math.floor((j - 1) / 26); } return s; }
+
+  /**
+   * XML de una hoja. filas = arreglo de arreglos (la primera es el encabezado).
+   * opciones: { anchos: [n…], filtro: true (autofiltro en el encabezado), fijar: true (congela la fila 1),
+   *             destacar: [j…] (columnas agregadas por nosotros: encabezado azul oscuro con negritas blancas) }
+   * La pestaña de toda hoja generada va en azul oscuro, para que se vea cuál se agregó.
+   */
+  var AZUL = 'FF1F3864';
+  var MARCA = 's="@DESTACAR@"';
+  function hojaXml(filas, opciones) {
+    var o = opciones || {}, partes = [], ancho = 0, dest = {};
+    (o.destacar || []).forEach(function (j) { dest[j] = true; });
+    filas.forEach(function (f) { if (f.length > ancho) ancho = f.length; });
+    partes.push(DECL, '<worksheet xmlns="' + NS + 'spreadsheetml/2006/main">');
+    partes.push('<sheetPr><tabColor rgb="' + AZUL + '"/></sheetPr>');
+    if (o.fijar) partes.push('<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>');
+    if (o.anchos && o.anchos.length) {
+      partes.push('<cols>');
+      o.anchos.forEach(function (w, j) { if (w) partes.push('<col min="' + (j + 1) + '" max="' + (j + 1) + '" width="' + w + '" customWidth="1"/>'); });
+      partes.push('</cols>');
+    }
+    partes.push('<sheetData>');
+    filas.forEach(function (f, i) {
+      var celdas = ['<row r="' + (i + 1) + '">'];
+      for (var j = 0; j < f.length; j++) {
+        var v = f[j], ref = letra(j) + (i + 1), est = i === 0 && dest[j] ? ' ' + MARCA : '';
+        if ((v === null || v === undefined || v === '') && !est) continue;
+        if (typeof v === 'number' && isFinite(v)) celdas.push('<c r="' + ref + '"' + est + '><v>' + v + '</v></c>');
+        else if (typeof v === 'boolean') celdas.push('<c r="' + ref + '"' + est + ' t="b"><v>' + (v ? 1 : 0) + '</v></c>');
+        else celdas.push('<c r="' + ref + '"' + est + ' t="inlineStr"><is><t xml:space="preserve">' + esc(v == null ? '' : v) + '</t></is></c>');
+      }
+      celdas.push('</row>');
+      partes.push(celdas.join(''));
+    });
+    partes.push('</sheetData>');
+    if (o.filtro && filas.length && ancho) partes.push('<autoFilter ref="A1:' + letra(ancho - 1) + filas.length + '"/>');
+    partes.push('</worksheet>');
+    return partes.join('');
+  }
+
+  function atributo(etiqueta, nombre) {
+    var m = new RegExp('\\s' + nombre + '="([^"]*)"').exec(etiqueta);
+    return m ? m[1] : null;
+  }
+
+  /**
+   * Plan para agregar hojas a un libro.
+   *   textos  { workbook, rels, tipos, estilos? }  XML originales (estilos = xl/styles.xml, para el encabezado azul)
+   *   nuevas  [{ nombre, xml }]  (si el nombre ya existe se le agrega « (2)», « (3)»…)
+   */
+  function plan(textos, nuevas) {
+    var wb = textos.workbook, rels = textos.rels, tipos = textos.tipos;
+    var hojas = wb.match(/<sheet\b[^>]*>/g) || [];
+    var nombres = {}, maxId = 0;
+    hojas.forEach(function (s) { nombres[String(atributo(s, 'name')).toLowerCase()] = true; maxId = Math.max(maxId, parseInt(atributo(s, 'sheetId'), 10) || 0); });
+    var rid = 0;
+    (rels.match(/Id="rId(\d+)"/g) || []).forEach(function (x) { rid = Math.max(rid, parseInt(x.replace(/\D/g, ''), 10)); });
+    var agregar = {}, nuevasSheet = [], nuevasRel = [], nuevosTipos = [];
+    var est = estiloAzul(textos.estilos), marca = est ? 's="' + est.indice + '"' : '';
+    nuevas.forEach(function (h, i) {
+      var nombre = h.nombre, k = 2;
+      while (nombres[nombre.toLowerCase()]) nombre = h.nombre + ' (' + k++ + ')';
+      nombres[nombre.toLowerCase()] = true;
+      var archivo = 'worksheets/macro' + (i + 1) + '.xml';
+      rid++;
+      agregar['xl/' + archivo] = h.xml.split(MARCA).join(marca);
+      nuevasSheet.push('<sheet name="' + esc(nombre) + '" sheetId="' + (maxId + i + 1) + '" r:id="rId' + rid + '"/>');
+      nuevasRel.push('<Relationship Id="rId' + rid + '" Type="' + REL_HOJA + '" Target="' + archivo + '"/>');
+      nuevosTipos.push('<Override PartName="/xl/' + archivo + '" ContentType="' + TIPO_HOJA + '"/>');
+    });
+    if (!/<\/sheets>/.test(wb)) throw new Error('workbook.xml sin <sheets>');
+    var ns = /xmlns:r=/.test(wb) ? '' : ' xmlns:r="' + NS + 'officeDocument/2006/relationships"';
+    var wbNuevo = wb.replace('</sheets>', nuevasSheet.join('') + '</sheets>');
+    if (ns) wbNuevo = wbNuevo.replace(/<workbook\b/, '<workbook' + ns);
+    var reescribir = {
+        'xl/workbook.xml': wbNuevo,
+        'xl/_rels/workbook.xml.rels': rels.replace('</Relationships>', nuevasRel.join('') + '</Relationships>'),
+        '[Content_Types].xml': tipos.replace('</Types>', nuevosTipos.join('') + '</Types>'),
+    };
+    if (est) reescribir['xl/styles.xml'] = est.xml;
+    return { reescribir: reescribir, agregar: agregar };
+  }
+
+  /** Agrega a styles.xml una fuente (negrita blanca), un relleno (azul oscuro) y el formato que los junta. null si no se puede. */
+  function estiloAzul(xml) {
+    if (!xml || !/<\/fonts>/.test(xml) || !/<\/fills>/.test(xml) || !/<\/cellXfs>/.test(xml)) return null;
+    var cuenta = function (tag) { var m = new RegExp('<' + tag + '\\b[^>]*>([\\s\\S]*?)<\\/' + tag + '>').exec(xml); return m ? (m[1].match(new RegExp('<' + (tag === 'cellXfs' ? 'xf' : tag.slice(0, -1)) + '\\b', 'g')) || []).length : 0; };
+    var nf = cuenta('fonts'), nr = cuenta('fills'), nx = cuenta('cellXfs');
+    var fija = function (s, tag, n) { return s.replace(new RegExp('(<' + tag + '\\b[^>]*?)\\scount="\\d+"'), '$1 count="' + n + '"'); };
+    var s = xml.replace('</fonts>', '<font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/><family val="2"/></font></fonts>');
+    s = s.replace('</fills>', '<fill><patternFill patternType="solid"><fgColor rgb="' + AZUL + '"/><bgColor indexed="64"/></patternFill></fill></fills>');
+    s = s.replace('</cellXfs>', '<xf numFmtId="0" fontId="' + nf + '" fillId="' + nr + '" borderId="0" xfId="0" applyFont="1" applyFill="1"/></cellXfs>');
+    s = fija(fija(fija(s, 'fonts', nf + 1), 'fills', nr + 1), 'cellXfs', nx + 1);
+    return { xml: s, indice: nx };
+  }
+
+  /** Arma el zip. entradas: [{ nombre, datos, metodo, crc, tamano }] (datos = bytes tal como van en el zip). */
+  function zip(entradas) {
+    var total = 22;
+    var nombres = entradas.map(function (e) { return utf8(e.nombre); });
+    entradas.forEach(function (e, i) { total += 30 + nombres[i].length + e.datos.length + 46 + nombres[i].length; });
+    var out = new Uint8Array(total), p = 0;
+    function u16(v) { out[p++] = v & 255; out[p++] = (v >>> 8) & 255; }
+    function u32(v) { u16(v & 0xffff); u16((v >>> 16) & 0xffff); }
+    function bytes(b) { out.set(b, p); p += b.length; }
+    var offsets = [];
+    entradas.forEach(function (e, i) {
+      offsets.push(p);
+      u32(0x04034b50); u16(20); u16(0x0800); u16(e.metodo); u16(0); u16(0x21);
+      u32(e.crc); u32(e.datos.length); u32(e.tamano); u16(nombres[i].length); u16(0);
+      bytes(nombres[i]); bytes(e.datos);
+    });
+    var cd = p;
+    entradas.forEach(function (e, i) {
+      u32(0x02014b50); u16(20); u16(20); u16(0x0800); u16(e.metodo); u16(0); u16(0x21);
+      u32(e.crc); u32(e.datos.length); u32(e.tamano); u16(nombres[i].length); u16(0); u16(0); u16(0); u16(0); u32(0); u32(offsets[i]);
+      bytes(nombres[i]);
+    });
+    var tamCd = p - cd;
+    u32(0x06054b50); u16(0); u16(0); u16(entradas.length); u16(entradas.length); u32(tamCd); u32(cd); u16(0);
+    return out;
+  }
+
+  /** Bytes comprimidos de una entrada del zip original (para copiarla tal cual). */
+  function crudo(lector, e) {
+    var h = lector.leer(e.offset, e.offset + 30);
+    var inicio = e.offset + 30 + ((h[26] & 255) | ((h[27] & 255) << 8)) + ((h[28] & 255) | ((h[29] & 255) << 8));
+    return lector.leer(inicio, inicio + e.comprimido);
+  }
+
+  return { plan: plan, zip: zip, hojaXml: hojaXml, crc32: crc32, utf8: utf8, crudo: crudo, letra: letra };
+})();
+
+// ---- src/core/MacroComer.js (copia generada: no editar aquí) ----
+/**
+ * Paso 1 de la macro (Menú_Estadisticas.bas, opción 1 «Clasificar la tabla NEODATA» y lo que corre después:
+ * DESARROLLO, GPH COMER y CD MESES), sin VBA.
+ *
+ * Recibe la hoja «Hoja 1» de un COMER (el crudo de NEODATA) y devuelve la hoja «Editado»: las mismas columnas que deja
+ * la macro, con DESARROLLO, Obs CI 1, Obs CI 2 y una columna «Regla CI» que dice qué regla puso cada etiqueta.
+ *
+ * Por omisión se aplican todas las CORRECCIONES: son arreglos a errores de la macro y van siempre.
+ * `replica: true` da la macro vieja tal cual (solo para compararla con lo que dejó CI);
+ * `correcciones: { k: true }` prende solo esas (para medir cada una por separado).
+ *
+ * Cómo se lee la macro: cada paso filtra la tabla y escribe en las filas visibles. El filtro «Obs CI 1 vacío»
+ * (Field 23) se pone al principio y no se quita hasta el final, así que cada paso solo etiqueta lo que sigue vacío.
+ *
+ * Lógica pura (sin servicios de Google). Fechas como número de serie de Excel (así las entrega Xlsx).
+ */
+var MacroComer = (function () {
+  /** Columnas que deja la macro en Editado (BorrarCol borra las demás por posición; aquí van por nombre). */
+  var COLUMNAS = ['Folio', 'Contrato', 'NombreCliente', 'CuentaBanco', 'Banco', 'Proyecto', 'NombreProyecto', 'Vivienda',
+    'FechaDocumento', 'MontoDocumento', 'MontoPagoMoratorio', 'MontoPagoIvaMoratorio', 'MontoPagoCapital', 'MontoExcedente',
+    'MontoPagoIvaDocumento', 'MontoPagoInteres', 'MontoTotalAplicadoDocumento', 'DescripcionDocumento', 'FechaAplicacion',
+    'DescripcionPlanPago', 'FechaDeposito', 'ObservacionesDeposito'];
+
+  var SEMILLA = {
+    cuentasOrden: ['123456', '12345'],
+    bancosEua: ['*BANK*', '*chase*'],
+    /**
+     * Cuentas de bancos de EUA (corrección «cuentaseua»). NO van en el código (el repositorio es público): se pasan en
+     * opciones.cuentasEua; las herramientas locales las leen de reporteador-datos/config/cuentas-eua.json.
+     */
+    cuentasEua: [],
+    bancoOoam: '*OOAM*',
+  };
+
+  /** Arreglos opcionales (todos apagados = réplica exacta). */
+  var CORRECCIONES = {
+    che: 'Enganche con errores de dedo: «ENCGANCHE», «ENAGNCHE», «ENGANHCE»… cuentan como enganche (patrón E…CHE). La macro buscaba *che*: en jul–nov nunca atrapó un «cheque», solo esos errores, y no atrapaba «ENGANHCE».',
+    acentos: 'Acentos: «CESIÓN» con acento también cuenta como cesión. La macro buscaba *cesion* tal cual.',
+    ti: 'Traspaso interno: solo si la observación empieza con «TI » o «TI-». La macro buscaba TI*, que también atrapaba «TIENDA», «TIPO»…',
+    eua: 'Bancos de EUA con NO IDEN, POLIZA INV o TI: el mismo concepto que una cuenta de México. La macro ponía «.», que no suma en ningún concepto, y CI lo decidía a mano cada mes.',
+    cuentaseua: 'Bancos de EUA reconocidos también por número de cuenta (Bank of America, Chase, PNC), no solo porque el nombre del banco diga «BANK» o «chase».',
+    ordengph: 'Cuenta de orden también cuando el banco se llama «CUENTA DE ORDEN» o el tipo de observación de Neodata es CUENTA DE ORDEN, BONIFICACION o BONO POR TIERRA (bonificaciones de GPH: no es dinero que entre al banco). La macro solo veía las cuentas 123456 y 12345.',
+    tipoobs: 'Se lee la columna TipoObservacion (catálogo de Neodata): DEPOSITO NO IDENTIFICADO → IDENTIFICADO DEL MES y POLIZA INVERSA → MODIFICACIÓN DE PAGOS, aunque el texto de la observación no lo diga. La macro solo leía el texto libre.',
+    variantes: 'Variantes de escritura: «TRASPASO INTERNO» escrito completo cuenta como TI; «NO  IDEN» (doble espacio), «NO INDE», «NO INDEN» cuentan como NO IDEN; «BONO A CAPITAL» (sin la A) cuenta como abono a capital.',
+  };
+
+  function todas() { var t = {}; Object.keys(CORRECCIONES).forEach(function (k) { t[k] = true; }); return t; }
+
+  var MESES = ['ENERO', 'FEBRERO', 'MARZO', 'ABRIL', 'MAYO', 'JUNIO', 'JULIO', 'AGOSTO', 'SEPTIEMBRE', 'OCTUBRE', 'NOVIEMBRE', 'DICIEMBRE'];
+
+  function texto(v) { return String(v === undefined || v === null ? '' : v).trim(); }
+  function sinAcentos(s) {
+    return String(s).toUpperCase().replace(/[ÁÀÄ]/g, 'A').replace(/[ÉÈË]/g, 'E').replace(/[ÍÌÏ]/g, 'I').replace(/[ÓÒÖ]/g, 'O')
+      .replace(/[ÚÙÜ]/g, 'U').replace(/Ñ/g, 'N').replace(/[\u00a0\t\r\n]/g, ' ');
+  }
+  /** Normalizar de la macro (GPH_/CES_Normalizar): mayúsculas, sin acentos, espacios colapsados. */
+  function normalizar(s) { return sinAcentos(texto(s)).replace(/ {2,}/g, ' ').trim(); }
+  /** «Like» de Excel (AutoFilter): * y ?, sin distinguir mayúsculas. */
+  function like(patron) {
+    var s = texto(patron).replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.');
+    return new RegExp('^' + s + '$', 'i');
+  }
+  function serial(anio, mes) { return Math.round(Date.UTC(anio, mes - 1, 1) / 86400000) + 25569; }
+
+  /** «2026-11» o «Noviembre 2026» → { anio, mes }. */
+  function mesDe(v) {
+    var s = normalizar(v), m = /^(\d{4})-(\d{1,2})$/.exec(s);
+    if (m) return { anio: +m[1], mes: +m[2] };
+    m = /^([A-Z]+)\s+(\d{4})$/.exec(s);
+    if (m) {
+      var t = m[1] === 'SETIEMBRE' ? 'SEPTIEMBRE' : m[1];
+      for (var k = 0; k < 12; k++) if (t.length >= 3 && MESES[k].indexOf(t) === 0) return { anio: +m[2], mes: k + 1 };
+    }
+    return null;
+  }
+
+  /** Año y mes de una fecha (como CES_AnioMes): número de serie o texto AAAA-MM-DD / DD-MM-AAAA. */
+  function anioMes(v) {
+    if (typeof v === 'number' && isFinite(v)) {
+      if (v < 1 || v >= 2958466) return null;
+      var d = new Date(Math.round((v - 25569) * 86400000));
+      return { anio: d.getUTCFullYear(), mes: d.getUTCMonth() + 1 };
+    }
+    var s = texto(v), m = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/.exec(s);
+    if (m && +m[2] >= 1 && +m[2] <= 12) return { anio: +m[1], mes: +m[2] };
+    m = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})/.exec(s);
+    if (m && +m[2] >= 1 && +m[2] <= 12) return { anio: +m[3], mes: +m[2] };
+    return null;
+  }
+
+  // ---- GPH COMER: conceptos homologados (el orden es la prioridad) ----
+  var GPH = [
+    ['GARANTIA DE CONSTRUCCION', /GARANTIA\s+(DE\s+)?CONSTRUCCION|\bGARA\.?\s+CONSTRUCCION/i],
+    ['MULTA', /\bMULTA/i], ['SANCION', /\bSANCION/i], ['LIMPIEZA DE LOTE', /LIMPIEZA\s+(DE\s+)?LOTE/i],
+    ['FONDO DE RESERVA', /FONDO\s+(DE\s+)?RESERVA/i], ['FAMILY CLUB', /FAMILY\s+CLUB/i], ['CASA CLUB', /CASA\s+CLUB/i],
+    ['CREDENCIAL', /CREDENCIAL/i], ['TAG', /\bTAG\b|CALCOMANIAS?|\bACCESOS\b/i],
+    ['MANTENIMIENTO', /MANTENIMIENTO|\bMANTTO|\bMTTO/i], ['MEMBRESIAS', /MEMBRESIAS?/i],
+  ];
+  var GPH_FC = /MANTENIMIENTO\s*-\s*FC\b/i;
+  function conceptoGph(txt, otro, aplicaFC) {
+    if (!txt) return '';
+    for (var k = 0; k < GPH.length; k++) {
+      if (!GPH[k][1].test(txt)) continue;
+      if (aplicaFC && GPH[k][0] === 'MANTENIMIENTO' && GPH_FC.test(txt) && !GPH[9][1].test(otro)) continue;
+      return GPH[k][0];
+    }
+    return '';
+  }
+
+  /**
+   * «Hoja 1» → «Editado».
+   *   valores   arreglo de arreglos de «Hoja 1» (encabezado en la fila 0)
+   *   opciones  { mes: '2026-11', rs: 'CIB', gph: bool (por omisión rs === 'GPH'), replica: bool, correcciones: { … }, cuentasEua: [números de cuenta] }
+   * Devuelve { encabezado, filas, reglas, resumen }: filas ya en el orden de columnas de Editado.
+   */
+  function editado(valores, opciones) {
+    var o = opciones || {}, cor = o.replica ? {} : o.correcciones || todas();
+    var mt = mesDe(o.mes);
+    if (!mt) throw new Error('Falta el mes de trabajo (AAAA-MM)');
+    if (!valores || !valores.length) throw new Error('La hoja «Hoja 1» está vacía');
+    var enc = valores[0].map(texto), ix = {};
+    enc.forEach(function (h, j) { if (ix[h] === undefined) ix[h] = j; });
+    var faltan = COLUMNAS.filter(function (c) { return ix[c] === undefined; });
+    if (faltan.length) throw new Error('«Hoja 1» no trae las columnas: ' + faltan.join(', '));
+    var gph = o.gph === undefined ? texto(o.rs).toUpperCase() === 'GPH' : !!o.gph;
+    var cDescObs = ix.DescripcionObservacion;
+    if (gph && cDescObs === undefined) throw new Error('GPH: «Hoja 1» no trae DescripcionObservacion');
+
+    var cuentasOrden = {}; SEMILLA.cuentasOrden.forEach(function (c) { cuentasOrden[c] = true; });
+    var reOoam = like(SEMILLA.bancoOoam), reEua = SEMILLA.bancosEua.map(like);
+    var prep = cor.acentos ? sinAcentos : function (s) { return s; };
+    var L = function (p) { return like(cor.acentos ? sinAcentos(p) : p); };
+    var reNoIden = L('*NO IDEN*'), rePolInv = L('*POLIZA INV*');
+    var reTi = cor.ti ? /^TI[\s\-.]/i : L('TI*');
+    var reCesion = L('*cesion*'), reAbono = L('*abono*'), reChe = cor.che ? /\bE[NGAC]{2,6}(CHE|HCE)\b/i : L('*che*');
+    var reNoIdenVar = /\bNO\s*(IDEN|INDE)/i, reTiTexto = /^TRASPASO\s+INTERNO/i, reAbonoVar = /\bA?BONO\s+(A\s+)?CAPITA/i;
+    var cuentasEua = {}; (o.cuentasEua || SEMILLA.cuentasEua).forEach(function (c) { cuentasEua[String(c).replace(/\D/g, '').replace(/^0+/, '')] = true; });
+    var cTipoObs = ix.TipoObservacion;
+    var reAnticipo = L('*anticipo*'), reApartado = L('*apartado*'), reContado = L('*contado*');
+    var ini = serial(mt.anio, mt.mes), sig = serial(mt.anio + Math.floor(mt.mes / 12), (mt.mes % 12) + 1);
+
+    var filas = [], reglas = [], conteo = {};
+    for (var i = 1; i < valores.length; i++) {
+      var f = valores[i];
+      if (!f || !f.some(function (x) { return texto(x) !== ''; })) continue;
+      var v = function (c) { var x = f[ix[c]]; return x === undefined || x === null ? '' : x; };
+      var cuenta = texto(v('CuentaBanco')), banco = prep(texto(v('Banco')));
+      var obsDep = prep(texto(v('ObservacionesDeposito'))), doc = prep(texto(v('DescripcionDocumento')));
+      var obs1 = '', obs2 = '', regla = '';
+      var pon = function (et, r) { if (!obs1) { obs1 = et; regla = r; } };
+      var tobs = cTipoObs === undefined ? '' : sinAcentos(texto(f[cTipoObs]));
+      var obsV = cor.variantes ? obsDep.replace(/\s+/g, ' ') : obsDep;
+
+      if (cuentasOrden[cuenta]) pon('CUENTA DE ORDEN', 'cuenta ' + cuenta);
+      if (cor.ordengph && /CUENTA DE ORDEN/i.test(banco)) pon('CUENTA DE ORDEN', 'banco «CUENTA DE ORDEN»');
+      if (cor.ordengph && /^(CUENTA DE ORDEN|BONIFICACION|BONO POR TIERRA)$/.test(tobs)) pon('CUENTA DE ORDEN', 'tipo observación ' + tobs);
+      if (reOoam.test(banco)) pon('OOAM', 'banco OOAM');
+      var eua = reEua.some(function (re) { return re.test(banco); }) ||
+        (!!cor.cuentaseua && !!cuentasEua[cuenta.replace(/\D/g, '').replace(/^0+/, '')]);
+      if (eua) {
+        if (cor.eua) { /* sin «.»: siguen la cascada como cualquier cuenta de México */ }
+        else if (reNoIden.test(obsDep)) pon('.', 'banco EUA + NO IDEN');
+        else if (rePolInv.test(obsDep)) pon('.', 'banco EUA + POLIZA INV');
+        else if (reTi.test(obsDep)) pon('.', 'banco EUA + TI');
+        // AsignarCuentaBanco: los de EUA que siguen sin etiqueta (Excel concatena el valor tal cual, con su espacio final si lo trae)
+        if (!obs1) cuenta = String(v('CuentaBanco')) + ' - 1';
+      }
+      if (reCesion.test(doc)) pon('CESIÓN DE DERECHOS', 'documento cesion');
+      if (reNoIden.test(obsDep)) pon('IDENTIFICADO DEL MES', 'observación NO IDEN');
+      if (cor.variantes && reNoIdenVar.test(obsV)) pon('IDENTIFICADO DEL MES', 'observación NO IDEN (variante de escritura)');
+      if (cor.tipoobs && /^DEPOSITO NO IDENTIFICADO/.test(tobs)) pon('IDENTIFICADO DEL MES', 'tipo observación DEPOSITO NO IDENTIFICADO');
+      if (rePolInv.test(obsDep)) pon('MODIFICACIÓN DE PAGOS', 'observación POLIZA INV');
+      if (cor.tipoobs && /^POLIZA INVERSA/.test(tobs)) pon('MODIFICACIÓN DE PAGOS', 'tipo observación POLIZA INVERSA');
+      if (reTi.test(obsDep)) pon('TRASPASO INTERNO', 'observación TI');
+      if (cor.variantes && reTiTexto.test(obsV)) pon('TRASPASO INTERNO', 'observación «TRASPASO INTERNO» escrito completo');
+      if (reAbono.test(doc)) pon('ABONO A CAPITAL', 'documento abono');
+      if (cor.variantes && reAbonoVar.test(doc)) pon('ABONO A CAPITAL', 'documento abono (variante de escritura)');
+      if (reChe.test(doc)) pon('ENGANCHE', cor.che ? (/ENGANCHE/i.test(doc) ? 'documento enganche' : 'documento enganche (error de dedo)') : 'documento *che*');
+      if (reAnticipo.test(doc)) pon('ENGANCHE', 'documento anticipo');
+      if (reApartado.test(doc)) pon('ENGANCHE', 'documento apartado');
+      if (reContado.test(doc)) pon('PAGO DE CONTADO', 'documento contado');
+      var fd = v('FechaDocumento');
+      if (typeof fd === 'number' && isFinite(fd)) {
+        if (fd < ini) pon('MES VENCIDO', 'fecha documento antes del mes');
+        else if (fd < sig) pon('MES CORRIENTE', 'fecha documento en el mes');
+        else pon('MES ADELANTADO', 'fecha documento después del mes');
+      }
+      if (!obs1) regla = 'ninguna regla';
+      if (eua && cor.eua && /^observación /.test(regla)) regla += ' (banco EUA)';
+
+      // después de la opción 1: GPH COMER o CD MESES
+      if (gph) {
+        var ob = normalizar(f[cDescObs]), cl = '';
+        if (/TRASPASOS?\s+INTERNOS?/.test(ob)) cl = 'TRASPASO INTERNO';
+        else if (/POLIZAS?\s+INVERSAS?/.test(ob)) cl = 'MODIFICACIÓN DE PAGOS';
+        else if (/CUENTAS?\s+(DE\s+)?ORDEN/.test(ob)) cl = 'CUENTA DE ORDEN';
+        if (cl) { obs1 = cl; obs2 = cl; regla = 'GPH: observación ' + cl; }
+        else {
+          var td = normalizar(v('DescripcionDocumento')), tp = normalizar(v('DescripcionPlanPago'));
+          obs2 = conceptoGph(td, tp, true) || conceptoGph(tp, td, false);
+        }
+      } else if (normalizar(obs1).indexOf('CESION DE DERECHOS') >= 0) {
+        var am = anioMes(fd);
+        if (am) {
+          var k1 = am.anio * 12 + am.mes, k0 = mt.anio * 12 + mt.mes;
+          obs2 = k1 === k0 ? 'MES CORRIENTE' : k1 < k0 ? 'MES VENCIDO' : 'MES ADELANTADO';
+        }
+      }
+
+      var contrato = texto(v('Contrato')), p = contrato.indexOf('-');
+      var fila = COLUMNAS.map(function (c) { return c === 'CuentaBanco' ? (cuenta === texto(v('CuentaBanco')) ? v(c) : cuenta) : v(c); });
+      fila.splice(2, 0, p > 0 ? contrato.slice(0, p).trim() : '');
+      fila.splice(COLUMNAS.indexOf('Banco') + 2, 0, eua ? 'EUA' : 'México');   // Origen, junto a Banco
+      fila.push(obs1, obs2, regla);
+      filas.push(fila);
+      reglas.push(regla);
+      conteo[obs1 || '(vacía)'] = (conteo[obs1 || '(vacía)'] || 0) + 1;
+    }
+    var encabezado = COLUMNAS.slice();
+    encabezado.splice(2, 0, 'DESARROLLO');
+    encabezado.splice(COLUMNAS.indexOf('Banco') + 2, 0, 'Origen');   // banco de México o de EUA (Banco como *BANK* o *chase*)
+    encabezado.push('Obs CI 1', 'Obs CI 2', 'Regla CI');
+    return { encabezado: encabezado, filas: filas, reglas: reglas,
+      resumen: { filas: filas.length, gph: gph, mes: mt, porEtiqueta: conteo, correcciones: Object.keys(cor).filter(function (k) { return cor[k]; }) } };
+  }
+
+  /** Hojas del Excel de salida: Editado y Resumen. */
+  function hojasSalida(res, meta) {
+    var m = meta || {};
+    var ed = [res.encabezado].concat(res.filas);
+    var iTot = res.encabezado.indexOf('MontoTotalAplicadoDocumento'), iO1 = res.encabezado.indexOf('Obs CI 1'), iR = res.encabezado.indexOf('Regla CI');
+    var por = {};
+    res.filas.forEach(function (f) {
+      var k = (f[iO1] || '(vacía)') + '|' + f[iR];
+      var o = por[k] || (por[k] = { et: f[iO1] || '(vacía)', regla: f[iR], n: 0, monto: 0 });
+      o.n++; o.monto += typeof f[iTot] === 'number' ? f[iTot] : parseFloat(f[iTot]) || 0;
+    });
+    var cor = res.resumen.correcciones || [];
+    var rs = [
+      ['Paso 1 de la macro (COMER) sin VBA', ''],
+      ['Empresa', m.rs || ''], ['Archivo', m.archivo || ''],
+      ['Mes de trabajo', res.resumen.mes.anio + '-' + ('0' + res.resumen.mes.mes).slice(-2)],
+      ['Obs CI 2', res.resumen.gph ? 'GPH: concepto (mantenimiento, multa, tag…)' : 'mes de las cesiones de derechos'],
+      ['Correcciones', cor.length ? cor.map(function (k) { return k + ': ' + CORRECCIONES[k]; }).join(' · ') : 'ninguna (réplica exacta de la macro)'],
+      ['Renglones', res.resumen.filas], ['', ''],
+      ['Obs CI 1', 'Regla', 'Renglones', 'Monto aplicado'],
+    ];
+    Object.keys(por).sort().forEach(function (k) { var o = por[k]; rs.push([o.et, o.regla, o.n, Math.round(o.monto * 100) / 100]); });
+    var anchos = res.encabezado.map(function (h) { return /Nombre|Descripcion|Observaciones|Regla/.test(h) ? 30 : 14; });
+    return [
+      { nombre: 'Resultado', filas: ed, opciones: { filtro: true, fijar: true, anchos: anchos,
+        destacar: res.encabezado.map(function (h, j) { return COLUMNAS.indexOf(h) < 0 ? j : -1; }).filter(function (j) { return j >= 0; }) } },
+      { nombre: 'Resumen COMER', filas: rs, opciones: { anchos: [34, 40, 12, 16] } },
+    ];
+  }
+
+  return { COLUMNAS: COLUMNAS, SEMILLA: SEMILLA, CORRECCIONES: CORRECCIONES, editado: editado, hojasSalida: hojasSalida, mesDe: mesDe, like: like, normalizar: normalizar };
+})();
+
+// ---- src/core/Ligas.js (copia generada: no editar aquí) ----
+/**
+ * Ligas entre movimientos de banco (plan de IDs y ligas, docs/ligas.md).
+ *
+ * Cada línea de banco del ERP recibe un ID fijo:  EMPRESA-MesPoliza-TIPO-NUM.n   (ej. CIB-202611-I-5.2)
+ *   MesPoliza (no el mes del archivo: el Sheet1 de un mes a veces trae pólizas del siguiente); .n = línea dentro de la
+ *   póliza, en el orden del Sheet1. Comprobado jul–nov 2026: TIPO + NUM no se repite dentro de una empresa y un mes.
+ *
+ * Una liga une dos movimientos (o un movimiento y un folio del COMER) y dice POR QUÉ:
+ *   { tipo, de, a, monto, confianza: 'alta'|'media'|'baja', favor: [motivos], contra: [motivos] }
+ * Reglas del grado (las mismas para todos los tipos):
+ *   alta   una señal dura (misma póliza, folio, número de solicitud S#, la póliza original citada) y nada en contra
+ *   media  monto y fecha exactos con un solo candidato, o una señal dura con un motivo en contra
+ *   baja   varios candidatos, monto redondo o algo que contradice: se reporta, no se usa para cuadrar
+ * Una pareja se usa una sola vez por tipo de liga; si alguien más la quería, queda en «sinPareja» con el motivo.
+ *
+ * Tipos:
+ *   usd          base en dólares ↔ su complementaria, en la misma póliza
+ *   comer        depósito IC ↔ folio del COMER de la misma empresa
+ *   inversa      póliza inversa ↔ la póliza que revierte
+ *   solicitud    entrada ↔ salida con el mismo S# (traspaso que pide otra empresa: «ENTREGA DE RECURSOS SOLICITUD»)
+ *   propia       traspaso entre cuentas de banco de la misma empresa, en la misma póliza
+ *   prestamo     préstamo entre empresas del grupo: banco de A ↔ banco de B (necesita el catálogo de empresas)
+ *   sale-y-regresa  préstamo a otra empresa que vuelve a entrar en la misma empresa, sin registro en la otra
+ *   cruzada      cobranza cruzada: salida de A ↔ folio TRASPASO INTERNO del COMER de B (mismo lote)
+ *   reubicacion  como cruzada pero con otro lote: el cliente pasó de un lote de A a uno de B
+ *   duplicado    posible duplicado: mismo monto con centavos, día y cuenta (solo aviso, confianza baja)
+ *
+ * Lógica pura (sin servicios de Google). Usa Macro (bancos, número de cuenta, folio).
+ */
+var Ligas = (function () {
+  var MESES = { ENE: 1, FEB: 2, MAR: 3, ABR: 4, MAY: 5, JUN: 6, JUL: 7, AGO: 8, SEP: 9, OCT: 10, NOV: 11, DIC: 12 };
+  var EMPRESAS = ['CIB', 'FRO', 'GPH', 'IID', 'IPQ', 'MPS', 'PHC', 'VME'];
+  var RE_S = /\bS#\s*(\d{4,})/i;
+  var RE_LOTE = /\b([A-Z0-9]{6}-[A-Z0-9]{3,5}-\d{2,4})/i;
+  var RE_INV = /POL(IZA|\.)\s*INV/i;
+  var RE_INV_IC = /N[uú]mero de p[oó]liza:\s*(\d+)\s*Tipo de p[oó]liza:\s*([A-Z]+)\s*Mes:\s*(\d{6})/i;
+  var RE_REF = /\b(IC|DC|I|D)-(\d{1,6})\s+(\d{1,2})\/(\d{1,2})\/(\d{4})/g;
+  var RE_MENSUAL = /MULTIPLES|ENERO|FEBRERO|MARZO|ABRIL|MAYO|JUNIO|JULIO|AGOSTO|SEPTIEMBRE|OCTUBRE|NOVIEMBRE|DICIEMBRE/i;
+
+  function texto(v) { return String(v === undefined || v === null ? '' : v).trim(); }
+  function numero(v) {
+    if (typeof v === 'number') return isFinite(v) ? v : 0;
+    var n = parseFloat(texto(v).replace(/[$,\s]/g, ''));
+    return isFinite(n) ? n : 0;
+  }
+  function r2(x) { return Math.round(x * 100) / 100; }
+  function igual(a, b) { return Math.abs(a - b) < 0.005; }
+  function pesos(x) { return '$' + r2(x).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  function redondo(x) { return Math.abs(x) >= 1000 && Math.abs(x) % 1000 === 0; }
+
+  /** Fecha → número de serie de Excel (días). Acepta número, «2026-11-17», «17/11/2026» y «17/nov/2026». */
+  function serie(v) {
+    if (typeof v === 'number' && isFinite(v)) return Math.floor(v);
+    var s = texto(v), m;
+    if ((m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s))) return Date.UTC(+m[1], +m[2] - 1, +m[3]) / 86400000 + 25569;
+    if ((m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(s))) return Date.UTC(+m[3], +m[2] - 1, +m[1]) / 86400000 + 25569;
+    if ((m = /^(\d{1,2})\/([a-z]{3})\/(\d{4})/i.exec(s)) && MESES[m[2].toUpperCase()]) return Date.UTC(+m[3], MESES[m[2].toUpperCase()] - 1, +m[1]) / 86400000 + 25569;
+    return null;
+  }
+  function fechaTexto(n) { return n == null ? '' : new Date(Math.round((n - 25569) * 86400000)).toISOString().slice(0, 10); }
+  function mesDe(n) { var f = fechaTexto(n); return f ? f.slice(0, 4) + f.slice(5, 7) : ''; }
+
+  // ---------------------------------------------------------------- lectura del Sheet1
+
+  var COLS = ['Cuenta', 'DescripcionCuenta', 'Fecha', 'TipoPoliza', 'NumPoliza', 'DescripcionPoliza', 'DescripcionPolizaDet', 'Cargo', 'Abono', 'MesPoliza', 'Cancelada'];
+
+  function bancos() {
+    return Macro.SEMILLA.bancos.map(function (b) {
+      return { cuenta: new RegExp(b.cuenta), descripcion: b.descripcion ? new RegExp(b.descripcion, 'i') : null, moneda: b.moneda || 'MXN' };
+    });
+  }
+
+  /**
+   * Sheet1 → pólizas con sus líneas. Solo se guardan las pólizas que tocan banco.
+   * Cada línea: { n, fila, cuenta, descCuenta, banco: bool, moneda, cta, cargo, abono, det }
+   */
+  function polizas(valores, rs) {
+    if (!valores || !valores.length) return [];
+    var enc = valores[0].map(texto), ix = {};
+    COLS.forEach(function (c) { ix[c] = enc.indexOf(c); });
+    var v = function (f, c) { return ix[c] < 0 ? '' : f[ix[c]]; };
+    var bs = bancos(), orden = [], por = {};
+    for (var i = 1; i < valores.length; i++) {
+      var f = valores[i];
+      var tipo = texto(v(f, 'TipoPoliza')).toUpperCase();
+      if (!f || !tipo) continue;
+      var fecha = serie(v(f, 'Fecha'));
+      var mes = texto(v(f, 'MesPoliza')).replace(/\D/g, '') || mesDe(fecha);
+      var k = mes + '-' + tipo + '-' + texto(v(f, 'NumPoliza'));
+      if (!por[k]) { por[k] = { rs: rs, id: rs + '-' + k, mes: mes, tipo: tipo, num: texto(v(f, 'NumPoliza')), fecha: fecha,
+        desc: texto(v(f, 'DescripcionPoliza')), cancelada: /^S/i.test(texto(v(f, 'Cancelada'))), lineas: [] }; orden.push(k); }
+      var cu = texto(v(f, 'Cuenta')), dc = texto(v(f, 'DescripcionCuenta'));
+      var b = null;
+      for (var j = 0; j < bs.length; j++) if (bs[j].cuenta.test(cu) && (!bs[j].descripcion || bs[j].descripcion.test(dc))) { b = bs[j]; break; }
+      por[k].lineas.push({ n: por[k].lineas.length + 1, fila: i + 1, cuenta: cu, descCuenta: dc, banco: !!b, moneda: b ? b.moneda : '',
+        cta: b ? Macro.ctaBanco(dc, cu) : '', cargo: numero(v(f, 'Cargo')), abono: numero(v(f, 'Abono')), det: texto(v(f, 'DescripcionPolizaDet')) });
+    }
+    return orden.map(function (k) { return por[k]; }).filter(function (p) { return p.lineas.some(function (l) { return l.banco; }); });
+  }
+
+  /** Pólizas → movimientos de banco (una por línea de banco), con lo que sirve para ligar. */
+  function movimientos(pols, opciones) {
+    var o = opciones || {}, emp = catalogo(o.empresas);
+    var out = [];
+    pols.forEach(function (p) {
+      var contra = p.lineas.filter(function (l) { return !l.banco; });
+      // lote por S#: la línea hermana trae «S#… L#lote» y la de banco solo «S#…»
+      var loteDeS = {};
+      p.lineas.forEach(function (l) { var s = RE_S.exec(l.det), lt = RE_LOTE.exec(l.det); if (s && lt) loteDeS[s[1]] = lt[1].toUpperCase(); });
+      var nBanco = p.lineas.filter(function (l) { return l.banco; }).length;
+      var grupo = {};
+      contra.forEach(function (l) { var e = empresaDe(emp, l.cuenta, l.descCuenta); if (e && e !== p.rs) grupo[e] = true; });
+      p.lineas.forEach(function (l) {
+        if (!l.banco) return;
+        var s = (RE_S.exec(l.det) || (nBanco === 1 ? RE_S.exec(p.desc) : null) || [])[1] || '';
+        var lote = (s && loteDeS[s]) || ((RE_LOTE.exec(l.det) || [])[1] || '').toUpperCase() || ((RE_LOTE.exec(p.desc) || [])[1] || '').toUpperCase();
+        out.push({ id: p.id + '.' + l.n, poliza: p.id, rs: p.rs, mes: p.mes, tipo: p.tipo, num: p.num, fecha: p.fecha, fila: l.fila,
+          monto: r2(l.cargo - l.abono), cta: l.cta, cuenta: l.cuenta, moneda: l.moneda, desc: p.desc, det: l.det, cancelada: p.cancelada,
+          folio: Macro.folioDe(l.det) || Macro.folioDe(p.desc), s: s, lote: lote, contra: contra.map(function (c) { return c.cuenta; }),
+          grupo: Object.keys(grupo), nBanco: nBanco, p: p });
+      });
+    });
+    return out;
+  }
+
+  /** Catálogo de empresas del grupo: [{ rs, patron }] → [{ rs, re }]. Vive fuera del repositorio (reporteador-datos/config). */
+  function catalogo(lista) {
+    return (lista || []).map(function (e) { return { rs: texto(e.rs).toUpperCase(), re: new RegExp(e.patron, 'i') }; });
+  }
+  /** La subcuenta nombra a una empresa del grupo (solo partes relacionadas: 1160, 2115, 2190). */
+  function empresaDe(emp, cuenta, desc) {
+    if (!/^(1160|2115|2190)-/.test(cuenta)) return '';
+    for (var i = 0; i < emp.length; i++) if (emp[i].re.test(desc)) return emp[i].rs;
+    return '';
+  }
+
+  // ---------------------------------------------------------------- COMER
+
+  /**
+   * Folios de un COMER (hoja Resultado de Macro COMER) sumados por folio, con lo que hace falta para la cobranza cruzada.
+   *   tipoObs  { folio: TipoObservacion } de la «Hoja 1» cruda (opcional: C1, los TI que solo marca Neodata)
+   */
+  function foliosComer(valores, rs, tipoObs) {
+    if (!valores || !valores.length) return [];
+    var e = valores[0].map(texto), c = function (k) { return e.indexOf(k); };
+    var iF = c('Folio'), iL = c('Contrato'), iM = c('MontoTotalAplicadoDocumento'), iO = c('ObservacionesDeposito'), iD = c('FechaDeposito'), i1 = c('Obs CI 1'), i2 = c('Obs CI 2');
+    var por = {}, orden = [];
+    for (var i = 1; i < valores.length; i++) {
+      var x = valores[i], f = texto(x[iF]).replace(/\D/g, '');
+      if (!f) continue;
+      f = String(parseInt(f, 10));
+      if (!por[f]) { por[f] = { rs: rs, folio: f, lote: texto(x[iL]).toUpperCase(), monto: 0, obs: texto(x[iO]), fdep: serie(x[iD]), obs1: {}, tipoObs: texto((tipoObs || {})[f]) }; orden.push(f); }
+      por[f].monto += numero(x[iM]);
+      por[f].obs1[texto(x[i1])] = true;
+      if (i2 >= 0 && texto(x[i2])) por[f].obs2 = texto(x[i2]);
+    }
+    return orden.map(function (f) {
+      var o = por[f]; o.monto = r2(o.monto); o.obs1 = Object.keys(o.obs1);
+      o.ti = o.obs1.indexOf('TRASPASO INTERNO') >= 0 || /^TRASPASO INTERNO/i.test(o.tipoObs);
+      var m = /\bTI\.?\s*-?\s*([A-Z]{3})\b/i.exec(o.obs) || (o.ti ? new RegExp('\\b(' + EMPRESAS.join('|') + ')\\b', 'i').exec(o.obs) : null);
+      o.origen = m && EMPRESAS.indexOf(m[1].toUpperCase()) >= 0 ? m[1].toUpperCase() : '';
+      return o;
+    });
+  }
+
+  // ---------------------------------------------------------------- ligas
+
+  /**
+   * movs      movimientos de una o varias empresas y meses (de `movimientos`)
+   * opciones  { comer: { rs: [folios de foliosComer] }, empresas: [{ rs, patron }], ventana: 5 }
+   * Devuelve { ligas, sinPareja, porMov: { id: [liga…] } }
+   */
+  function ligar(movs, opciones) {
+    var o = opciones || {};
+    var L = [], sinPareja = [], porMov = {};
+    var usado = {};   // tipo → { id: true }
+    var porId = {}, porPoliza = {};
+    movs.forEach(function (m) { porId[m.id] = m; (porPoliza[m.poliza] = porPoliza[m.poliza] || []).push(m); });
+    var conErp = {}; movs.forEach(function (m) { conErp[m.rs] = true; });
+
+    function libre(tipo, id) { return !(usado[tipo] && usado[tipo][id]); }
+    function liga(tipo, de, a, monto, confianza, favor, contra, extra) {
+      var l = { tipo: tipo, de: de, a: a, monto: r2(monto), confianza: confianza, favor: favor || [], contra: contra || [] };
+      if (extra) for (var k in extra) l[k] = extra[k];
+      L.push(l);
+      usado[tipo] = usado[tipo] || {}; usado[tipo][de] = true; usado[tipo][a] = true;
+      (porMov[de] = porMov[de] || []).push(l);
+      if (porId[a]) (porMov[a] = porMov[a] || []).push(l);
+      return l;
+    }
+    function falta(tipo, id, motivo, monto) { sinPareja.push({ tipo: tipo, id: id, monto: r2(monto || 0), motivo: motivo }); }
+
+    // índices
+    var idx = function (clave) { var m = {}; movs.forEach(function (x) { var k = clave(x); if (k) (m[k] = m[k] || []).push(x); }); return m; };
+    var porRsMonto = idx(function (x) { return x.rs + '|' + Math.round(Math.abs(x.monto) * 100); });
+
+    // 1. usd: base (con detalle) ↔ complementaria (sin detalle o «complementaria»), misma póliza y familia de cuenta
+    var familia = function (c) { return c.split('-').slice(0, -1).join('-'); };
+    Object.keys(porPoliza).forEach(function (k) {
+      var ms = porPoliza[k].filter(function (m) { return m.moneda === 'USD'; });
+      if (ms.length < 2) return;
+      ms.forEach(function (comp) {
+        if (comp.det && !/COMPLEMENT/i.test(comp.p.lineas[comp.id.split('.').pop() - 1].descCuenta)) return;
+        var base = ms.filter(function (b) { return b !== comp && familia(b.cuenta) === familia(comp.cuenta) && libre('usd', b.id) && !/COMPLEMENT/i.test(b.p.lineas[b.id.split('.').pop() - 1].descCuenta); })[0];
+        if (base && libre('usd', comp.id)) liga('usd', base.id, comp.id, comp.monto, 'alta', ['misma póliza', 'complementaria de la misma cuenta en dólares']);
+      });
+    });
+
+    // 2. comer: IC ↔ folio del COMER de su empresa
+    var foliosPorRs = {};
+    Object.keys(o.comer || {}).forEach(function (rs) { var m = {}; (o.comer[rs] || []).forEach(function (f) { m[f.folio] = f; }); foliosPorRs[rs] = m; });
+    var usdPar = {}, esComp = {};
+    L.forEach(function (l) { if (l.tipo === 'usd') { usdPar[l.de] = (usdPar[l.de] || 0) + l.monto; esComp[l.a] = true; } });
+    movs.forEach(function (m) {
+      // la complementaria USD no busca folio: ya va con su base («base + complementaria = monto del COMER»)
+      if (m.tipo !== 'IC' || m.monto <= 0 || !m.folio || !foliosPorRs[m.rs] || esComp[m.id]) return;
+      var f = foliosPorRs[m.rs][m.folio];
+      if (!f) return;
+      var a = m.rs + '-COMER-' + m.folio, favor = ['folio ' + m.folio + ' en la descripción'], contra = [];
+      var total = m.monto + (usdPar[m.id] || 0);
+      if (igual(m.monto, f.monto)) favor.push('mismo monto al centavo');
+      else if (usdPar[m.id] && igual(total, f.monto)) favor.push('base + complementaria = monto del COMER');
+      else contra.push('monto distinto: COMER ' + pesos(f.monto) + ', banco ' + pesos(m.monto));
+      if (!libre('comer', a)) contra.push('otra póliza ya usó este folio');
+      liga('comer', m.id, a, m.monto, contra.length ? (contra.length > 1 ? 'baja' : 'media') : 'alta', favor, contra, { lote: f.lote });
+    });
+
+    // 3. inversa: la póliza inversa cita a la original (IC: «Número de póliza / Tipo / Mes»; D: «I-76 31/07/2026»)
+    var movsDePoliza = function (id) { return porPoliza[id] || []; };
+    movs.forEach(function (m) {
+      if (m.monto >= 0 || !RE_INV.test(m.desc)) return;
+      var refs = [], r;
+      var ic = RE_INV_IC.exec(m.desc);
+      if (ic) refs.push(m.rs + '-' + ic[3] + '-' + ic[2].toUpperCase() + '-' + ic[1]);
+      RE_REF.lastIndex = 0;
+      while ((r = RE_REF.exec(m.desc))) refs.push(m.rs + '-' + r[5] + ('0' + r[4]).slice(-2) + '-' + r[1].toUpperCase() + '-' + r[2]);
+      var cands = [];
+      refs.forEach(function (pid) { movsDePoliza(pid).forEach(function (x) { if (igual(x.monto, -m.monto) && libre('inversa', x.id)) cands.push(x); }); });
+      var mismaCta = cands.filter(function (x) { return x.cta === m.cta; });
+      if (mismaCta.length) cands = mismaCta;
+      if (cands.length >= 1) {
+        var favor = ['la inversa cita la póliza ' + cands[0].poliza, 'mismo monto al centavo'];
+        if (cands[0].cta === m.cta) favor.push('misma cuenta');
+        liga('inversa', m.id, cands[0].id, m.monto, cands.length === 1 ? 'alta' : 'media', favor, cands.length > 1 ? [cands.length + ' líneas de la póliza citada con ese monto'] : []);
+        return;
+      }
+      if (refs.length) {
+        var cargadas = refs.filter(function (pid) { return porPoliza[pid]; });
+        if (!cargadas.length) { liga('inversa', m.id, refs[0], m.monto, 'media', ['la inversa cita la póliza ' + refs[0]], ['esa póliza no está en los datos cargados: no se pudo comprobar el monto']); return; }
+        falta('inversa', m.id, 'cita ' + refs.join(', ') + ' pero ninguna línea tiene el monto ' + pesos(-m.monto), m.monto);
+        return;
+      }
+      // sin cita: entrada anterior en la misma cuenta, mismo monto
+      var c2 = (porRsMonto[m.rs + '|' + Math.round(Math.abs(m.monto) * 100)] || []).filter(function (x) {
+        return x !== m && x.monto > 0 && x.cta === m.cta && x.fecha <= m.fecha && libre('inversa', x.id) && !RE_INV.test(x.desc);
+      });
+      if (c2.length === 1) liga('inversa', m.id, c2[0].id, m.monto, 'media', ['mismo monto al centavo', 'misma cuenta', 'entrada anterior'], ['la inversa no cita la póliza']);
+      else falta('inversa', m.id, c2.length ? c2.length + ' entradas posibles con el mismo monto en la cuenta' : 'no cita la póliza y no hay entrada con ese monto en la cuenta', m.monto);
+    });
+
+    // 4. solicitud (S#): entrada ↔ salida de la misma empresa con el mismo número de solicitud
+    var porS = idx(function (x) { return x.s ? x.rs + '|' + x.s : ''; });
+    Object.keys(porS).forEach(function (k) {
+      var g = porS[k], ent = g.filter(function (x) { return x.monto > 0; }), sal = g.filter(function (x) { return x.monto < 0; });
+      // una salida que paga de una vez varias entradas con el mismo S#: si suman al centavo, todas se ligan a ella
+      if (ent.length > 1 && sal.length === 1) {
+        var suma = ent.reduce(function (a, x) { return a + x.monto; }, 0);
+        if (igual(suma, -sal[0].monto)) {
+          ent.forEach(function (e) { liga('solicitud', e.id, sal[0].id, e.monto, 'alta', ['mismo número de solicitud S#' + e.s, 'las ' + ent.length + ' entradas con ese S# suman la salida al centavo']); });
+          return;
+        }
+      }
+      ent.forEach(function (e) {
+        var c = sal.filter(function (s) { return libre('solicitud', s.id); });
+        var ex = c.filter(function (s) { return igual(s.monto, -e.monto); });
+        if (ex.length >= 1) liga('solicitud', e.id, ex[0].id, e.monto, ex.length === 1 ? 'alta' : 'media', ['mismo número de solicitud S#' + e.s, 'mismo monto al centavo'], ex.length > 1 ? [ex.length + ' salidas con ese S# y monto'] : []);
+        else if (c.length === 1) liga('solicitud', e.id, c[0].id, e.monto, 'media', ['mismo número de solicitud S#' + e.s], ['monto distinto: entrada ' + pesos(e.monto) + ', salida ' + pesos(-c[0].monto)]);
+      });
+    });
+
+    // 5. propia: traspaso entre cuentas de banco de la misma empresa dentro de una póliza sin otras cuentas
+    Object.keys(porPoliza).forEach(function (k) {
+      var ms = porPoliza[k];
+      if (ms.length < 2 || ms[0].contra.length) return;
+      var ctas = {}; ms.forEach(function (m) { ctas[m.cta] = true; });
+      if (Object.keys(ctas).length < 2) return;
+      ms.filter(function (m) { return m.monto < 0; }).forEach(function (s) {
+        var e = ms.filter(function (x) { return x.monto > 0 && x.cta !== s.cta && igual(x.monto, -s.monto) && libre('propia', x.id); })[0];
+        if (e && libre('propia', s.id)) liga('propia', s.id, e.id, -s.monto, 'alta', ['misma póliza', 'solo cuentas de banco', 'mismo monto al centavo', 'de ' + s.cta + ' a ' + e.cta]);
+      });
+    });
+
+    // 6–7 necesitan el ERP de las otras empresas: con un solo archivo (pantalla Macro ERP, excel.cjs) no se intentan
+    if (o.soloArchivo) return cerrar();
+
+    // 6. préstamos entre empresas del grupo (la contrapartida nombra a la otra empresa)
+    var ventana = o.ventana || 5;
+    var grupoIdx = idx(function (x) { return x.grupo.length ? x.rs + '|' + Math.round(Math.abs(x.monto) * 100) : ''; });
+    movs.forEach(function (m) {
+      if (!m.grupo.length || !libre('prestamo', m.id) || !libre('sale-y-regresa', m.id)) return;
+      if (m.monto > 0) return;   // se busca desde la salida
+      var b = m.grupo[0], cent = Math.round(Math.abs(m.monto) * 100);
+      var dias = RE_MENSUAL.test(m.desc) ? 31 : ventana;
+      if (!conErp[b]) { falta('prestamo', m.id, b + ' no tiene ERP cargado', m.monto); return; }
+      var enB = (porRsMonto[b + '|' + cent] || []).filter(function (x) { return x.monto > 0 && libre('prestamo', x.id); });
+      var cerca = enB.filter(function (x) { return Math.abs(x.fecha - m.fecha) <= (RE_MENSUAL.test(x.desc) ? 31 : dias); });
+      var nombra = cerca.filter(function (x) { return x.grupo.indexOf(m.rs) >= 0; });
+      var dd = function (x) { var d = Math.round(x.fecha - m.fecha); return d === 0 ? 'mismo día' : (d > 0 ? '+' : '') + d + ' días'; };
+      if (nombra.length === 1) { liga('prestamo', m.id, nombra[0].id, -m.monto, redondo(m.monto) && cerca.length > 1 ? 'media' : 'alta', ['las dos subcuentas de partes relacionadas se nombran entre sí', 'mismo monto al centavo', dd(nombra[0])], redondo(m.monto) && cerca.length > 1 ? ['monto redondo: ' + cerca.length + ' candidatos'] : []); return; }
+      if (cerca.length === 1) { liga('prestamo', m.id, cerca[0].id, -m.monto, 'media', ['mismo monto al centavo', dd(cerca[0]), 'la salida nombra a ' + b], ['en ' + b + ' la contrapartida no nombra a ' + m.rs]); return; }
+      if (nombra.length > 1 || cerca.length > 1) { falta('prestamo', m.id, (nombra.length || cerca.length) + ' entradas posibles en ' + b, m.monto); return; }
+      // sale y regresa: vuelve a entrar en la misma empresa «desde» b en el mismo mes, y b no tiene nada
+      var vuelve = (grupoIdx[m.rs + '|' + cent] || []).filter(function (x) { return x.monto > 0 && x.grupo.indexOf(b) >= 0 && x.mes === m.mes && libre('sale-y-regresa', x.id); });
+      if (vuelve.length) { liga('sale-y-regresa', m.id, vuelve[0].id, -m.monto, 'media', ['sale a ' + b + ' y vuelve a entrar desde ' + b + ' el mismo mes', 'mismo monto al centavo'], [b + ' no tiene ningún movimiento de ese monto: no lo registró']); return; }
+      falta('prestamo', m.id, 'no hay entrada de ' + pesos(-m.monto) + ' en ' + b + ' (±' + dias + ' días)', m.monto);
+    });
+
+    // 7. cobranza cruzada: folio TRASPASO INTERNO en el COMER de B ↔ salida de A (A = la empresa que nombra la observación)
+    var salPorRsLote = idx(function (x) { return x.monto < 0 && x.lote ? x.rs + '|' + x.lote + '|' + Math.round(-x.monto * 100) : ''; });
+    var salPorRsMonto = idx(function (x) { return x.monto < 0 ? x.rs + '|' + Math.round(-x.monto * 100) : ''; });
+    Object.keys(o.comer || {}).forEach(function (rsB) {
+      (o.comer[rsB] || []).forEach(function (f) {
+        if (!f.ti || !f.origen || f.origen === rsB) return;
+        var a = rsB + '-COMER-' + f.folio, A = f.origen, cent = Math.round(f.monto * 100);
+        if (!conErp[A]) { falta('cruzada', a, A + ' no tiene ERP cargado', f.monto); return; }
+        var cerca = function (x) { return f.fdep != null && Math.abs(x.fecha - f.fdep) <= 5; };
+        var dd = function (x) { var d = Math.round(x.fecha - f.fdep); return d === 0 ? 'mismo día que FechaDeposito' : 'FechaDeposito ' + (d > 0 ? '+' : '') + d + ' días'; };
+        var base = ['la observación nombra a ' + A];
+        var c1 = f.obs1.indexOf('TRASPASO INTERNO') < 0 ? ['solo TipoObservacion lo marca TRASPASO INTERNO'] : [];
+        var porLote = (salPorRsLote[A + '|' + f.lote + '|' + cent] || []).filter(function (x) { return libre('cruzada', x.id) && libre('reubicacion', x.id); });
+        var lf = porLote.filter(cerca);
+        if (lf.length === 1) { liga('cruzada', lf[0].id, a, f.monto, c1.length ? 'media' : 'alta', base.concat(['mismo lote ' + f.lote, 'mismo monto al centavo', dd(lf[0])]).concat(lf[0].s ? ['solicitud S#' + lf[0].s] : []), c1, { lote: f.lote, rsB: rsB }); return; }
+        if (lf.length > 1) { falta('cruzada', a, lf.length + ' salidas de ' + A + ' con ese lote y monto', f.monto); return; }
+        if (porLote.length === 1) { var lejos = f.fdep == null || Math.abs(porLote[0].fecha - f.fdep) > 31;
+          liga('cruzada', porLote[0].id, a, f.monto, lejos ? 'baja' : 'media', base.concat(['mismo lote ' + f.lote, 'mismo monto al centavo']), ['otra fecha: salida ' + fechaTexto(porLote[0].fecha) + ', FechaDeposito ' + fechaTexto(f.fdep) + (lejos ? ' (más de un mes)' : '')].concat(c1), { lote: f.lote, rsB: rsB }); return; }
+        var mf = (salPorRsMonto[A + '|' + cent] || []).filter(function (x) { return libre('cruzada', x.id) && libre('reubicacion', x.id) && f.fdep != null && Math.abs(x.fecha - f.fdep) <= 1; });
+        if (mf.length === 1) {
+          var reub = /REUB/i.test(f.tipoObs);
+          var contra = [mf[0].lote ? 'lote distinto: ' + A + ' ' + mf[0].lote + ', ' + rsB + ' ' + f.lote : 'la salida no trae lote'];
+          if (redondo(f.monto)) contra.push('monto redondo');
+          liga('reubicacion', mf[0].id, a, f.monto, reub && contra.length === 1 ? 'alta' : (contra.length > 1 ? 'baja' : 'media'),
+            base.concat(['mismo monto al centavo', dd(mf[0]), 'un solo candidato']).concat(reub ? ['TipoObservacion dice REUB'] : []).concat(mf[0].s ? ['solicitud S#' + mf[0].s] : []), contra, { lote: f.lote, loteA: mf[0].lote, rsB: rsB });
+          return;
+        }
+        falta('cruzada', a, mf.length ? mf.length + ' salidas de ' + A + ' con ese monto ese día' : 'no hay salida de ' + A + ' por ' + pesos(f.monto) + ' cerca de la FechaDeposito', f.monto);
+      });
+    });
+
+    return cerrar();
+
+    function cerrar() {
+    // 8. posible duplicado: mismo monto con centavos, mismo día y misma cuenta, entradas que no son IC ni tienen otra liga
+    // (las pólizas masivas de fin de mes —cientos de depósitos chicos— se excluyen: ahí repetir monto es casualidad)
+    var dup = idx(function (x) { return x.monto > 0 && x.tipo !== 'IC' && x.nBanco <= 3 && !redondo(x.monto) && x.monto % 1 !== 0 && !porMov[x.id] ? x.rs + '|' + x.cta + '|' + x.fecha + '|' + Math.round(x.monto * 100) : ''; });
+    Object.keys(dup).forEach(function (k) {
+      var g = dup[k];
+      if (g.length !== 2 || g[0].poliza === g[1].poliza) return;
+      liga('duplicado', g[0].id, g[1].id, g[0].monto, 'baja', ['mismo monto con centavos', 'mismo día', 'misma cuenta ' + g[0].cta], ['puede ser otro depósito igual: revisar a mano']);
+    });
+    return { ligas: L, sinPareja: sinPareja, porMov: porMov };
+    }
+  }
+
+  // ---------------------------------------------------------------- salida
+
+  var ORDEN_CONF = { alta: 0, media: 1, baja: 2 };
+
+  /** Columnas para cada fila de la hoja Resultado (la Hoja1 de Macro): por su fila del Sheet1. */
+  function columnasDe(filas, movs, res) {
+    var porFila = {};
+    movs.forEach(function (m) { porFila[m.rs + '|' + m.fila] = m; });
+    return filas.map(function (f) {
+      var m = porFila[f.rs + '|' + f.fila_sheet1];
+      if (!m) return { id: '', ligado: '', tipo: '', confianza: '', motivos: '' };
+      var ls = (res.porMov[m.id] || []).slice().sort(function (a, b) { return ORDEN_CONF[a.confianza] - ORDEN_CONF[b.confianza]; });
+      return {
+        id: m.id,
+        ligado: ls.map(function (l) { return l.de === m.id ? l.a : l.de; }).join(' · '),
+        tipo: ls.map(function (l) { return l.tipo; }).join(' · '),
+        confianza: ls.map(function (l) { return l.confianza; }).join(' · '),
+        motivos: ls.map(function (l) { return l.favor.join(', ') + (l.contra.length ? ' / en contra: ' + l.contra.join(', ') : ''); }).join(' | '),
+      };
+    });
+  }
+
+  var COLS_LIGAS = [['Tipo', 12], ['Confianza', 10], ['De (ID)', 26], ['A (ID o folio)', 26], ['Monto', 14], ['Fecha de', 11], ['Fecha a', 11],
+    ['Cuenta de', 16], ['Cuenta a', 16], ['Lote', 18], ['A favor', 60], ['En contra', 50]];
+
+  /** Hoja «Ligas» (una fila por liga) y «Sin pareja», con su resumen por tipo y confianza. */
+  function hojasLigas(movs, res, nMovs) {
+    var porId = {}; movs.forEach(function (m) { porId[m.id] = m; });
+    var t = [COLS_LIGAS.map(function (c) { return c[0]; })];
+    res.ligas.slice().sort(function (a, b) { return a.tipo < b.tipo ? -1 : a.tipo > b.tipo ? 1 : ORDEN_CONF[a.confianza] - ORDEN_CONF[b.confianza]; }).forEach(function (l) {
+      var d = porId[l.de] || {}, a = porId[l.a] || {};
+      t.push([l.tipo, l.confianza, l.de, l.a, l.monto, fechaTexto(d.fecha), fechaTexto(a.fecha), d.cta || '', a.cta || '', l.lote || d.lote || '', l.favor.join(', '), l.contra.join(', ')]);
+    });
+    var res2 = {};
+    res.ligas.forEach(function (l) { var k = l.tipo + '|' + l.confianza; var o = res2[k] || (res2[k] = { n: 0, monto: 0 }); o.n++; o.monto += Math.abs(l.monto); });
+    var sp = {};
+    res.sinPareja.forEach(function (s) { var o = sp[s.tipo] || (sp[s.tipo] = { n: 0, monto: 0 }); o.n++; o.monto += Math.abs(s.monto); });
+    var resumen = [['Ligas entre movimientos', ''], ['Movimientos de banco', nMovs || movs.length], ['Ligas', res.ligas.length], ['Sin pareja (se esperaba una)', res.sinPareja.length], ['', ''],
+      ['Tipo', 'Confianza', 'Ligas', 'Monto']];
+    Object.keys(res2).sort().forEach(function (k) { var p = k.split('|'); resumen.push([p[0], p[1], res2[k].n, r2(res2[k].monto)]); });
+    resumen.push(['', ''], ['Sin pareja', '', 'Casos', 'Monto']);
+    Object.keys(sp).sort().forEach(function (k) { resumen.push([k, '', sp[k].n, r2(sp[k].monto)]); });
+    resumen.push(['', ''], ['Cómo leerlo', '']);
+    [
+      'ID = EMPRESA-MesPoliza-TIPO-NUM.línea. Las ligas al COMER van como EMPRESA-COMER-folio.',
+      'Alta: una señal dura (misma póliza, folio, S#, la póliza citada) y nada en contra. Media: monto y fecha exactos con un solo candidato, o señal dura con algo en contra. Baja: revisar a mano.',
+      'Las ligas no cambian las cifras del reporte: explican de dónde viene y a dónde va cada peso.',
+    ].forEach(function (x) { resumen.push([x]); });
+    var s = [['Tipo', 'ID o folio', 'Monto', 'Por qué no tiene pareja']];
+    res.sinPareja.forEach(function (x) { s.push([x.tipo, x.id, x.monto, x.motivo]); });
+    var todas = function (n) { var a = []; for (var i = 0; i < n; i++) a.push(i); return a; };
+    return [
+      { nombre: 'Ligas', filas: t, opciones: { filtro: true, fijar: true, anchos: COLS_LIGAS.map(function (c) { return c[1]; }), destacar: todas(COLS_LIGAS.length) } },
+      { nombre: 'Ligas resumen', filas: resumen, opciones: { anchos: [40, 12, 10, 16] } },
+      { nombre: 'Sin pareja', filas: s, opciones: { filtro: true, fijar: true, anchos: [14, 26, 14, 70], destacar: [0, 1, 2, 3] } },
+    ];
+  }
+
+  /**
+   * Agrega las ligas a las hojas de Macro.hojasSalida: cinco columnas al final de «Resultado» (ID, Ligado con,
+   * Tipo de liga, Confianza, Motivos) y las hojas Ligas, Ligas resumen y Sin pareja.
+   */
+  function agregarAHojas(hojas, filasMacro, movs, res) {
+    var cols = columnasDe(filasMacro, movs, res);
+    var out = hojas.map(function (h) {
+      if (h.nombre !== 'Resultado') return h;
+      var n0 = h.filas[0].length;
+      var filas = h.filas.map(function (f, i) {
+        if (i === 0) return f.concat(['ID', 'Ligado con', 'Tipo de liga', 'Confianza', 'Motivos']);
+        var c = cols[i - 1];
+        return f.concat([c.id, c.ligado, c.tipo, c.confianza, c.motivos]);
+      });
+      var op = {}; for (var k in h.opciones) op[k] = h.opciones[k];
+      op.anchos = (op.anchos || []).concat([26, 28, 14, 12, 60]);
+      op.destacar = (op.destacar || []).concat([n0, n0 + 1, n0 + 2, n0 + 3, n0 + 4]);
+      return { nombre: h.nombre, filas: filas, opciones: op };
+    });
+    return out.concat(hojasLigas(movs, res));
+  }
+
+  /** Atajo para un solo ERP (pantalla Macro ERP y excel.cjs): ligas dentro del archivo y con su COMER. */
+  function deArchivo(valores, rs, opciones) {
+    var o = opciones || {};
+    var movs = movimientos(polizas(valores, rs), o);
+    var comer = {}; if (o.folios) comer[rs] = o.folios;
+    return { movs: movs, res: ligar(movs, { comer: comer, empresas: o.empresas, soloArchivo: true }) };
+  }
+
+  return { polizas: polizas, movimientos: movimientos, foliosComer: foliosComer, ligar: ligar, agregarAHojas: agregarAHojas, hojasLigas: hojasLigas,
+    columnasDe: columnasDe, deArchivo: deArchivo, serie: serie, fechaTexto: fechaTexto };
+})();
 </script>

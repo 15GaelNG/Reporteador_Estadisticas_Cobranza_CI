@@ -1,0 +1,53 @@
+<!--
+  Herramientas · Macro ERP: recibe el Excel crudo del ERP (y, si se tiene, el COMER de la misma empresa) y devuelve
+  el mismo libro con Resultado (la Hoja1), TablaDinamica y Resumen hechas por src/core/Macro.js. Todo corre en el navegador:
+  los archivos no se suben a ningún lado.
+-->
+<section class="vista pila" data-vista="macro" hidden>
+  <div class="encabezado-vista">
+    <div>
+      <p>Reemplaza las opciones 5 y 6 de la macro del ERP (Menú_Estadisticas). El archivo se procesa en esta computadora: no se sube a ningún lado.</p>
+    </div>
+  </div>
+  <div class="rejilla" style="--rejilla-min: 320px">
+    <article class="tarjeta pila pila--s">
+      <h3 class="tarjeta-titulo"><i data-lucide="file-spreadsheet" class="ico"></i> Archivos</h3>
+      <label class="pila pila--s chico"><span><b>1. Excel crudo del ERP</b> (la hoja Sheet1 con todas las pólizas)</span>
+        <input type="file" id="mac-erp" accept=".xlsx">
+      </label>
+      <label class="pila pila--s chico"><span><b>2. COMER de la misma empresa</b> (opcional: el que sale de Macro COMER, o uno con hoja Editado). Con él se marca <b>OK</b> lo que ya está aplicado; sin él, esas IC salen «SIN BUSCAR».</span>
+        <input type="file" id="mac-comer" accept=".xlsx">
+      </label>
+      <label class="pila pila--s chico"><span><b>Empresa</b> (si el nombre del archivo no la dice)</span>
+        <input type="text" id="mac-rs" maxlength="3" placeholder="CIB" style="width: 6em; text-transform: uppercase">
+      </label>
+      <div class="grupo">
+        <button class="boton boton--acento" id="mac-procesar" disabled><i data-lucide="wand-2" class="ico"></i> Procesar</button>
+        <a class="boton boton--secundario" id="mac-bajar" hidden><i data-lucide="download" class="ico"></i> Descargar Excel</a>
+      </div>
+      <p class="chico suave" id="mac-estado"></p>
+    </article>
+    <article class="tarjeta pila pila--s">
+      <h3 class="tarjeta-titulo"><i data-lucide="info" class="ico"></i> Qué hace</h3>
+      <ul class="chico pila pila--s" style="padding-left: 18px; margin: 0">
+        <li>Toma <b>todas</b> las cuentas de banco (también las de EUA, marcadas USD) y todos los tipos de póliza (IC, I, DC, D).</li>
+        <li><b>IC:</b> OK si el folio está en el COMER; si no, subcuenta 2150 (OOAM, Seguros, Memorial) o las palabras de la macro, sin sus errores.</li>
+        <li><b>I, DC y D:</b> por su contrapartida (2150, 1153 OOAM, 1130 inversiones…). Ya vienen en CONTA (+) de la hoja Banco: el reporte resta de CONTA (+) lo que de ellas suma aquí, para no contarlo dos veces.</li>
+        <li>Monto <b>neto</b> (cargo − abono). Nada queda en blanco: «SIN CLASIFICAR». Cada fila dice qué regla la etiquetó.</li>
+        <li>Devuelve el mismo libro con hojas nuevas: <b>Resultado</b> (lo que antes era Hoja1, con el ID y las ligas de cada movimiento), <b>TablaDinamica</b>, <b>Resumen</b>, <b>Ligas</b>, <b>Ligas resumen</b> y <b>Sin pareja</b>.</li>
+      </ul>
+    </article>
+    <article class="tarjeta pila pila--s">
+      <h3 class="tarjeta-titulo"><i data-lucide="git-compare" class="ico"></i> Cambios contra la macro anterior</h3>
+      <p class="chico suave">Lo que la macro vieja hacía mal o no hacía y aquí ya va corregido. La columna «Regla» dice cuál usó cada renglón. Detalle en docs/reglas-macro.md.</p>
+      <ul class="chico pila pila--s" id="mac-cambios" style="padding-left: 18px; margin: 0"></ul>
+    </article>
+  </div>
+  <article class="tarjeta" id="mac-resultado" hidden>
+    <h3 class="tarjeta-titulo"><i data-lucide="table" class="ico"></i> Resultado</h3>
+    <div class="tabla-envoltura"><table class="tabla-reporte" id="mac-tabla"></table></div>
+    <h3 class="tarjeta-titulo" style="margin-top: 16px"><i data-lucide="link" class="ico"></i> Ligas entre movimientos</h3>
+    <p class="chico suave">Cada movimiento lleva un ID (EMPRESA-MesPoliza-TIPO-NUM.línea) y, si se encontró, con qué otro movimiento o folio del COMER se liga, con su confianza y motivos (columnas al final de Resultado y hojas Ligas y Sin pareja). Aquí solo las ligas dentro del archivo; las ligas entre empresas se sacan con la carpeta completa (tools/macro/ligas.cjs).</p>
+    <div class="tabla-envoltura"><table class="tabla-reporte" id="mac-ligas"></table></div>
+  </article>
+</section>

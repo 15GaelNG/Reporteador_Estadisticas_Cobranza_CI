@@ -19,6 +19,10 @@ tools/encontrados/*.json
 # Transcripciones de juntas y documentos con montos/lotes reales
 docs/transcripcion-*.txt
 docs/encontrados-*.md
+docs/macro-erp.md
+docs/reglas-macro.md
+docs/frontera-erp-comer.md
+docs/ligas.md
 # Secretos y datos sueltos
 .env
 .env.*

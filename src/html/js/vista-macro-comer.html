@@ -1,0 +1,61 @@
+<script>
+/** Macro COMER en el navegador: «Hoja 1» → «Resultado» (el Editado) con MacroComer (mismo núcleo que tools/macro/comer.cjs). */
+const VistaMacroComer = (function () {
+  const $ = (id) => document.getElementById(id);
+  const { esc, m } = Formato;
+  let url = null;
+
+  const paso = (t) => { $('mcm-estado').textContent = t; return new Promise((r) => setTimeout(r, 30)); };
+  const listo = () => { $('mcm-procesar').disabled = !($('mcm-archivo').files.length && /^\d{4}-\d{2}$/.test($('mcm-mes').value)); };
+
+  async function procesar() {
+    const f = $('mcm-archivo').files[0], mes = $('mcm-mes').value;
+    if (!f || !mes) return;
+    $('mcm-procesar').disabled = true; $('mcm-bajar').hidden = true; $('mcm-resultado').hidden = true;
+    if (url) { URL.revokeObjectURL(url); url = null; }
+    const t0 = Date.now();
+    try {
+      const rs = ($('mcm-rs').value.trim() || (Extrae.tipoDeArchivo(f.name) || {}).rs || '').toUpperCase();
+      await paso('Leyendo el COMER…');
+      const x = MacroXlsx.abrir(await f.arrayBuffer());
+      const h = await MacroXlsx.leerHoja(x, /^Hoja ?1$/i, 80);
+      if (!h) throw new Error('No encontré la hoja «Hoja 1» (el crudo de NEODATA).');
+      await paso('Clasificando ' + (h.valores.length - 1).toLocaleString('es-MX') + ' renglones…');
+      const res = MacroComer.editado(h.valores, { mes, rs });
+      await paso('Armando el Excel…');
+      url = await MacroXlsx.armar(x, MacroComer.hojasSalida(res, { rs, archivo: f.name }));
+      const a = $('mcm-bajar');
+      a.href = url; a.download = f.name.replace(/\.xlsx$/i, '') + ' - macro.xlsx'; a.hidden = false;
+      pintarResultado(res);
+      $('mcm-estado').textContent = (rs || 'sin empresa') + ' · mes ' + mes + ' · ' + res.filas.length.toLocaleString('es-MX') + ' renglones · ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s';
+    } catch (e) {
+      $('mcm-estado').innerHTML = '<span class="etiqueta etiqueta--error">Error</span> ' + esc(e.message || String(e));
+    } finally {
+      listo();
+      UI.iconos();
+    }
+  }
+
+  function pintarResultado(res) {
+    const E = res.encabezado, io = E.indexOf('Obs CI 1'), it = E.indexOf('MontoTotalAplicadoDocumento');
+    const por = {};
+    res.filas.forEach((f) => { const k = f[io] || '(vacía)'; const o = por[k] || (por[k] = { n: 0, monto: 0 }); o.n++; o.monto += Number(f[it]) || 0; });
+    const filas = Object.entries(por).sort((a, b) => Math.abs(b[1].monto) - Math.abs(a[1].monto));
+    $('mcm-tabla').innerHTML = '<thead><tr><th>Obs CI 1</th><th class="num">Renglones</th><th class="num">Monto aplicado</th></tr></thead><tbody>' +
+      filas.map(([k, o]) => '<tr><td>' + esc(k) + '</td><td class="num">' + o.n.toLocaleString('es-MX') + '</td><td class="num">' + m(o.monto) + '</td></tr>').join('') + '</tbody>';
+    $('mcm-resultado').hidden = false;
+  }
+
+  function iniciar() {
+    const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1);   // por omisión, el mes anterior
+    $('mcm-mes').value = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+    $('mcm-correcciones').innerHTML = Object.values(MacroComer.CORRECCIONES).map((t) => '<li>' + esc(t) + '</li>').join('');
+    $('mcm-archivo').addEventListener('change', listo);
+    $('mcm-mes').addEventListener('input', listo);
+    $('mcm-procesar').addEventListener('click', procesar);
+  }
+  function pintar() {}
+
+  return { iniciar, pintar };
+})();
+</script>

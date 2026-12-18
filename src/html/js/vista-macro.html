@@ -1,0 +1,144 @@
+<script>
+/**
+ * Macro ERP en el navegador. Lee el .xlsx con el mismo núcleo que el servidor (Xlsx, Extrae, Macro, XlsxSalida).
+ * Xlsx pide un lector síncrono; en el navegador descomprimir es asíncrono, así que primero se descomprimen
+ * (DecompressionStream) solo las partes que hacen falta y el lector las sirve de memoria.
+ */
+/** Leer y escribir .xlsx en el navegador con el núcleo (lo usan Macro ERP y Macro COMER). */
+const MacroXlsx = (function () {
+
+  async function inflarBytes(datos) {
+    const flujo = new Blob([datos]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+    return new Uint8Array(await new Response(flujo).arrayBuffer());
+  }
+  async function comprimir(bytes) {
+    const flujo = new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate-raw'));
+    return new Uint8Array(await new Response(flujo).arrayBuffer());
+  }
+  const texto = (b) => new TextDecoder('utf-8').decode(b);
+
+  /** Abre un xlsx en memoria: { lector, dir, preparar(nombres) } */
+  function abrir(buffer) {
+    const b = new Uint8Array(buffer), cache = {};
+    const lector = {
+      tamano: b.length,
+      leer: (desde, hasta) => b.subarray(desde, hasta),
+      inflar: (datos, e) => {
+        if (e.metodo === 0) return texto(datos);
+        if (cache[e.offset] === undefined) throw new Error('parte del libro sin preparar');
+        return cache[e.offset];
+      },
+    };
+    const dir = Xlsx.directorio(lector);
+    async function preparar(nombres) {
+      for (const n of nombres) {
+        const e = dir[n];
+        if (!e || e.metodo === 0 || cache[e.offset] !== undefined) continue;
+        cache[e.offset] = texto(await inflarBytes(XlsxSalida.crudo(lector, e)));
+      }
+    }
+    return { lector, dir, preparar };
+  }
+
+  /** Prepara y lee una hoja (la primera cuyo nombre pase `prueba`). */
+  async function leerHoja(x, prueba, cols) {
+    await x.preparar(['xl/workbook.xml', 'xl/_rels/workbook.xml.rels']);
+    const lista = Xlsx.hojas(x.lector, x.dir);
+    const h = lista.find((s) => prueba.test(s.nombre)) || null;
+    if (!h) return null;
+    await x.preparar([h.ruta, 'xl/sharedStrings.xml']);
+    return Xlsx.hoja(x.lector, new RegExp('^' + h.nombre.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$'), { filas: Infinity, cols });
+  }
+
+  /** Libro original + hojas nuevas → URL de descarga (Blob). hojas = [{ nombre, filas, opciones }] */
+  async function armar(x, hojas) {
+    await x.preparar(['xl/workbook.xml', 'xl/_rels/workbook.xml.rels', '[Content_Types].xml', 'xl/styles.xml']);
+    const leer = (n) => { const e = x.dir[n]; if (!e) throw new Error('El libro no trae ' + n); return x.lector.inflar(XlsxSalida.crudo(x.lector, e), e); };
+    const plan = XlsxSalida.plan({ workbook: leer('xl/workbook.xml'), rels: leer('xl/_rels/workbook.xml.rels'), tipos: leer('[Content_Types].xml'),
+      estilos: x.dir['xl/styles.xml'] ? leer('xl/styles.xml') : null },
+      hojas.map((h) => ({ nombre: h.nombre, xml: XlsxSalida.hojaXml(h.filas, h.opciones) })));
+    const nueva = async (n, xml) => { const b = new TextEncoder().encode(xml); return { nombre: n, datos: await comprimir(b), metodo: 8, crc: XlsxSalida.crc32(b), tamano: b.length }; };
+    const entradas = [];
+    for (const [n, e] of Object.entries(x.dir)) {
+      if (plan.reescribir[n] !== undefined) entradas.push(await nueva(n, plan.reescribir[n]));
+      else entradas.push({ nombre: n, datos: XlsxSalida.crudo(x.lector, e), metodo: e.metodo, crc: e.crc, tamano: e.tamano });
+    }
+    for (const [n, xml] of Object.entries(plan.agregar)) entradas.push(await nueva(n, xml));
+    return URL.createObjectURL(new Blob([XlsxSalida.zip(entradas)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+  }
+
+  return { abrir, leerHoja, armar };
+})();
+
+const VistaMacro = (function () {
+  const $ = (id) => document.getElementById(id);
+  const { esc, m } = Formato;
+  let url = null;
+  const { abrir, leerHoja } = MacroXlsx;
+
+  const paso = (t) => { $('mac-estado').textContent = t; return new Promise((r) => setTimeout(r, 30)); };
+
+  async function procesar() {
+    const fErp = $('mac-erp').files[0], fComer = $('mac-comer').files[0];
+    if (!fErp) return;
+    $('mac-procesar').disabled = true; $('mac-bajar').hidden = true; $('mac-resultado').hidden = true;
+    if (url) { URL.revokeObjectURL(url); url = null; }
+    const t0 = Date.now();
+    try {
+      const rs = ($('mac-rs').value.trim() || (Extrae.tipoDeArchivo(fErp.name) || {}).rs || 'ERP').toUpperCase();
+      await paso('Leyendo el ERP…');
+      const erp = abrir(await fErp.arrayBuffer());
+      const h = (await leerHoja(erp, /^Sheet1$/i, 60)) || (await leerHoja(erp, /./, 60));
+      if (!h || !h.valores.length || h.valores[0].map(String).indexOf('NumPoliza') < 0) throw new Error('No encontré la hoja con las pólizas (Sheet1, con la columna NumPoliza).');
+      let folios = null, foliosLigas = null;
+      if (fComer) {
+        await paso('Leyendo el COMER…');
+        const xc = abrir(await fComer.arrayBuffer());
+        const ed = (await leerHoja(xc, /^Resultado$/i, 30)) || (await leerHoja(xc, /^Editado$/i, 30));
+        if (!ed) throw new Error('El COMER no trae la hoja Resultado (de Macro COMER) ni Editado.');
+        folios = Macro.foliosComer(Extrae.comer(ed.valores, rs), rs);
+        foliosLigas = Ligas.foliosComer(ed.valores, rs);
+      }
+      await paso('Clasificando ' + (h.valores.length - 1).toLocaleString('es-MX') + ' líneas…');
+      const res = Macro.hoja1(h.valores, rs, { comer: folios });
+      await paso('Ligando movimientos…');
+      const lg = Ligas.deArchivo(h.valores, rs, { folios: foliosLigas });
+      const hojas = Ligas.agregarAHojas(Macro.hojasSalida(res, { rs, archivo: fErp.name, comer: fComer ? fComer.name : '' }), res.filas, lg.movs, lg.res);
+      await paso('Armando el Excel…');
+      url = await MacroXlsx.armar(erp, hojas);
+      const a = $('mac-bajar');
+      a.href = url; a.download = fErp.name.replace(/\.xlsx$/i, '') + ' - macro.xlsx'; a.hidden = false;
+      pintarResultado(res, lg.res);
+      $('mac-estado').textContent = rs + ' · ' + res.resumen.lineas.toLocaleString('es-MX') + ' líneas · ' + res.filas.length.toLocaleString('es-MX') + ' movimientos de banco · ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s' + (fComer ? '' : ' · sin COMER: las IC sin subcuenta ni palabra salen «SIN BUSCAR»');
+    } catch (e) {
+      $('mac-estado').innerHTML = '<span class="etiqueta etiqueta--error">Error</span> ' + esc(e.message || String(e));
+    } finally {
+      $('mac-procesar').disabled = !$('mac-erp').files.length;
+      UI.iconos();
+    }
+  }
+
+  function pintarResultado(res, lr) {
+    const por = {};
+    res.filas.forEach((f) => { const o = por[f.etiqueta] || (por[f.etiqueta] = { n: 0, monto: 0 }); o.n++; o.monto += f.cargo; });
+    const filas = Object.entries(por).sort((a, b) => Math.abs(b[1].monto) - Math.abs(a[1].monto));
+    $('mac-tabla').innerHTML = '<thead><tr><th>Etiqueta (Descripción)</th><th class="num">Movimientos</th><th class="num">Monto neto</th></tr></thead><tbody>' +
+      filas.map(([k, o]) => '<tr><td>' + esc(k) + '</td><td class="num">' + o.n.toLocaleString('es-MX') + '</td><td class="num">' + m(o.monto) + '</td></tr>').join('') + '</tbody>';
+    const pl = {};
+    (lr ? lr.ligas : []).forEach((l) => { const o = pl[l.tipo] || (pl[l.tipo] = { alta: 0, media: 0, baja: 0, monto: 0 }); o[l.confianza]++; o.monto += Math.abs(l.monto); });
+    $('mac-ligas').innerHTML = '<thead><tr><th>Liga</th><th class="num">Alta</th><th class="num">Media</th><th class="num">Baja</th><th class="num">Monto</th></tr></thead><tbody>' +
+      Object.entries(pl).map(([k, o]) => '<tr><td>' + esc(k) + '</td><td class="num">' + o.alta.toLocaleString('es-MX') + '</td><td class="num">' + o.media.toLocaleString('es-MX') + '</td><td class="num">' + o.baja.toLocaleString('es-MX') + '</td><td class="num">' + m(o.monto) + '</td></tr>').join('') +
+      '<tr><td>Sin pareja (se esperaba una)</td><td class="num" colspan="3">' + (lr ? lr.sinPareja.length : 0).toLocaleString('es-MX') + '</td><td></td></tr></tbody>';
+    $('mac-resultado').hidden = false;
+  }
+
+  function iniciar() {
+    $('mac-cambios').innerHTML = Macro.CAMBIOS.map((t) => '<li>' + esc(t) + '</li>').join('');
+    $('mac-erp').addEventListener('change', () => { $('mac-procesar').disabled = !$('mac-erp').files.length; });
+    $('mac-procesar').addEventListener('click', procesar);
+  }
+  function pintar() {}
+
+  return { iniciar, pintar };
+})();
+</script>

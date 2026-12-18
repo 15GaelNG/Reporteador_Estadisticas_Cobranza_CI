@@ -1,0 +1,138 @@
+<script>
+/**
+ * Glosario de «Desde el banco»: el nombre que se ve y su explicación breve. Solo palabras: no cambia ningún monto.
+ * Dos conceptos del libro con el mismo nombre dentro de un producto se muestran en una sola columna.
+ * Textos probados con un lector que no conoce el proyecto. Al cambiar uno: nombre ≤ 24 letras, explicación ≤ 170.
+ */
+const GlosarioBancos = (function () {
+  const OTRA = ['Pagó en otra empresa', 'El cliente pagó en la cuenta de otra empresa del grupo. Se suma una sola vez, en la empresa que recibió el dinero.'];
+  const ANTES = ['Registrado el mes previo', 'El libro lo registró al cierre del mes anterior, pero el dinero llegó al banco este mes. Por eso cuenta en este mes.'];
+  const VACIO = ['Libro sin concepto', 'Administración dejó vacío el concepto. El producto se supo por el lote, por la cuenta o por el sistema de cobranza.'];
+  const TRASPASO = ['Anotado como traspaso', 'El libro dice que es un traspaso entre empresas, pero en el banco casi todo se ve como pago de clientes. Está por confirmar.'];
+  const MPS = ['Casas de MPS', 'Pagos de casas que vende MPS, una empresa del grupo. Administración los anota aparte de las demás casas.'];
+  const LOTE = ['Pagos de lote', 'Enganches, mensualidades y abonos de clientes que compran un lote.'];
+  const CUOTA = ['Cuotas mantenimiento', 'Cuotas de mantenimiento de los fraccionamientos, que cobra GPH, una empresa del grupo.'];
+  const MEMORIAL = ['Pagos de Memorial', 'Pagos de clientes que compraron en Memorial. El libro no separa enganches de mensualidades.'];
+  const ATRASO = ['Recargos por atraso', 'Cargo que paga el cliente por pagar tarde.'];
+  const ACLARAR = ['Por aclarar', 'Depósitos equivocados y movimientos de la terminal de tarjetas. Falta aclarar si se quedan o se devuelven.'];
+  // concepto del libro → [nombre, explicación], por producto o '*' para todos
+  const CONCEPTOS = {
+    'INGRESOS LOTES (MENS, ABONO CAPITAL)': { '*': LOTE, CASAS: ['Casa, anotada como lote', 'El libro dice que es pago de lote, pero el sistema de cobranza lo aplicó a una casa. Por eso cuenta en Casas.'] },
+    'INGRESOS LOTES (ENGANCHE,MENS, ABONO CAPITAL)': { '*': LOTE },
+    'INGRESOS CASAS': { '*': ['Pagos de casa', 'Enganches, mensualidades y abonos de clientes que compran una casa.'], LOTES: ['Lote, anotado como casa', 'El libro dice que es pago de casa, pero el sistema de cobranza lo aplicó a un lote. Por eso cuenta en Lotes.'] },
+    'CASA MPS': { '*': MPS }, 'CASAS MPS': { '*': MPS },
+    'MADERAS FLEX INVERSION': { '*': ['Maderas Flex', 'Pagos que el libro anota como Maderas Flex. Cuentan en Lotes porque Flex es una forma de pagar el terreno.'] },
+    'LIVING MADERAS': { '*': ['Living Maderas', 'Pagos que el libro anota como Living Maderas. Cuentan en Lotes mientras no se confirme que son de una casa.'] },
+    'EXCEDENTE DE LIQUIDACION': { '*': ['Sobrante al liquidar', 'El cliente pagó de más al terminar su lote. Cuenta como ingreso, aunque podría devolverse o usarse en otro cobro.'] },
+    'PAGOS JURIDICO CLIENTE CANCELADO': { '*': ['Contratos cancelados', 'El libro los anota como pagos de clientes cancelados que lleva Jurídico. Cuentan en Lotes por el lote anotado.'] },
+    'INGRESO COMISION E IVA POR NEGOCIOS AFILIADOS': { '*': ['Anotado como comisión', 'El libro lo anota como comisión e IVA de la terminal, pero el sistema de cobranza lo relaciona con pagos de clientes.'] },
+    'DEPOSITOS ERRONEOS (DEVOLUCION)': { '*': ['Anotado como error', 'El libro lo anota como depósito equivocado, pero el sistema de cobranza lo tiene aplicado a un cliente.'] },
+    MORATORIOS: { '*': ATRASO },
+    'GASTOS ADMINISTRATIVOS POR PAGO EXTEMPORANEO': { '*': ATRASO },
+    'STP MES ANTERIOR': { '*': ANTES },
+    'SALIDAS TI OTRAS EMPRESAS': { '*': OTRA },
+    'INGRESOS TI OTRAS EMPRESAS': { '*': TRASPASO },
+    'NO IDENTIFICADOS': { '*': ['Sin cliente confirmado', 'Administración no sabía de qué cliente era, pero sí había anotado un lote o una clave de este producto.'],
+      CASAS: ['Sin cliente confirmado', 'No se sabe de qué cliente es. Se toma como casa porque entró a la cuenta de MPS, que solo vende casas.'] },
+    '(sin concepto)': { '*': VACIO },
+    Mantenimiento: { '*': CUOTA }, MANTENIMIENTO: { '*': CUOTA },
+    'Devoluciones de venta': { '*': ['Dinero devuelto', 'Dinero que salió del banco para devolver cobros. Aparece en negativo porque se resta.'] },
+    'INGRESOS MEMORIAL': { '*': MEMORIAL }, MEMORIAL: { '*': MEMORIAL },
+    'FACTIBILIDAD (ADHERENTES)': { '*': ['Agua para desarrollos', 'Pagos grandes de empresas para contar con servicio de agua en sus desarrollos. Son pocos; el libro los llama factibilidad.'] },
+    TOMA: { '*': ['Toma de agua', 'Pagos por conectar el lote a la red de agua. No es el recibo mensual.'] },
+    'TOMA - ENGANCHE': { '*': ['Enganche de toma', 'Primer pago por conectar el lote a la red de agua.'] },
+    CONSUMO: { '*': ['Consumo de agua', 'Recibos por el agua que se gastó.'] },
+    'MEDIDOR / ANTENA Y/O ACCESORIOS': { '*': ['Medidor y accesorios', 'Cobro por el medidor de agua, su antena y accesorios.'] },
+    CONTRATO: { '*': ['Contrato de agua', 'Cobro por contratar el servicio de agua.'] },
+    RECONEXION: { '*': ['Reconexión de agua', 'Cobro por volver a conectar el servicio de agua.'] },
+    'PIPA/SUMINISTRO': { '*': ['Agua en pipa', 'Venta de agua en pipa.'] },
+    'CAMBIO NOMBRE DE TITULAR': { '*': ['Cambio de titular', 'Cobro por poner el servicio de agua a nombre de otra persona.'] },
+    'CONSTANCIA FACTIBILIDAD': { '*': ['Constancia de agua', 'Cobro por el documento que habla de si se puede dar servicio de agua.'] },
+    'CESION DE DERECHO': { '*': ['Cesión de derechos', 'Cobro anotado como cesión de derechos del servicio o la toma de agua.'] },
+    'CARTA DE NO ADEUDO': { '*': ['Carta de no adeudo', 'Cobro por la carta que dice que el cliente no debe agua.'] },
+    'GASTOS ADMINISTRATIVOS': { '*': ['Gastos administrativos', 'Cobro administrativo a un cliente. El libro no dice de qué trámite.'] },
+    'PROTECCION MADERAS': { '*': ['Protección Maderas', 'Pagos del seguro que contratan los clientes, llamado Protección Maderas.'] },
+  };
+  // pestaña Por clasificar: por qué no tiene producto
+  const MOTIVOS = {
+    'No identificado por Administración': ['Sin identificar', 'Depósito sin referencia clara. Todavía no se sabe qué cliente pagó ni de qué producto es.'],
+    'Sin concepto': ['Libro sin concepto', 'Administración dejó vacío el concepto y ningún otro dato dice qué se pagó.'],
+    'Devolución o depósito erróneo': ACLARAR,
+    'Pago de otra empresa del grupo': ['Era de otra empresa', 'Pago que correspondía a otra empresa del grupo. El libro no trae un lote claro, así que no se sabe el producto.'],
+    'STP del mes anterior': ['Registrado el mes previo', 'El libro lo registró al cierre del mes anterior y llegó al banco este mes. No se encontró de qué producto es.'],
+    'Concepto sin regla': ['Concepto nuevo', 'Administración usó un concepto que el reporte todavía no conoce. Hay que decidir a qué producto va.'],
+    'Solo se conoce el total': ['Solo hay un total', 'De esta cuenta solo se tiene la cifra total, sin el detalle de los pagos.'],
+  };
+  const VIA = {
+    estado: ['Comprobado en banco', 'El monto se tomó del estado de cuenta del banco.'],
+    libro: ['Solo libro de Admon', 'No tenemos el estado de cuenta del banco de esa cuenta. El monto es el que Administración anotó en su libro.'],
+    cifra: ['Solo cifra de Admon', 'No hay estado de cuenta ni libro con detalle. Se copió el total que reportó Administración.'],
+  };
+  const SIN_TIPO = ['Sin tipo de pago', 'Sabemos que el dinero entró, pero nada confirma si fue enganche, mensualidad u otro pago. No se adivina.'];
+  const RESPALDO = {
+    comer: ['Su pago en Neodata', 'Se encontró su pago en Neodata, el sistema donde se registran los pagos de los clientes. De ahí sale el tipo de pago.'],
+    bloque: ['Coincide en grupo', 'El banco junta varios cobros de terminal en un depósito. El total es igual al de los pagos en Neodata de esa cuenta y fechas.'],
+    aprox: ['Coincide casi exacto', 'Se relacionó con pagos de Neodata, pero el total no es idéntico: difiere hasta 5 %. Es la coincidencia menos segura.'],
+    sistema: ['Cuenta del cliente', 'El tipo de pago se vio en la cuenta del cliente, en el sistema de Memorial o en Neodata.'],
+    libro: ['Lo anotó Admon', 'El tipo de pago se tomó de lo que Administración escribió en su libro.'],
+    '': SIN_TIPO,
+  };
+  const PARTES = {
+    capital: 'Parte del pago que baja la deuda del cliente, según Neodata.',
+    interes: 'Parte del pago que cubre los intereses del financiamiento, según Neodata.',
+    moratorio: 'Recargo que el cliente pagó por atrasarse, según Neodata.',
+    sin: 'Pagos que no se encontraron en Neodata, así que no se sabe cómo se reparten. También incluye el IVA.',
+  };
+  const TIPOS = {
+    ENGANCHE: 'Pago inicial de la compra. Incluye apartados y anticipos.',
+    'ABONO A CAPITAL': 'Pago extra para bajar la deuda, aparte de la mensualidad.',
+    'MES CORRIENTE': 'Mensualidad que vencía en el mismo mes en que se pagó.',
+    'MES ADELANTADO': 'Mensualidad que vencía en un mes posterior: el cliente pagó antes de tiempo.',
+    'MES VENCIDO': 'Mensualidad que vencía en un mes anterior: el cliente pagó con atraso.',
+    'PAGO DE CONTADO': 'Pago de una compra de contado, sin mensualidades.',
+    'CESIÓN DE DERECHOS': 'Pago por pasar el contrato de un cliente a otra persona.',
+    OOAM: 'Pago de este producto que Neodata tiene marcado como OOAM, la empresa del agua. No dice si fue enganche, mensualidad u otro pago.',
+    'IDENTIFICADO DEL MES': 'Al entrar no se sabía de qué cliente era; después se supo. Falta saber si fue enganche, mensualidad u otro pago.',
+    'SIN TIPO': SIN_TIPO[1],
+  };
+  const NOMBRE_TIPO = { OOAM: 'Marcado como OOAM', 'IDENTIFICADO DEL MES': 'Identificado después' };
+  // botones de un producto: [nombre, pregunta que responden]
+  // esquema de compra (solo Lotes): clave del motor → [nombre, explicación]; las de Upgrade van dentro de su columna
+  const ESQUEMAS = {
+    '': ['Normal', 'Pagos de lotes que no están en la lista de Upgrade del CRM ni son de un proyecto Flex.'],
+    upgrade: ['Upgrade', 'Todo lo que pagaron este mes los lotes que pasaron por reestructura, reubicación o fusión. No dice que pagaran gracias a eso.'],
+    reestructura: ['Reestructura', 'El cliente se quedó con su mismo lote y cambió su plan de pagos.'],
+    reubicacion: ['Reubicación', 'El cliente se cambió a otro lote de tamaño parecido.'],
+    excedente: ['Excedente', 'Reubicación con excedente: el cliente se cambió a un lote más grande: más de 5 % de superficie.'],
+    fusion: ['Fusión', 'El cambio juntó o repartió varios lotes.'],
+    flex: ['Flex', 'Lo anotó así el libro de Administración, o el lote es de un proyecto Flex.'],
+    'sin-lote': ['Sin lote', 'El libro no trae un lote claro, así que no se puede saber el esquema.'],
+  };
+  const UPGRADE = ['reestructura', 'reubicacion', 'excedente', 'fusion'];
+  const EJES = {
+    esquema: ['Esquema de compra', '¿Con qué esquema compró?'],
+    via: ['Origen del monto', '¿De dónde sale el monto de cada depósito?'],
+    tipo: ['Concepto de Admon', '¿Cómo lo anotó Administración en su libro?'],
+    motivo: ['Por qué sin producto', '¿Por qué no se sabe de qué producto es?'],
+    pago: ['Capital e interés', '¿Cuánto bajó la deuda, cuánto fue interés y cuánto recargo?'],
+    respaldo: ['Cómo se clasificó', '¿Cómo sabemos qué tipo de pago fue?'],
+  };
+  const TARJETAS = {
+    neodata: 'Depósitos de clientes que se encontraron en Neodata, el sistema donde se registran sus pagos. De ahí sale el tipo de pago.',
+    admon: 'Depósitos de clientes que no se encontraron en Neodata. El producto sale del libro de Administración, cuando lo dice.',
+    otros: 'Dinero que no pagaron los clientes: crédito bancario, fideicomiso y movimientos de Contabilidad.',
+    neto: 'Las otras tres tarjetas, con los ajustes ya sumados o restados.',
+    producto: 'Depósitos de los que sí se sabe el producto.',
+    clasificar: 'Depósitos que entraron, pero todavía no se sabe de qué producto son.',
+    tramites: 'Cobros a clientes que no son de ningún producto: predial, gastos administrativos y deslindes.',
+    compone: 'De dónde viene este dinero.',
+    ajustes: 'Devoluciones y diferencias entre el banco y el libro. No están en el número grande; entran en el ingreso neto.',
+    meta: 'El ingreso que reportó Administración para las mismas cuentas.',
+    diferencia: 'Nuestro ingreso menos el de Administración, cuenta por cuenta.',
+    despues: 'Pagos que Administración pasó a otra empresa después de su cierre. Es un aviso: no suma ni resta.',
+    titulo: 'Qué pagó el cliente: enganche, mensualidad, abono u otro.',
+  };
+  const concepto = (c, producto) => { const x = CONCEPTOS[String(c).trim()] || CONCEPTOS[c]; return x ? x[producto] || x['*'] : null; };
+  return { concepto, MOTIVOS, VIA, RESPALDO, PARTES, TIPOS, NOMBRE_TIPO, EJES, TARJETAS, CONCEPTOS, ESQUEMAS, UPGRADE };
+})();
+</script>

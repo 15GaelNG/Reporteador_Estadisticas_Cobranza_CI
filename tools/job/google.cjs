@@ -80,6 +80,16 @@ function cliente(tipo) {
     fs.renameSync(parcial, destino);
   }
 
+  /** Igual que exportar, pero si el libro pasa del tope de exportación de Drive (10 MB) usa su liga de exportación. */
+  async function exportarLibro(id, destino) {
+    try { return await exportar(id, destino); } catch (e) { if (!/ 403 /.test(String(e))) throw e; }
+    const liga = (await info(id, 'exportLinks')).exportLinks['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'];
+    const r = await pedir(liga);
+    fs.mkdirSync(path.dirname(destino), { recursive: true });
+    fs.writeFileSync(destino + '.part', Buffer.from(await r.arrayBuffer()));
+    fs.renameSync(destino + '.part', destino);
+  }
+
   async function bajarTexto(id) {
     return (await pedir(`${API}/drive/v3/files/${id}?alt=media&${L}`)).text();
   }
@@ -133,7 +143,7 @@ function cliente(tipo) {
     return (await pedir(`https://sheets.googleapis.com/v4/spreadsheets/${libroId}/values:batchUpdate`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ valueInputOption: 'RAW', data: datos }) })).json();
   }
 
-  return { hijos, info, bajar, exportar, bajarTexto, subir, propiedades, crearCarpeta, pestañas, celdas };
+  return { hijos, info, bajar, exportar, exportarLibro, bajarTexto, subir, propiedades, crearCarpeta, pestañas, celdas };
 }
 
 module.exports = { cliente };

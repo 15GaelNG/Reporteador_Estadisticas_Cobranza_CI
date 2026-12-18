@@ -68,9 +68,20 @@ function conFoto(m) {
   return m;
 }
 
+/** Ingresos desde el banco: el último BANCOS_* local, con los depósitos más grandes de cada cuenta. */
+function deBancos() {
+  const dir = JSON.parse(fs.readFileSync(path.join(__dirname, 'job', 'config.json'), 'utf8')).artefactos_local;
+  const ns = dir && fs.existsSync(dir) ? fs.readdirSync(dir).filter((n) => /^BANCOS_\d{4}-\d{2}\.json$/.test(n)).sort() : [];
+  if (!ns.length) return {};
+  const datos = JSON.parse(fs.readFileSync(path.join(dir, ns[ns.length - 1]), 'utf8'));
+  const d = JSON.parse(require('zlib').gunzipSync(fs.readFileSync(path.join(dir, 'BANCOS_DETALLE_' + datos.mes + '.json.gz'))).toString('utf8'));
+  return { bancos: { meses: [datos.mes], datos }, bancosDetalle: Object.fromEntries(Object.entries(d.grupos).map(([k, f]) => [k, { cols: d.cols, filas: f.slice(0, 60), total: f.length }])) };
+}
+
 /** El mismo contrato que src/servidor/Api.js, respondido desde memoria. */
 function servidorFalso(modelo) {
   const datos = { inicio: Object.assign({}, modelo.inicio, { usuario: { correo: 'vista.previa@local', rol: 'admin' } }), porCorte: modelo.porCorte, detalle: modelo.detalle };
+  Object.assign(datos, deBancos());
   return '<script>\n' +
     'window.__DATOS_VISTA_PREVIA__ = ' + JSON.stringify(datos).replace(/</g, '\\u003c') + ';\n' +
     'window.VistaPrevia = (function () {\n' +
@@ -94,7 +105,8 @@ function servidorFalso(modelo) {
     '    apiCobranzaDif: () => cob("COB_DIF"),\n' +
     '    apiCobranzaSinId: () => cob("COB_SINID"),\n' +
     '    apiConceptos: () => cob("COB_CONCEPTOS").catch(() => ""),\n' +
-    '    apiCuentas: () => cob("COB_CUENTAS").catch(() => ""),\n' +
+    '    apiBancos: () => { const b = D.bancos; return b ? copia(b) : null; },\n' +
+    '    apiBancosDetalle: (mes, cuenta) => copia((D.bancosDetalle || {})[cuenta] || { cols: [], filas: [], total: 0 }),\n' +
     '  };\n' +
     '})();\n</script>\n';
 }

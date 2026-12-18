@@ -9,19 +9,19 @@
   /* Tablero en una pantalla (15-dic-2026), medido con Puppeteer en ventanas reales (1366×768 con la barra del
      navegador = 640 px útiles): cifras bajas con nota de una línea, título y explicación en una línea, la tabla sin
      marco propio (ya está en la carpeta) y renglones densos; en pantallas bajas, más apretado. */
-  #app[data-vista="resumen"] .contenido { padding-top: var(--esp-4); padding-bottom: var(--esp-3); }
-  [data-vista="resumen"].tablero { padding-bottom: 0; }
-  [data-vista="resumen"] .carpeta { gap: var(--esp-3); padding: var(--esp-3); }
-  [data-vista="resumen"] .t-kpi { padding: 10px var(--esp-4); gap: 2px; }
-  [data-vista="resumen"] .t-kpi-valor { font-size: 26px; }
-  [data-vista="resumen"] .t-kpi-nota { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  [data-vista="resumen"] .t-panel--plano { padding: 0; border: 0; background: none; gap: 6px; }
+  #app:is([data-vista="resumen"], [data-vista="bancos"]) .contenido { padding-top: var(--esp-4); padding-bottom: var(--esp-3); }
+  :is([data-vista="resumen"], [data-vista="bancos"]).tablero { padding-bottom: 0; }
+  :is([data-vista="resumen"], [data-vista="bancos"]) .carpeta { gap: var(--esp-3); padding: var(--esp-3); }
+  :is([data-vista="resumen"], [data-vista="bancos"]) .t-kpi { padding: 10px var(--esp-4); gap: 2px; }
+  :is([data-vista="resumen"], [data-vista="bancos"]) .t-kpi-valor { font-size: 26px; }
+  :is([data-vista="resumen"], [data-vista="bancos"]) .t-kpi-nota { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  :is([data-vista="resumen"], [data-vista="bancos"]) .t-panel--plano { padding: 0; border: 0; background: none; gap: 6px; }
   .t-panel-cabeza { display: flex; align-items: baseline; gap: var(--esp-3); flex-wrap: wrap; }
   .t-panel-cabeza .t-panel-sub { margin: 0; }
   .t-eje { display: inline-flex; vertical-align: middle; margin-left: 8px; }
   .t-eje button { min-height: 26px; }
   /* el aire de los renglones lo calcula VistaResumen.aire() con el espacio libre de la pantalla (2–12 px) */
-  [data-vista="resumen"] .tabla-reporte.tx td, [data-vista="resumen"] .tabla-reporte.tx th { padding-top: var(--tx-aire, 4px); padding-bottom: var(--tx-aire, 4px); }
+  :is([data-vista="resumen"], [data-vista="bancos"]) .tabla-reporte.tx td, :is([data-vista="resumen"], [data-vista="bancos"]) .tabla-reporte.tx th { padding-top: var(--tx-aire, 4px); padding-bottom: var(--tx-aire, 4px); }
   .tablero { display: flex; flex-direction: column; gap: var(--esp-5); padding-bottom: var(--esp-8); }
   .tablero b { font-weight: 700; }
 
@@ -34,7 +34,7 @@
 
   /* cuatro cifras */
   .t-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--esp-3); }
-  [data-vista="resumen"] .t-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  :is([data-vista="resumen"], [data-vista="bancos"]) .t-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .t-kpi-signo { display: inline-grid; place-items: center; width: 18px; height: 18px; margin-right: 6px; border-radius: 50%; background: var(--color-fondo-suave, rgba(0,0,0,.06)); font-size: 13px; line-height: 1; }
   .t-kpi--neto .t-kpi-signo { background: rgba(255,255,255,.16); }
   .t-kpi--restas { --kpi-color: var(--serie-neutra); }
@@ -42,6 +42,7 @@
     border: 1px solid var(--color-borde); border-top: 3px solid var(--kpi-color, var(--color-borde-fuerte)); }
   .t-kpi--neto { --kpi-color: var(--color-acento); background: var(--marca-navy-900); border-color: var(--marca-navy-900); color: #fff; }
   .t-kpi--neto .t-kpi-etiqueta, .t-kpi--neto .t-kpi-nota { color: rgba(255,255,255,.72); }
+  .t-kpi--neto .t-kpi-lista-fila, .t-kpi--neto .t-kpi-lista-fila > b, .t-kpi--neto .t-kpi-lista-abre:hover > span:first-child { color: #fff; }
   .t-kpi--clientes { --kpi-color: var(--dato-total); }
   .t-kpi--otros { --kpi-color: var(--serie-neutra); }
   .t-kpi--conta { --kpi-color: var(--serie-neutra); }
@@ -62,6 +63,14 @@
   .t-pop-fila b { color: var(--color-texto); font-weight: 650; }
   .t-pop-cab { font-weight: 700; color: var(--color-texto); padding-bottom: 5px; margin-bottom: 3px; border-bottom: 1px solid var(--color-borde); }
   .t-pop-cab b { font-weight: 750; }
+  .t-pop-texto { font-size: var(--texto-xs); color: var(--color-texto-suave); white-space: normal; max-width: 44ch; padding-bottom: 4px; }
+  /* nombre con explicación: mismo texto, subrayado punteado tenue */
+  .t-ayuda { appearance: none; border: 0; background: none; padding: 0; margin: 0; font: inherit; color: inherit; letter-spacing: inherit; text-align: inherit; cursor: help;
+    text-decoration: underline dotted color-mix(in srgb, currentColor 38%, transparent); text-underline-offset: 4px; text-decoration-thickness: 1px; }
+  .t-ayuda:hover, .t-ayuda:focus-visible { text-decoration-color: currentColor; }
+  .t-pop-ayuda { min-width: 0; width: max-content; max-width: min(320px, calc(100vw - 16px)); gap: 4px; text-align: left; white-space: normal; text-transform: none; letter-spacing: 0; font-size: var(--texto-s); font-weight: 400; line-height: 1.45; color: var(--color-texto-suave); }
+  .t-pop-ayuda b { color: var(--color-texto); font-weight: 700; }
+  .t-pop-ayuda small { font-size: var(--texto-xs); opacity: .8; }
   .t-pop-n2 { padding-left: 1.2em; font-size: var(--texto-xs); }
   .t-pop-n3 { padding-left: 2.4em; font-size: var(--texto-xs); }
   .t-kpi-etiqueta { font-size: var(--texto-xs); font-weight: 600; color: var(--color-texto-suave); }
@@ -309,19 +318,6 @@
   .cob-1l { display: block; max-width: 235px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .cob-1l small { color: var(--color-texto-suave); font-size: var(--texto-xs); margin-left: 4px; }
   .cob-ayuda { text-decoration: underline dotted; text-underline-offset: 3px; cursor: help; white-space: nowrap; }
-  /* Ingresos por cuenta (INFORME) */
-  #app[data-vista="cuentas"] .filtros { display: none; }   /* tiene su propio selector de mes */
-  .cta-cabeza { display: flex; align-items: center; justify-content: space-between; gap: var(--esp-4); flex-wrap: wrap; }
-  .cta-casilla { display: inline-flex; align-items: center; gap: 8px; font-size: var(--texto-s); font-weight: 600; cursor: pointer; padding: 6px 12px; border: 1px solid var(--color-borde); border-radius: var(--radio-m); background: var(--color-superficie); }
-  .cta-casilla input { width: 16px; height: 16px; accent-color: var(--color-acento); }
-  .cta-casilla small { color: var(--color-texto-suave); font-weight: 500; }
-  .cta-aviso { font-size: var(--texto-s); color: var(--estado-aviso, #8a6d00); background: var(--color-acento-suave); border-radius: var(--radio-m); padding: 6px 12px; }
-  .cuentas .t-kpi-nota { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .cta-tabla tr.cta-grupo td { background: var(--color-superficie-2); padding-top: 10px; }
-  .cta-sin { font-size: var(--texto-xs); color: var(--color-texto-suave); font-weight: 500; margin-left: 8px; }
-  .cta-tabla td.cta-neg { color: var(--estado-error); }
-  .cta-nota { font-size: var(--texto-xs); color: var(--color-texto-suave); margin-top: 6px; cursor: help; }
-  .cta-bloques { margin-left: auto; }
   .t-rejilla--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   @media (max-width: 1100px) { .t-rejilla--3 { grid-template-columns: minmax(0, 1fr); } }
   /* Cobranza sin saturar: notas de las cifras en un renglón (completas al pasar el mouse), paneles más ceñidos */

@@ -1,0 +1,197 @@
+<script>
+/**
+ * Ingresos desde el banco: la misma pantalla que el Tablero (mismas pestañas, tarjetas y tabla) con otra fuente.
+ * Lee BANCOS_AAAA-MM (tools/bancos/calcular.cjs): por cuenta, su ingreso y sus partes
+ * [producto, tipo, concepto, via, motivo, monto, n, capital, interes, moratorio, respaldo, esquema]. Las partes suman exacto el ingreso.
+ *   Aplicado en Neodata + Hojas de Administración + Otros ingresos + Ajustes = Ingreso neto
+ */
+const VistaBancos = (function () {
+  const $ = (id) => document.getElementById(id);
+  const { esc, m } = Formato;
+  const APARTE = { PREDIALES: 'Predial', 'GASTOS ADMON': 'Gastos admon', DESLINDES: 'Deslinde' };   // no son de ningún producto
+  const CORTO = { MANTENIMIENTO: 'GPH', 'POR CLASIFICAR': 'Por clasif.' };
+  const SIN_TIPO = 'SIN TIPO', DIF = 'Diferencia entre el banco y el libro';
+  const G = GlosarioBancos;        // todas las palabras y explicaciones
+  // de dónde sale el tipo de pago; las tres primeras vienen de un pago del COMER
+  const DEL_COMER = ['comer', 'bloque', 'aprox'];
+  const SUB = [...Conceptos.PARTES, Conceptos.SIN_DESGLOSE];
+  const meses = new Map();        // mes → respuesta de apiBancos
+  const abiertos = new Set();     // producto abierto en capital, interés, moratorio y sin desglose (uno a la vez)
+  let eje = 'via', productoEje = null, verUpgrade = true;
+
+  const REDONDEO = 0.05;
+  const cero = (x) => Math.abs(x) < 0.005;
+  const suma = (L, f) => L.reduce((s, x) => s + Math.round((f(x) || 0) * 100), 0) / 100;
+  const monto = (p) => p.monto;
+  const nombreP = (k) => Producto.info(k).nombre;
+  const bonito = (t) => { const s = t.trim(); return s === s.toUpperCase() ? (s.charAt(0) + s.slice(1).toLowerCase()).replace(/\b(ti|stp|mps)\b/gi, (x) => x.toUpperCase()) : s; };
+  function agrupar(partes, llave) {
+    const g = new Map();
+    partes.forEach((p) => { const k = llave(p); if (!g.has(k)) g.set(k, []); g.get(k).push(p); });
+    return Array.from(g, ([nombre, ps]) => ({ nombre, partes: ps, valor: suma(ps, monto) })).filter((x) => !cero(x.valor)).sort((a, b) => b.valor - a.valor);
+  }
+
+  /** En qué tarjeta va cada parte: neodata | admon | aparte | otros | ajustes. */
+  function grupoDe(p) {
+    if (APARTE[p.producto]) return 'aparte';
+    if (p.producto === 'NO ES VENTA') return 'otros';
+    if (p.producto === 'DEVOLUCIONES') return 'ajustes';
+    if (p.producto === 'POR CLASIFICAR') {
+      if (p.motivo === 'Contabilidad') return 'otros';
+      if (p.motivo === DIF) return 'ajustes';
+    }
+    return p.tipo && DEL_COMER.includes(p.respaldo) ? 'neodata' : 'admon';
+  }
+  function preparar(D) {
+    if (D.lista) return D.lista;
+    D.lista = D.cuentas.flatMap((c) => c.partes.map((x) => {
+      const p = Object.fromEntries(D.colsParte.map((k, i) => [k, x[i]]));
+      p.rs = c.rs; p.nivel = c.nivel === 'estado-solo' ? 'estado' : c.nivel;
+      if (p.producto === 'SIN PRODUCTO') p.producto = 'POR CLASIFICAR';
+      p.grupo = grupoDe(p); p.cliente = p.grupo === 'neodata' || p.grupo === 'admon';
+      return p;
+    }));
+    return D.lista;
+  }
+
+  async function pintar(est) {
+    const mes = est.corte.corte.mes;
+    if (!meses.has(mes)) {
+      aviso('Cargando…');
+      try { meses.set(mes, await Servidor.llamar('apiBancos', mes)); } catch (e) { if (Estado.leer().vista === 'bancos') aviso(esc(e.message)); return; }
+      const e = Estado.leer();
+      if (e.vista !== 'bancos' || !e.corte || e.corte.corte.mes !== mes) return;
+      est = e;
+    }
+    const r = meses.get(mes);
+    if (!r || r.datos.mes !== mes) return sinMes(est, r);
+    $('b-estado').hidden = true; $('b-cuerpo').hidden = false;
+    const D = r.datos, rs = est.rs, deRs = preparar(D).filter((p) => rs === 'TODAS' || p.rs === rs);
+    const prods = agrupar(deRs.filter((p) => p.cliente), (p) => p.producto).map((x) => x.nombre);
+    const producto = prods.includes(est.producto) ? est.producto : 'TODOS';
+    const d = { D, rs, producto, prods, partes: producto === 'TODOS' ? deRs : deRs.filter((p) => p.cliente && p.producto === producto) };
+    $('sup-sub').textContent = 'Actualizado ' + Formato.hace(D.generado);
+    $('sup-sub').title = 'Calculado ' + Formato.fechaHora(D.generado) + ' · libros de Administración del ' + D.copiaLibros;
+    pestanas(d); kpis(d); tabla(d);
+    UI.iconos();
+    requestAnimationFrame(VistaResumen.aire);
+  }
+  function aviso(html) { $('b-cuerpo').hidden = true; $('b-estado').hidden = false; $('b-estado').innerHTML = html; }
+  function sinMes(est, r) {
+    const hay = r ? est.inicio.cortes.filter((c) => c.tipo === 'vivo' && r.meses.includes(c.mes)) : [];
+    aviso('Este mes todavía no está calculado desde el banco. ' + hay.map((c) => '<button class="boton" data-corte="' + esc(c.id) + '">Ver ' + esc(Formato.mesCorto(c.mes)) + '</button>').join(' '));
+    $('b-estado').querySelectorAll('[data-corte]').forEach((b) => { b.onclick = () => App.abrirCorte(b.dataset.corte); });
+  }
+
+  function pestanas(d) {
+    const orden = d.prods.filter((k) => k !== 'POR CLASIFICAR').concat(d.prods.filter((k) => k === 'POR CLASIFICAR'));
+    const items = [{ clave: 'TODOS', nombre: 'Todos', icono: 'layout-grid' }].concat(orden.map((k) => ({ clave: k, nombre: nombreP(k), producto: k })));
+    Pestanas.pintar($('b-pestanas'), items, d.producto, (k) => Estado.cambiar({ producto: k }), { prefijo: 'b-tab-', panel: $('b-carpeta') });
+  }
+
+  function kpis(d) {
+    const todos = d.producto === 'TODOS', de = (g) => d.partes.filter((p) => p.grupo === g);
+    const neo = de('neodata'), admon = de('admon'), aparte = de('aparte'), otros = de('otros'), ajustes = de('ajustes');
+    const tarjeta = (clase, signo, etiqueta, valor, nota, ayuda, lista) => '<div class="t-kpi t-kpi--' + clase + '">' +
+      '<span class="t-kpi-etiqueta">' + (signo ? '<b class="t-kpi-signo">' + signo + '</b>' : '') + Ayuda.html(etiqueta, ayuda) + '</span>' +
+      '<span class="t-kpi-valor num">' + m(valor) + '</span>' + (lista && lista.length ? TablaCifras.lista(lista, m) : '<span class="t-kpi-nota">' + nota + '</span>') + '</div>';
+    const grupo = (nombre, explica, ps, llave) => ({ nombre, explica, valor: suma(ps, monto), sub: agrupar(ps, llave) });
+    const motivo = (p) => (G.MOTIVOS[p.motivo] || [p.motivo || 'Sin motivo'])[0], A = G.TARJETAS;
+    const sinProducto = (p) => p.producto === 'POR CLASIFICAR';
+    const listaAdmon = todos ? [grupo('Con producto', A.producto, admon.filter((p) => !sinProducto(p)), (p) => (p.producto === 'MANTENIMIENTO' ? 'GPH' : nombreP(p.producto))),
+      grupo('Por clasificar', A.clasificar, admon.filter(sinProducto), motivo), grupo('Predial y trámites', A.tramites, aparte, (p) => APARTE[p.producto])].filter((x) => x.sub.length) : [];
+    const listaOtros = [grupo('De qué es', A.compone, otros, (p) => (p.motivo === 'Contabilidad' ? 'Contabilidad' : p.concepto)), grupo('Ajustes', A.ajustes, ajustes, (p) => p.concepto)].filter((x) => x.sub.length);
+    const neto = suma(d.partes, monto), C = d.D.cuentas.filter((c) => d.rs === 'TODAS' || c.rs === d.rs);
+    const difs = todos && d.D.meta !== null ? C.map((c) => ({ nombre: c.rs + ' · ' + c.nombre, valor: suma([c.ingreso, -(c.meta || 0)], (x) => x) })).filter((x) => !cero(x.valor)).sort((a, b) => b.valor - a.valor) : null;
+    // hasta 5 centavos por cuenta es redondeo de dólares a pesos: no es una diferencia; si hay otras, va junto en un renglón
+    const reales = difs && difs.filter((x) => Math.abs(x.valor) > REDONDEO + 0.001), cent = difs ? suma(difs.filter((x) => !reales.includes(x)), (x) => x.valor) : 0;
+    const despues = todos ? agrupar((d.D.despues || []).filter((x) => d.rs === 'TODAS' || x.de === d.rs || x.a === d.rs), (x) => 'De ' + x.de + ' a ' + x.a) : [];
+    const listaNeto = difs && (reales.length || despues.length) ? [{ nombre: 'Administración', explica: A.meta, valor: suma(C, (c) => c.meta) }]
+      .concat(reales.length ? { nombre: 'Diferencia', explica: A.diferencia, valor: suma(difs, (x) => x.valor), sub: reales.concat(cero(cent) ? [] : { nombre: 'Redondeo', valor: cent }) } : [])
+      .concat(despues.length ? { nombre: 'Tras el cierre', explica: A.despues, valor: suma(despues, (x) => x.valor), sub: despues } : []) : null;
+    $('b-kpis').innerHTML =
+      tarjeta('clientes', '', 'Ingresos Clientes Neodata', suma(neo, monto), 'Con su pago en Neodata', A.neodata) +
+      tarjeta('otros', '+', 'Ingresos Clientes hojas Admon', suma(admon.concat(aparte), monto), 'No encontrados en Neodata', A.admon, listaAdmon) +
+      tarjeta('conta', '+', 'Otros ingresos Contabilidad', suma(otros, monto), '', A.otros, listaOtros) +
+      tarjeta('neto', '=', 'Ingreso neto del mes', neto, !todos ? 'De ' + nombreP(d.producto) + ' en el mes' : difs ? 'Igual a Administración' : 'Sin cifra de Administración', A.neto, listaNeto);
+  }
+
+  const ordenTipo = (k) => { const r = Renglones.de(k); return k === SIN_TIPO ? 99 : r ? r.n : 50; };
+  const nombreTipo = (k) => (k === SIN_TIPO ? 'Sin tipo de pago' : G.NOMBRE_TIPO[k] || Conceptos.nombre(k));
+  /** Filas por concepto (tipo de pago) con sus valores por columna. */
+  function filasDe(partes, columna) {
+    return agrupar(partes, (p) => p.tipo || SIN_TIPO).sort((a, b) => ordenTipo(a.nombre) - ordenTipo(b.nombre)).map((x) => ({
+      clave: x.nombre, nombre: nombreTipo(x.nombre), explica: G.TIPOS[x.nombre], tono: null, partes: x.partes, valores: Object.fromEntries(agrupar(x.partes, columna).map((c) => [c.nombre, c.valor])) }));
+  }
+  function desglose(ps) {
+    const v = Object.fromEntries(Conceptos.PARTES.map((q) => [q.clave, suma(ps, (p) => p[q.clave])]));
+    v.sin = suma(ps, monto) - v.capital - v.interes - v.moratorio;
+    return v;
+  }
+
+  function tabla(d) {
+    const el = $('b-conceptos'), todos = d.producto === 'TODOS', cli = d.partes.filter((p) => p.cliente);
+    $('b-conceptos-titulo').textContent = todos ? '¿Qué pagaron los clientes?' : '¿Qué se pagó en ' + nombreP(d.producto) + '?';
+    if (todos) {
+      $('b-conceptos-sub').textContent = 'Cada tipo de pago repartido por producto. Clic en un producto para ver solo el suyo.';
+      const filas = filasDe(cli, (p) => p.producto), columnas = [];
+      d.prods.forEach((k) => {
+        const puede = Conceptos.CON_PARTES.includes(k) && cli.some((p) => p.producto === k && (p.capital || p.interes || p.moratorio)), abierta = puede && abiertos.has(k);
+        columnas.push({ clave: k, nombre: CORTO[k] || nombreP(k), producto: k, attrs: 'data-tc-producto="' + esc(k) + '" title="Ver solo ' + esc(nombreP(k)) + '"', abrir: puede ? { attrs: 'data-tc-abrir="' + esc(k) + '"', abierta } : null });
+        if (!abierta) return;
+        filas.forEach((f) => { const v = desglose(f.partes.filter((p) => p.producto === k)); SUB.forEach((q) => { f.valores[k + '|' + q.clave] = v[q.clave]; }); });
+        SUB.forEach((q) => { const c = k + '|' + q.clave; if (filas.some((f) => !cero(f.valores[c]))) columnas.push({ clave: c, nombre: q.nombre, producto: k, parte: true, base: k, explica: G.PARTES[q.clave] }); });
+      });
+      el.innerHTML = TablaCruce.html(filas, columnas, { titulo: 'Tipo de pago', explica: G.TARJETAS.titulo, formato: m, total: 'Total pagos de clientes', pctFila: '% del total' });
+      el.querySelectorAll('[data-tc-producto]').forEach((b) => { b.onclick = () => Estado.cambiar({ producto: b.dataset.tcProducto }); });
+      el.querySelectorAll('[data-tc-abrir]').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); const k = b.dataset.tcAbrir, ya = abiertos.has(k); abiertos.clear(); if (!ya) abiertos.add(k); tabla(d); requestAnimationFrame(VistaResumen.aire); }; });
+      return;
+    }
+    // un producto: concepto × vía, × tipo (concepto de Administración; los más grandes) o × capital e interés
+    const porMotivo = d.producto === 'POR CLASIFICAR';
+    const textoDe = (p) => (porMotivo ? G.MOTIVOS[p.motivo] : G.concepto(p.concepto, d.producto)) || [porMotivo ? p.motivo || 'Sin motivo' : bonito(p.concepto), porMotivo ? '' : 'Así lo anotó Administración. Es un concepto que este reporte todavía no explica.'];
+    const clase = (p) => textoDe(p)[0];
+    const grandes = agrupar(cli, clase).map((x) => x.nombre), visibles = grandes.length > 6 ? grandes.slice(0, 5) : grandes;
+    const tipo = (p) => { const k = clase(p); return visibles.includes(k) ? k : 'Otros'; };
+    const respaldo = (p) => p.respaldo || '';
+    const conTipos = grandes.length >= 2, conPago = Conceptos.CON_PARTES.includes(d.producto) && cli.some((p) => p.capital || p.interes || p.moratorio);
+    if (productoEje !== d.producto) { productoEje = d.producto; eje = conTipos && !Conceptos.CON_PARTES.includes(d.producto) ? 'tipo' : 'via'; }
+    if ((eje === 'tipo' && !conTipos) || (eje === 'pago' && !conPago)) eje = 'via';
+    const conRespaldo = cli.some((p) => p.respaldo);
+    if (eje === 'respaldo' && !conRespaldo) eje = 'via';
+    const textoEje = (k) => G.EJES[k === 'tipo' && porMotivo ? 'motivo' : k];
+    const conEsquema = cli.some((p) => p.esquema);
+    if (eje === 'esquema' && !conEsquema) eje = 'via';
+    const ejes = ['via', conTipos && 'tipo', conPago && 'pago', conEsquema && 'esquema', conRespaldo && 'respaldo'].filter(Boolean);
+    const filas = filasDe(cli, eje === 'via' ? (p) => p.nivel : eje === 'respaldo' ? respaldo : eje === 'esquema' ? (p) => (G.UPGRADE.includes(p.esquema) ? 'upgrade' : p.esquema || '') : tipo);
+    let cols = eje === 'via' ? agrupar(cli, (p) => p.nivel).map((x) => x.nombre) : visibles.concat(grandes.length > visibles.length ? 'Otros' : []);
+    if (eje === 'respaldo') { const hay = new Set(cli.map(respaldo)); cols = Object.keys(G.RESPALDO).filter((k) => hay.has(k)); }
+    if (eje === 'esquema') {
+      const hay = (k) => filas.some((f) => !cero(f.valores[k]));
+      if (verUpgrade) filas.forEach((f) => G.UPGRADE.forEach((q) => { f.valores[q] = suma(f.partes.filter((p) => p.esquema === q), monto); }));
+      cols = ['', 'upgrade'].concat(verUpgrade ? G.UPGRADE : [], ['flex', 'sin-lote']).filter(hay);
+    }
+    if (eje === 'pago') { filas.forEach((f) => { f.valores = desglose(f.partes); }); cols = SUB.filter((q) => filas.some((f) => !cero(f.valores[q.clave]))).map((q) => q.clave); }
+    const resto = grandes.slice(visibles.length), noms = (L) => Array.from(new Set(L.map((p) => p.concepto.trim()))).filter((x) => x !== '(sin concepto)');
+    // nombre, explicación y (en «Concepto de Admon») cómo se llama en el libro
+    const columna = (k) => {
+      if (eje === 'pago') return { clave: k, nombre: SUB.find((q) => q.clave === k).nombre, explica: G.PARTES[k] };
+      if (eje === 'esquema') {
+        const t = G.ESQUEMAS[k], parte = G.UPGRADE.includes(k);
+        return Object.assign({ clave: k, nombre: t[0], explica: t[1] }, parte ? { parte, base: 'upgrade' } : {}, k === 'upgrade' ? { abrir: { attrs: 'data-tc-upgrade', abierta: verUpgrade, titulo: 'Ver reestructura, reubicación y fusión' } } : {});
+      }
+      if (eje !== 'tipo') { const t = G[eje === 'via' ? 'VIA' : 'RESPALDO'][k] || [k, '']; return { clave: k, nombre: t[0], explica: t[1] }; }
+      if (k === 'Otros' && resto.length) return { clave: k, nombre: k, explica: 'Los más chicos, juntos: ' + resto.join(', ') + '.' };
+      const ps = cli.filter((p) => clase(p) === k);
+      return { clave: k, nombre: k, explica: textoDe(ps[0])[1], origen: porMotivo ? '' : noms(ps).join(' · ') };
+    };
+    $('b-conceptos-sub').innerHTML = textoEje(eje)[1] +
+      (ejes.length > 1 ? ' <span class="segmentado t-eje" role="radiogroup" aria-label="Columnas">' + ejes.map((k) => '<button role="radio" data-eje="' + k + '" aria-checked="' + (eje === k) + '" title="' + esc(textoEje(k)[1]) + '">' + textoEje(k)[0] + '</button>').join('') + '</span>' : '');
+    el.innerHTML = TablaCruce.html(filas, cols.map(columna), { titulo: 'Tipo de pago', explica: G.TARJETAS.titulo, formato: m, total: 'Total pagos de clientes', producto: d.producto, pctFila: '% del total' });
+    el.querySelectorAll('[data-tc-upgrade]').forEach((b) => { b.onclick = () => { verUpgrade = !verUpgrade; tabla(d); requestAnimationFrame(VistaResumen.aire); }; });
+    $('b-conceptos-sub').querySelectorAll('[data-eje]').forEach((x) => { x.onclick = () => { eje = x.dataset.eje; tabla(d); requestAnimationFrame(VistaResumen.aire); }; });
+  }
+
+  return { pintar };
+})();
+</script>

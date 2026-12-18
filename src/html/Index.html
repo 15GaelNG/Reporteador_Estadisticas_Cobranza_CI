@@ -28,7 +28,7 @@
         <section class="lateral-seccion" aria-labelledby="sec-ingresos">
           <h2 class="lateral-grupo" id="sec-ingresos"><i data-lucide="trending-up" class="ico"></i><span>Ingresos</span></h2>
           <button class="lateral-item" data-ir-vista="resumen" title="Tablero"><i data-lucide="layout-dashboard" class="ico"></i><span>Tablero</span></button>
-          <button class="lateral-item" data-ir-vista="cuentas" title="Ingresos por cuenta, igual al INFORME del mes"><i data-lucide="landmark" class="ico"></i><span>Por cuenta (INFORME)</span></button>
+          <button class="lateral-item" data-ir-vista="bancos" title="El monto sale del estado de cuenta y el producto de los libros de Administración"><i data-lucide="banknote" class="ico"></i><span>Desde el banco</span></button>
           <button class="lateral-item" data-ir-vista="producto" title="Por producto"><i data-lucide="layers" class="ico"></i><span>Por producto</span></button>
           <button class="lateral-item" data-ir-vista="cortes" title="Cortes y fotos"><i data-lucide="camera" class="ico"></i><span>Cortes y fotos</span></button>
           <button class="lateral-item" data-ir-vista="carga" title="Carga de archivos"><i data-lucide="upload-cloud" class="ico"></i><span>Carga de archivos</span></button>
@@ -41,6 +41,11 @@
           <h2 class="lateral-grupo" id="sec-cobranza"><i data-lucide="hand-coins" class="ico"></i><span>Cobranza</span></h2>
           <button class="lateral-item" data-ir-vista="terrenos" title="Cumplimiento de pago de los terrenos con 50% o más pagado"><i data-lucide="calendar-check" class="ico"></i><span>Cumplimiento</span></button>
           <button class="lateral-item" data-ir-vista="sinid" title="Pagos sin identificar y a quién aplicarlos"><i data-lucide="file-search" class="ico"></i><span>Sin identificar</span></button>
+        </section>
+        <section class="lateral-seccion" aria-labelledby="sec-herramientas">
+          <h2 class="lateral-grupo" id="sec-herramientas"><i data-lucide="wrench" class="ico"></i><span>Herramientas</span></h2>
+          <button class="lateral-item" data-ir-vista="macro" title="Excel crudo del ERP → Hoja1 y tabla dinámica (la macro, sin VBA)"><i data-lucide="wand-2" class="ico"></i><span>Macro ERP</span></button>
+          <button class="lateral-item" data-ir-vista="macrocomer" title="COMER crudo → Editado con Obs CI 1 y Obs CI 2 (paso 1 de la macro, sin VBA)"><i data-lucide="list-checks" class="ico"></i><span>Macro COMER</span></button>
         </section>
       </nav>
       <div class="lateral-pie">
@@ -71,7 +76,9 @@
       <?!= include('html/vistas/carga'); ?>
       <?!= include('html/vistas/terrenos'); ?>
       <?!= include('html/vistas/sinid'); ?>
-      <?!= include('html/vistas/cuentas'); ?>
+      <?!= include('html/vistas/bancos'); ?>
+      <?!= include('html/vistas/macro'); ?>
+      <?!= include('html/vistas/macro-comer'); ?>
       </main>
     </div>
   </div>
@@ -102,7 +109,10 @@
   <?!= include('html/js/conceptos'); ?>
   <?!= include('html/js/vista-terrenos'); ?>
   <?!= include('html/js/vista-sinid'); ?>
-  <?!= include('html/js/vista-cuentas'); ?>
+  <?!= include('html/js/glosario-bancos'); ?>
+  <?!= include('html/js/vista-bancos'); ?>
+  <?!= include('html/js/vista-macro'); ?>
+  <?!= include('html/js/vista-macro-comer'); ?>
   <?!= include('html/js/detalle'); ?>
   <?!= include('html/js/app'); ?>
 </body>

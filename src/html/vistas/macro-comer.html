@@ -1,0 +1,49 @@
+<!--
+  Herramientas · Macro COMER: el paso 1 de la macro (Obs CI 1 y Obs CI 2) sin VBA. Recibe el COMER crudo (hoja «Hoja 1»)
+  y devuelve el mismo libro con la hoja «Resultado» hecha por src/core/MacroComer.js. Todo corre en el navegador.
+-->
+<section class="vista pila" data-vista="macrocomer" hidden>
+  <div class="encabezado-vista">
+    <div>
+      <p>Reemplaza la opción 1 de la macro (Clasificar la tabla NEODATA), con DESARROLLO, GPH y cesiones. El archivo se procesa en esta computadora: no se sube a ningún lado.</p>
+    </div>
+  </div>
+  <div class="rejilla" style="--rejilla-min: 320px">
+    <article class="tarjeta pila pila--s">
+      <h3 class="tarjeta-titulo"><i data-lucide="file-spreadsheet" class="ico"></i> Archivo</h3>
+      <label class="pila pila--s chico"><span><b>1. COMER crudo</b> (con la hoja «Hoja 1» que baja de NEODATA)</span>
+        <input type="file" id="mcm-archivo" accept=".xlsx">
+      </label>
+      <label class="pila pila--s chico"><span><b>2. Mes de trabajo</b>: decide MES VENCIDO, CORRIENTE o ADELANTADO. Revísalo bien: es el error más caro.</span>
+        <input type="month" id="mcm-mes" style="width: 12em">
+      </label>
+      <label class="pila pila--s chico"><span><b>Empresa</b> (si el nombre del archivo no la dice; GPH usa sus propios conceptos en Obs CI 2)</span>
+        <input type="text" id="mcm-rs" maxlength="3" placeholder="CIB" style="width: 6em; text-transform: uppercase">
+      </label>
+      <div class="grupo">
+        <button class="boton boton--acento" id="mcm-procesar" disabled><i data-lucide="wand-2" class="ico"></i> Procesar</button>
+        <a class="boton boton--secundario" id="mcm-bajar" hidden><i data-lucide="download" class="ico"></i> Descargar Excel</a>
+      </div>
+      <p class="chico suave" id="mcm-estado"></p>
+    </article>
+    <article class="tarjeta pila pila--s">
+      <h3 class="tarjeta-titulo"><i data-lucide="info" class="ico"></i> Qué hace</h3>
+      <ul class="chico pila pila--s" style="padding-left: 18px; margin: 0">
+        <li>Arma la hoja <b>Resultado</b> (lo que antes era «Editado») con las mismas columnas que la macro, más <b>DESARROLLO</b> (contrato antes del primer guion).</li>
+        <li><b>Obs CI 1</b> en el mismo orden que la macro: cuenta de orden → OOAM → cesión → identificado del mes → modificación de pagos → traspaso interno → abono a capital → enganche → contado → mes por FechaDocumento. Los bancos de EUA siguen el mismo orden que los de México (ya no llevan «.»).</li>
+        <li><b>Obs CI 2</b>: en GPH el concepto (mantenimiento, multa, tag…); en las demás, el mes de las cesiones de derechos.</li>
+        <li>Agrega <b>Regla CI</b>: qué regla puso cada etiqueta. Sin las correcciones de abajo da lo mismo que dejó CI de julio a noviembre de 2026 (100%); las diferencias son solo esas correcciones.</li>
+        <li>Columna <b>Origen</b>: México o EUA, según el banco.</li>
+      </ul>
+    </article>
+    <article class="tarjeta pila pila--s">
+      <h3 class="tarjeta-titulo"><i data-lucide="git-compare" class="ico"></i> Cambios contra la macro anterior</h3>
+      <p class="chico suave">Errores de la macro vieja que aquí ya van corregidos. Se aplican siempre; la columna «Regla CI» dice cuál usó cada renglón.</p>
+      <ul class="chico pila pila--s" id="mcm-correcciones" style="padding-left: 18px; margin: 0"></ul>
+    </article>
+  </div>
+  <article class="tarjeta" id="mcm-resultado" hidden>
+    <h3 class="tarjeta-titulo"><i data-lucide="table" class="ico"></i> Resultado</h3>
+    <div class="tabla-envoltura"><table class="tabla-reporte" id="mcm-tabla"></table></div>
+  </article>
+</section>

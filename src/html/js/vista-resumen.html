@@ -62,8 +62,8 @@ const VistaResumen = (function () {
 
   // Que el Tablero llene la pantalla sin scroll: reparte el espacio libre entre los renglones de la tabla
   // (ni apretado en pantallas grandes ni con scroll en laptops). Se recalcula al cambiar el tamaño de la ventana.
-  function aire() {
-    const vista = document.querySelector('[data-vista="resumen"]'), cont = document.querySelector('.contenido'), carpeta = $('t-carpeta');
+  function aire() {   // también la usa «Desde el banco», que es la misma pantalla
+    const vista = document.querySelector('.vista[data-vista="resumen"]:not([hidden]), .vista[data-vista="bancos"]:not([hidden])'), cont = document.querySelector('.contenido'), carpeta = vista && vista.querySelector('.carpeta');
     if (!vista || vista.hidden || !cont || !carpeta) return;
     vista.style.setProperty('--tx-aire', '0px');
     const filas = carpeta.querySelectorAll('.tabla-reporte.tx tr').length;
@@ -206,6 +206,6 @@ const VistaResumen = (function () {
 
   function iniciar() {}
 
-  return { pintar, iniciar };
+  return { pintar, iniciar, aire };
 })();
 </script>

@@ -10,7 +10,7 @@ const fs = require('fs');
 const path = require('path');
 
 const RAIZ = path.join(__dirname, '..');
-const PARA_NAVEGADOR = ['Renglones', 'Producto', 'Agrega'];
+const PARA_NAVEGADOR = ['Renglones', 'Producto', 'Agrega', 'Xlsx', 'Extrae', 'Macro', 'XlsxSalida', 'MacroComer', 'Ligas'];
 const DESTINO = path.join(RAIZ, 'src', 'html', 'js', 'nucleo.html');
 
 function generar() {
