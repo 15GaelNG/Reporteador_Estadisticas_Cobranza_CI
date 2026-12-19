@@ -8,7 +8,8 @@
 function exigirAcceso_() {
   var correo = Session.getActiveUser().getEmail();
   var lista = Cache.recordar('usuarios:' + Math.floor(Date.now() / 6e5), function () { return Tablas.leer(Config.id('CONFIG_ID'), 'USUARIOS'); }, 600);
-  if (!lista.length) return { correo: correo, rol: 'admin' }; // sin lista = todo el dominio (el despliegue ya limita al dominio)
+  // sin lista: en pruebas entra todo el dominio; en producción nadie (si la pestaña se borra o se vacía, no se abre sola)
+  if (!lista.length && Config.nombreEntorno()) return { correo: correo, rol: 'admin' };
   var u = lista.filter(function (x) { return String(x.correo).trim().toLowerCase() === String(correo).toLowerCase(); })[0];
   if (!u) throw new Error('Tu cuenta (' + (correo || 'sin correo') + ') no tiene acceso al Reporteador. Pídelo a Control Interno.');
   return { correo: correo, rol: String(u.rol || 'consulta').toLowerCase() };

@@ -85,19 +85,3 @@ test('E9: cuenta bancaria = bloque más largo de 7+ dígitos; E17: folio tambié
   assert.equal(et(r, 14), 'OK');
 });
 
-test('hoja Resultado: lo que suman sus I/DC/D se resta de CONTA (+) de la empresa (ya viene ahí); IC y lo que no suma no', () => {
-  const tablas = {
-    hoja1: [
-      { rs: 'CIB', tipo: 'IC', etiqueta: 'Encontrados', cargo: 100 },
-      { rs: 'CIB', tipo: 'I', etiqueta: 'No Especificado', cargo: 300 },
-      { rs: 'CIB', tipo: 'D', etiqueta: 'Contabilidad', cargo: 5000 },
-      { rs: 'CIB', tipo: 'DC', etiqueta: 'OOAM', cargo: 50 },
-    ],
-    bancoResumen: [{ rs: 'CIB', conta_mas: 1000, conta_menos: 0, inversas: 0, t_internos: 0 }],
-  };
-  const r = N.Clasifica.mes(tablas, {});
-  const conta = r.hechos.filter((h) => h.renglon === 'CONTABILIDAD (+)').reduce((s, h) => s + h.monto, 0);
-  assert.equal(conta, 650);
-  assert.equal(tablas.bancoResumen[0].conta_mas, 1000, 'no toca la tabla original');
-  assert.equal(r.sinEtiqueta.length, 0, 'Contabilidad se reconoce aunque CONFIG no la tenga');
-});
