@@ -409,6 +409,16 @@ var Bancos = (function () {
     var sinPesos = (R || []).filter(function (r) { return r.usd && !r.a && !r.e; }).length;
     if (sinPesos) avisos.push(sinPesos + (sinPesos === 1 ? ' depósito' : ' depósitos') + ' en dólares sin su importe en pesos en el libro');
     var resto = res.ingreso - suma(partes, function (p) { return p.monto; });
+    // el libro ya avisa qué le falta detallar («Pendientes 800»): es un pago sin identificar, no un descuadre
+    var pend = resto > 0 && quedan ? R.filter(function (r) { return r.pendiente; }) : [];
+    if (pend.length && suma(pend, function (r) { return r.pendiente; }) === resto) {
+      pend.forEach(function (r) {
+        agregar(SIN, 'Pendiente de detallar', r.pendiente, 'Pendiente de detallar', '', 'concepto');
+        filas.push({ respaldo: '', esquema: '', fila: r.fila, fecha: r.fecha, lote: '', concepto: 'Pendiente de detallar', producto: SIN, tipo: '', via: 'concepto', monto: r.pendiente });
+      });
+      avisos.push('Administración anotó que le falta detallar parte de un depósito (renglón ' + pend.map(function (r) { return r.fila; }).join(', ') + ')');
+      resto = 0;
+    }
     if (resto) {
       agregar(SIN, 'Diferencia entre el banco y el libro', resto, quedan ? 'Diferencia entre el banco y el libro' : 'Solo se conoce el total');
       if (quedan) avisos.push('El banco y el libro difieren');

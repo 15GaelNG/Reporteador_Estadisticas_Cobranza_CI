@@ -221,3 +221,11 @@ test('traspaso repartido sin fecha ni descripción: sale completo y el total no 
   igual(a.partes.map((p) => [p.producto, p.monto]), [['LOTES', 10000], ['OOAM', 1000]]);
   assert.strictEqual(b.ingreso, 11000); assert.strictEqual(total(b), 11000); assert.strictEqual(b.resto, -9900);
 });
+
+test('«Pendientes N» en el libro: explica la diferencia exacta como pago sin identificar; si no es exacta, sigue a la vista', () => {
+  const con = (pendiente) => B.cuenta({ rs: 'AAA', libro: 'X' }, { movs: [mov(1, 100, 0, 'terminal')], reglas: REGLAS, renglones: [ren(4, 0, '', 'PENDIENTE', 'terminal', { pendiente }), ren(5, 70, 'INGRESOS LOTES')] });
+  const a = con(3000), b = con(2000);
+  assert.strictEqual(a.ingreso, 10000); assert.strictEqual(total(a), 10000); assert.strictEqual(a.resto, 0);
+  assert.ok(a.partes.some((p) => p.producto === B.SIN && p.motivo === 'Pendiente de detallar' && p.monto === 3000));
+  assert.strictEqual(total(b), 10000); assert.strictEqual(b.resto, 3000);
+});

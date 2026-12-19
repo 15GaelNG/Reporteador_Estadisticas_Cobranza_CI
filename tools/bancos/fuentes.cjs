@@ -92,6 +92,11 @@ function copiaLibros(raiz, fecha) {
 
 const COLS = { fecha: /^FECHA$/, lote: /^LOTE$/, concepto: /^CONCEPTO$/, a: /^INGRESOS$/, e: /^EGRESOS$/, ic: /^POLIZA IC$/, desc: /^DESCRIPCION$/, usd: /^IMPORTE USD$/, tc: /^TIPO DE CAMBIO$/ };
 /** Renglones de la pestaña del mes de un libro. El mes lo da la PESTAÑA, no la fecha del renglón. */
+/** Nota «Pendientes 123.45» que Administración deja junto a un depósito que no terminó de detallar (en centavos). */
+function pendiente(N, celdas) {
+  for (const c of celdas) { const m = /^\s*PENDIENTES?\s*:?\s*\$?\s*([\d,]+(?:\.\d+)?)\s*$/i.exec(typeof c === 'string' ? c : ''); if (m) return N.Bancos.cent(Number(m[1].replace(/,/g, ''))); }
+  return 0;
+}
 function libro(N, archivo, mes) {
   const abr = MES[Number(mes.slice(5)) - 1];
   return conLector(archivo, (L) => {
@@ -109,7 +114,7 @@ function libro(N, archivo, mes) {
       const f = v[i] || [], a = g(f, 'a'), e = g(f, 'e'), usd = g(f, 'usd');
       if (typeof a !== 'number' && typeof e !== 'number' && !(typeof usd === 'number' && usd > 0)) continue;
       out.push({ fila: i + 1, fecha: g(f, 'fecha'), lote: texto(g(f, 'lote')), concepto: texto(g(f, 'concepto')), desc: texto(g(f, 'desc')),
-        ic: texto(g(f, 'ic')).replace(/\D/g, ''), a: typeof a === 'number' ? N.Bancos.cent(a) : 0, e: typeof e === 'number' ? N.Bancos.cent(Math.abs(e)) : 0, usd: typeof usd === 'number' ? N.Bancos.cent(usd) : 0, tc: typeof g(f, 'tc') === 'number' ? g(f, 'tc') : 0 });
+        pendiente: pendiente(N, f), ic: texto(g(f, 'ic')).replace(/\D/g, ''), a: typeof a === 'number' ? N.Bancos.cent(a) : 0, e: typeof e === 'number' ? N.Bancos.cent(Math.abs(e)) : 0, usd: typeof usd === 'number' ? N.Bancos.cent(usd) : 0, tc: typeof g(f, 'tc') === 'number' ? g(f, 'tc') : 0 });
     }
     return { pestaña: h.nombre, renglones: out };
   });
