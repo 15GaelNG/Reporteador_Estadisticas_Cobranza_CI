@@ -99,6 +99,21 @@ function calcular(mes, opciones) {
       partes: r.partes.map((p) => COLS_PARTE.map((k) => (DINERO.includes(k) ? pesos(p[k]) : p[k]))), avisos: r.avisos });
     detalle[c.id] = r.filas.sort((a, b) => b.monto - a.monto).map((f) => COLS_FILA.map((k) => (k === 'monto' ? pesos(f[k]) : f[k])));
   }
+  // Lo que CI decidió contar aunque el motor lo quite como traspaso propio (catálogo): va a «NO ES VENTA» de su cuenta
+  // y también a la cifra de Administración, así que no abre diferencia. Su renglón del libro tiene que seguir ahí.
+  const agregadas = [];
+  for (const e of (cat.agregadosPorCI || []).filter((x) => x.mes === mes)) {
+    const c = cuentas.find((x) => x.id === e.cuenta), m = B.cent(e.monto), r = (libros[e.cuenta] || []).find((x) => x.fila === e.filaLibro);
+    // el renglón puede traer unos pesos menos (la comisión del banco que lo regresó): hasta $10
+    if (!c || !r || m <= 0 || r.a + 1000 < m) { avisos.push('Catálogo: lo agregado por CI en ' + e.cuenta + ' ya no encuentra su renglón del libro'); continue; }
+    const parte = { producto: B.NOVENTA, concepto: e.concepto, via: 'concepto', motivo: '', monto: pesos(m), n: 1, respaldo: 'libro' };
+    c.partes.push(COLS_PARTE.map((k) => (k in parte ? parte[k] : DINERO.includes(k) ? 0 : '')));
+    const fila = { fila: r.fila, fecha: r.fecha, concepto: e.concepto, producto: B.NOVENTA, via: 'concepto', monto: pesos(m), respaldo: 'libro' };
+    (detalle[c.id] = detalle[c.id] || []).push(COLS_FILA.map((k) => (k in fila ? fila[k] : '')));
+    c.ingreso = pesos(Math.round(c.ingreso * 100) + m);
+    if (c.meta !== null) c.meta = pesos(Math.round(c.meta * 100) + m);
+    agregadas.push({ cuenta: c.id, nombre: c.rs + ' · ' + c.nombre, concepto: e.concepto, monto: pesos(m) });
+  }
   // Pagos que Administración no sumó en su cifra (catálogo): explican la diferencia de su cuenta solo si caben en ella
   // Si Administración ya confirmó el error, se suma a su cifra (deja de ser diferencia); si no, solo se explica.
   const explicadas = [], corregidas = [];
@@ -111,7 +126,7 @@ function calcular(mes, opciones) {
   const t = (f) => pesos(cuentas.reduce((s, c) => s + Math.round(f(c) * 100), 0));
   return {
     artefacto: { esquema: 1, mes, generado: new Date().toISOString(), copiaLibros: copia.dia, estados: Object.keys(est.rutas).sort(), comer: !!actual, comerAnterior: !!previo, reestructura: crm ? crm.dia : null,
-      total: t((c) => c.ingreso), meta: metas ? t((c) => c.meta || 0) : null, liga: liga.cuenta, reglas: tipos.resumen, colsParte: COLS_PARTE, cuentas, despues, explicadas, corregidas, avisos },
+      total: t((c) => c.ingreso), meta: metas ? t((c) => c.meta || 0) : null, liga: liga.cuenta, reglas: tipos.resumen, colsParte: COLS_PARTE, cuentas, despues, explicadas, corregidas, agregadas, avisos },
     detalle: { esquema: 1, mes, cols: COLS_FILA, grupos: detalle },
   };
 
