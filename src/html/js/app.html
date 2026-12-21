@@ -118,7 +118,7 @@ const App = (function () {
     window.addEventListener('hashchange', () => { const u = Estado.leerUrl(); if (VISTAS[u.vista] && u.vista !== Estado.leer().vista) Estado.cambiar({ vista: u.vista }); });
 
     const url = Estado.leerUrl();
-    Estado.cambiar({ vista: VISTAS[url.vista] ? url.vista : 'resumen', producto: url.producto, rs: url.rs });
+    Estado.cambiar({ vista: VISTAS[url.vista] ? url.vista : 'bancos', producto: url.producto, rs: url.rs });
     try {
       const inicio = await Servidor.llamar('apiInicio');
       Estado.cambiar({ inicio });
