@@ -102,7 +102,11 @@ const VistaBancos = (function () {
       grupo('Por clasificar', A.clasificar, admon.filter(sinProducto), motivo), grupo('Predial y trámites', A.tramites, aparte, (p) => APARTE[p.producto])].filter((x) => x.sub.length) : [];
     const listaOtros = [grupo('De qué es', A.compone, otros, (p) => (p.motivo === 'Contabilidad' ? 'Contabilidad' : p.concepto)), grupo('Ajustes', A.ajustes, ajustes, (p) => p.concepto)].filter((x) => x.sub.length);
     const neto = suma(d.partes, monto), C = d.D.cuentas.filter((c) => d.rs === 'TODAS' || c.rs === d.rs);
-    const difs = todos && d.D.meta !== null ? C.map((c) => ({ nombre: c.rs + ' · ' + c.nombre, valor: suma([c.ingreso, -(c.meta || 0)], (x) => x) })).filter((x) => !cero(x.valor)).sort((a, b) => b.valor - a.valor) : null;
+    const difs = todos && d.D.meta !== null ? C.map((c) => ({ nombre: c.rs + ' · ' + c.nombre, valor: suma([c.ingreso, -(c.meta || 0)], (x) => x) })).filter((x) => !cero(x.valor)) : null;
+    // lo que la cifra total de Administración trae sin cuenta: solo se ve con todas las empresas
+    const sinCta = d.rs === 'TODAS' && difs && d.D.metaSinCuenta ? d.D.metaSinCuenta : 0;
+    if (sinCta) difs.push({ nombre: 'Cifra de Admon sin cuenta', explica: A.sinCuenta, valor: -sinCta });
+    if (difs) difs.sort((a, b) => b.valor - a.valor);
     // hasta 5 centavos por cuenta es redondeo de dólares a pesos: no es una diferencia; si hay otras, va junto en un renglón
     const reales = difs && difs.filter((x) => Math.abs(x.valor) > REDONDEO + 0.001), cent = difs ? suma(difs.filter((x) => !reales.includes(x)), (x) => x.valor) : 0;
     const despues = todos ? agrupar((d.D.despues || []).filter((x) => d.rs === 'TODAS' || x.de === d.rs || x.a === d.rs), (x) => 'De ' + x.de + ' a ' + x.a) : [];
@@ -115,7 +119,7 @@ const VistaBancos = (function () {
     };
     // la diferencia se muestra aunque sea solo redondeo, para que se vea a cuánto quedó
     const hayDif = difs && difs.length;
-    const listaNeto = difs && (hayDif || despues.length) ? [{ nombre: 'Administración', explica: A.meta, valor: suma(C, (c) => c.meta) }]
+    const listaNeto = difs && (hayDif || despues.length) ? [{ nombre: 'Administración', explica: A.meta, valor: suma(C, (c) => c.meta) + sinCta }]
       .concat(hayDif ? { nombre: 'Diferencia', explica: A.diferencia, valor: suma(difs, (x) => x.valor), sub: reales.length ? porMotivo(reales, cent) : [{ nombre: 'Redondeo', valor: cent }] } : [])
       .concat(despues.length ? { nombre: 'Tras el cierre', explica: A.despues, valor: suma(despues, (x) => x.valor), sub: despues } : []) : null;
     $('b-kpis').innerHTML =
