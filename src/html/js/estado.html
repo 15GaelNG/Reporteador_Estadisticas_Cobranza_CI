@@ -4,7 +4,7 @@
 // para poder mandar un enlace a una vista exacta.
 const Estado = (function () {
   const datos = {
-    vista: 'resumen',
+    vista: 'bancos',
     corteId: '',
     producto: 'TODOS',
     rs: 'TODAS',
@@ -33,7 +33,7 @@ const Estado = (function () {
   function leerUrl() {
     const [vista, q] = location.hash.replace(/^#/, '').split('?');
     const p = new URLSearchParams(q || '');
-    return { vista: vista || 'resumen', corteId: p.get('corte') || '', producto: p.get('producto') || 'TODOS', rs: p.get('rs') || 'TODAS' };
+    return { vista: vista || 'bancos', corteId: p.get('corte') || '', producto: p.get('producto') || 'TODOS', rs: p.get('rs') || 'TODAS' };
   }
 
   // Hechos en objetos (el servidor los manda compactos, en arreglos)
