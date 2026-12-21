@@ -99,10 +99,19 @@ function calcular(mes, opciones) {
       partes: r.partes.map((p) => COLS_PARTE.map((k) => (DINERO.includes(k) ? pesos(p[k]) : p[k]))), avisos: r.avisos });
     detalle[c.id] = r.filas.sort((a, b) => b.monto - a.monto).map((f) => COLS_FILA.map((k) => (k === 'monto' ? pesos(f[k]) : f[k])));
   }
+  // Pagos que Administración no sumó en su cifra (catálogo): explican la diferencia de su cuenta solo si caben en ella
+  // Si Administración ya confirmó el error, se suma a su cifra (deja de ser diferencia); si no, solo se explica.
+  const explicadas = [], corregidas = [];
+  for (const e of (cat.noSumadoPorAdmon || []).filter((x) => x.mes === mes)) {
+    const c = cuentas.find((x) => x.id === e.cuenta), dif = c && c.meta !== null ? Math.round(c.ingreso * 100) - Math.round(c.meta * 100) : null, m = B.cent(e.monto);
+    if (dif !== null && m > 0 && m <= dif + 5 && e.confirmado) { corregidas.push({ cuenta: c.id, nombre: c.rs + ' · ' + c.nombre, monto: pesos(m), antes: c.meta }); c.meta = pesos(Math.round(c.meta * 100) + m); }
+    else if (dif !== null && m > 0 && m <= dif + 5) explicadas.push({ cuenta: c.id, nombre: c.rs + ' · ' + c.nombre, monto: pesos(m) });
+    else avisos.push('Catálogo: el pago no sumado por Administración en ' + e.cuenta + ' ya no explica su diferencia');
+  }
   const t = (f) => pesos(cuentas.reduce((s, c) => s + Math.round(f(c) * 100), 0));
   return {
     artefacto: { esquema: 1, mes, generado: new Date().toISOString(), copiaLibros: copia.dia, estados: Object.keys(est.rutas).sort(), comer: !!actual, comerAnterior: !!previo, reestructura: crm ? crm.dia : null,
-      total: t((c) => c.ingreso), meta: metas ? t((c) => c.meta || 0) : null, liga: liga.cuenta, reglas: tipos.resumen, colsParte: COLS_PARTE, cuentas, despues, avisos },
+      total: t((c) => c.ingreso), meta: metas ? t((c) => c.meta || 0) : null, liga: liga.cuenta, reglas: tipos.resumen, colsParte: COLS_PARTE, cuentas, despues, explicadas, corregidas, avisos },
     detalle: { esquema: 1, mes, cols: COLS_FILA, grupos: detalle },
   };
 
