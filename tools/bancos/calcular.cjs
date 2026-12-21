@@ -114,6 +114,13 @@ function calcular(mes, opciones) {
     if (c.meta !== null) c.meta = pesos(Math.round(c.meta * 100) + m);
     agregadas.push({ cuenta: c.id, nombre: c.rs + ' · ' + c.nombre, concepto: e.concepto, monto: pesos(m) });
   }
+  // Cuentas que Administración suma en su hoja de egresos pero que no tienen libro ni estado de cuenta (catálogo):
+  // entran con lo que ella marcó, como «NO ES VENTA», y su cifra es la misma
+  for (const e of (cat.cuentasSoloAdmon || []).filter((x) => x.mes === mes)) {
+    const m = B.cent(e.monto), parte = { producto: B.NOVENTA, concepto: e.concepto, via: 'cuenta', motivo: '', monto: pesos(m), n: e.n || 1, respaldo: 'libro' };
+    cuentas.push({ id: e.id, orden: 9999, nombre: e.nombre, rs: e.rs, nivel: 'cifra', abonos: pesos(m), ingreso: pesos(m), resto: 0, meta: metas ? pesos(m) : null, quitado: {},
+      partes: [COLS_PARTE.map((k) => (k in parte ? parte[k] : DINERO.includes(k) ? 0 : ''))], avisos: [] });
+  }
   // Pagos que Administración no sumó en su cifra (catálogo): explican la diferencia de su cuenta solo si caben en ella
   // Si Administración ya confirmó el error, se suma a su cifra (deja de ser diferencia); si no, solo se explica.
   const explicadas = [], corregidas = [];
@@ -124,9 +131,12 @@ function calcular(mes, opciones) {
     else avisos.push('Catálogo: el pago no sumado por Administración en ' + e.cuenta + ' ya no explica su diferencia');
   }
   const t = (f) => pesos(cuentas.reduce((s, c) => s + Math.round(f(c) * 100), 0));
+  // Cifra total que dio Administración (catálogo): lo que no se reparte en sus cuentas queda «sin cuenta», a la vista
+  const metaCtas = metas ? t((c) => c.meta || 0) : null, metaTotal = (cat.metaTotal || {})[mes];
+  const metaSinCuenta = metaTotal !== undefined && metaCtas !== null ? pesos(B.cent(metaTotal) - Math.round(metaCtas * 100)) : 0;
   return {
     artefacto: { esquema: 1, mes, generado: new Date().toISOString(), copiaLibros: copia.dia, estados: Object.keys(est.rutas).sort(), comer: !!actual, comerAnterior: !!previo, reestructura: crm ? crm.dia : null,
-      total: t((c) => c.ingreso), meta: metas ? t((c) => c.meta || 0) : null, liga: liga.cuenta, reglas: tipos.resumen, colsParte: COLS_PARTE, cuentas, despues, explicadas, corregidas, agregadas, avisos },
+      total: t((c) => c.ingreso), meta: metaTotal !== undefined && metaCtas !== null ? pesos(B.cent(metaTotal)) : metaCtas, metaSinCuenta, liga: liga.cuenta, reglas: tipos.resumen, colsParte: COLS_PARTE, cuentas, despues, explicadas, corregidas, agregadas, avisos },
     detalle: { esquema: 1, mes, cols: COLS_FILA, grupos: detalle },
   };
 
