@@ -89,7 +89,7 @@ const TablaCifras = (function () {
   function lista(items, formato) {
     const cifra = (v) => (Math.abs(v) < 0.005 ? '—' : formato(v));
     const fila = (x, cls) => '<span class="' + cls + '"><span>' + (cls === 't-kpi-lista-fila' ? Ayuda.html(x.nombre, x.explica) : esc(x.nombre)) + '</span><b class="num">' + cifra(x.valor) + '</b></span>';
-    const niveles = (xs, n) => xs.map((s) => fila(s, 't-pop-fila t-pop-n' + n) + (s.sub && s.sub.length ? niveles(s.sub, n + 1) : '')).join('');
+    const niveles = (xs, n) => xs.map((s) => fila(s, 't-pop-fila t-pop-n' + n) + (s.explica ? '<span class="t-pop-texto t-pop-n' + n + '">' + esc(s.explica) + '</span>' : '') + (s.sub && s.sub.length ? niveles(s.sub, n + 1) : '')).join('');
     return '<span class="t-kpi-lista">' + items.map((x) => {
       if (!(x.sub && x.sub.length)) return fila(x, 't-kpi-lista-fila');
       const id = 'tpop-' + (++popId);

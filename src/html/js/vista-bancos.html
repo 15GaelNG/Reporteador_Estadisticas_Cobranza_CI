@@ -106,8 +106,17 @@ const VistaBancos = (function () {
     // hasta 5 centavos por cuenta es redondeo de dólares a pesos: no es una diferencia; si hay otras, va junto en un renglón
     const reales = difs && difs.filter((x) => Math.abs(x.valor) > REDONDEO + 0.001), cent = difs ? suma(difs.filter((x) => !reales.includes(x)), (x) => x.valor) : 0;
     const despues = todos ? agrupar((d.D.despues || []).filter((x) => d.rs === 'TODAS' || x.de === d.rs || x.a === d.rs), (x) => 'De ' + x.de + ' a ' + x.a) : [];
-    const listaNeto = difs && (reales.length || despues.length) ? [{ nombre: 'Administración', explica: A.meta, valor: suma(C, (c) => c.meta) }]
-      .concat(reales.length ? { nombre: 'Diferencia', explica: A.diferencia, valor: suma(difs, (x) => x.valor), sub: reales.concat(cero(cent) ? [] : { nombre: 'Redondeo', valor: cent }) } : [])
+    // cada diferencia con su motivo (si se sabe), el redondeo y lo que quede sin explicar
+    const porMotivo = (rs, cent) => {
+      const ex = (d.D.explicadas || []).filter((e) => rs.some((x) => x.nombre === e.nombre)), deEx = (x) => ex.some((e) => e.nombre === x.nombre);
+      const otras = rs.filter((x) => !deEx(x)), redondeo = cent + suma(rs.filter(deEx), (x) => x.valor) - suma(ex, (e) => e.monto);
+      return ex.map((e) => ({ nombre: 'Admon no lo sumó', explica: A.noSumado, valor: e.monto, sub: [{ nombre: e.nombre, valor: e.monto }] }))
+        .concat(otras, cero(redondeo) ? [] : { nombre: 'Redondeo', valor: redondeo }, ex.length ? { nombre: 'Sin explicar', explica: A.sinExplicar, valor: suma(otras, (x) => x.valor) } : []);
+    };
+    // la diferencia se muestra aunque sea solo redondeo, para que se vea a cuánto quedó
+    const hayDif = difs && difs.length;
+    const listaNeto = difs && (hayDif || despues.length) ? [{ nombre: 'Administración', explica: A.meta, valor: suma(C, (c) => c.meta) }]
+      .concat(hayDif ? { nombre: 'Diferencia', explica: A.diferencia, valor: suma(difs, (x) => x.valor), sub: reales.length ? porMotivo(reales, cent) : [{ nombre: 'Redondeo', valor: cent }] } : [])
       .concat(despues.length ? { nombre: 'Tras el cierre', explica: A.despues, valor: suma(despues, (x) => x.valor), sub: despues } : []) : null;
     $('b-kpis').innerHTML =
       tarjeta('clientes', '', 'Ingresos Clientes Neodata', suma(neo, monto), 'Con su pago en Neodata', A.neodata) +
