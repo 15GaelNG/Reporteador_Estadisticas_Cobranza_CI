@@ -89,5 +89,19 @@
   .entrada-dialogo h3 { margin: 0; font-size: var(--texto-l); }
   .entrada-dialogo-texto { margin: 0; font-size: var(--texto-xs); color: var(--color-texto-suave); }
   .entrada-dialogo-botones { justify-content: flex-end; }
+
+  /* ---------- Usuarios y permisos ---------- */
+  .tabla-scroll { overflow-x: auto; }
+  .usu-dialogo { width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 48px); overflow: auto; }
+  .usu-casilla { display: inline-flex; align-items: center; gap: 6px; font-size: var(--texto-s); color: var(--color-texto); font-weight: 500; }
+  .usu-casillas { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+  .usu-exc { flex-wrap: nowrap; }
+  .usu-exc select, .usu-exc input { min-height: 34px; border: 1px solid var(--color-borde-fuerte); border-radius: var(--radio-m); background: var(--color-superficie); padding: 0 8px; font-size: var(--texto-xs); min-width: 0; }
+  .usu-exc .usu-exc-permiso { flex: 2; } .usu-exc .usu-exc-nota { flex: 1; }
+  .usu-matriz th, .usu-matriz td { text-align: center; }
+  .usu-matriz th:first-child, .usu-matriz td:first-child { text-align: left; min-width: 240px; }
+  .usu-bitacora td { white-space: normal; text-align: left; max-width: 340px; font-size: var(--texto-xs); }
+  .usu-bitacora th { text-align: left; }
+  #usu-rol-nuevo { min-height: 36px; border: 1px solid var(--color-borde-fuerte); border-radius: var(--radio-m); padding: 0 10px; background: var(--color-superficie); }
 }
 </style>

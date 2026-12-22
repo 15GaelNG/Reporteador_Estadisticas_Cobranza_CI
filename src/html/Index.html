@@ -7,13 +7,13 @@
   <title>Control Interno · Ciudad Maderas</title>
   <script src="https://unpkg.com/lucide@0.513.0/dist/umd/lucide.min.js"></script>
   <script>try { var t = localStorage.getItem("rep-tema"); document.documentElement.setAttribute("data-theme", t ? t : (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")); } catch (e) {}</script>
-  <?!= include('html/estilos/tokens'); ?>
-  <?!= include('html/estilos/base'); ?>
-  <?!= include('html/estilos/componentes'); ?>
-  <?!= include('html/estilos/utilidades'); ?>
-  <?!= include('html/estilos/vistas'); ?>
-  <?!= include('html/estilos/tablero'); ?>
-  <?!= include('html/estilos/entrada'); ?>
+  <?!= include_('html/estilos/tokens'); ?>
+  <?!= include_('html/estilos/base'); ?>
+  <?!= include_('html/estilos/componentes'); ?>
+  <?!= include_('html/estilos/utilidades'); ?>
+  <?!= include_('html/estilos/vistas'); ?>
+  <?!= include_('html/estilos/tablero'); ?>
+  <?!= include_('html/estilos/entrada'); ?>
 </head>
 <body>
   <div id="app">
@@ -48,6 +48,10 @@
           <button class="lateral-item" data-ir-vista="macro" title="Excel crudo del ERP → Hoja1 y tabla dinámica (la macro, sin VBA)"><i data-lucide="wand-2" class="ico"></i><span>Macro ERP</span></button>
           <button class="lateral-item" data-ir-vista="macrocomer" title="COMER crudo → Editado con Obs CI 1 y Obs CI 2 (paso 1 de la macro, sin VBA)"><i data-lucide="list-checks" class="ico"></i><span>Macro COMER</span></button>
         </section>
+        <section class="lateral-seccion" aria-labelledby="sec-admin">
+          <h2 class="lateral-grupo" id="sec-admin"><i data-lucide="shield" class="ico"></i><span>Administración</span></h2>
+          <button class="lateral-item" data-ir-vista="usuarios" title="Quién entra, con qué rol y de qué empresas"><i data-lucide="users-round" class="ico"></i><span>Usuarios y permisos</span></button>
+        </section>
       </nav>
       <div class="lateral-pie">
         <button class="lateral-item" role="switch" id="btn-tema" aria-checked="false" title="Tema oscuro"><i data-lucide="moon" class="ico"></i><span>Tema oscuro</span><span class="interruptor" aria-hidden="true"></span></button>
@@ -73,15 +77,16 @@
       </header>
 
       <main class="contenido" id="contenido">
-      <?!= include('html/vistas/resumen'); ?>
-      <?!= include('html/vistas/producto'); ?>
-      <?!= include('html/vistas/cortes'); ?>
-      <?!= include('html/vistas/carga'); ?>
-      <?!= include('html/vistas/terrenos'); ?>
-      <?!= include('html/vistas/sinid'); ?>
-      <?!= include('html/vistas/bancos'); ?>
-      <?!= include('html/vistas/macro'); ?>
-      <?!= include('html/vistas/macro-comer'); ?>
+      <?!= include_('html/vistas/resumen'); ?>
+      <?!= include_('html/vistas/producto'); ?>
+      <?!= include_('html/vistas/cortes'); ?>
+      <?!= include_('html/vistas/carga'); ?>
+      <?!= include_('html/vistas/terrenos'); ?>
+      <?!= include_('html/vistas/sinid'); ?>
+      <?!= include_('html/vistas/bancos'); ?>
+      <?!= include_('html/vistas/macro'); ?>
+      <?!= include_('html/vistas/macro-comer'); ?>
+      <?!= include_('html/vistas/usuarios'); ?>
       </main>
     </div>
   </div>
@@ -94,31 +99,32 @@
     <div class="cajon-cuerpo" id="cajon-cuerpo"></div>
   </aside>
   <div class="cajon-fondo" id="cajon-fondo"></div>
-  <?!= include('html/vistas/entrada'); ?>
+  <?!= include_('html/vistas/entrada'); ?>
   <div class="avisos-flotantes" id="avisos" role="status" aria-live="polite"></div>
 
-  <?!= include('html/js/nucleo'); ?>
-  <?!= include('html/js/formato'); ?>
+  <?!= include_('html/js/nucleo'); ?>
+  <?!= include_('html/js/formato'); ?>
   <script>window.__ARRANQUE__ = <?!= arranque ?>;</script>
-  <?!= include('html/js/servidor'); ?>
-  <?!= include('html/js/estado'); ?>
-  <?!= include('html/js/componentes'); ?>
-  <?!= include('html/js/tabla-cifras'); ?>
-  <?!= include('html/js/tabla'); ?>
-  <?!= include('html/js/vista-resumen'); ?>
-  <?!= include('html/js/vista-producto'); ?>
-  <?!= include('html/js/vista-cortes'); ?>
-  <?!= include('html/js/vista-carga'); ?>
-  <?!= include('html/js/cobranza-datos'); ?>
-  <?!= include('html/js/conceptos'); ?>
-  <?!= include('html/js/vista-terrenos'); ?>
-  <?!= include('html/js/vista-sinid'); ?>
-  <?!= include('html/js/glosario-bancos'); ?>
-  <?!= include('html/js/vista-bancos'); ?>
-  <?!= include('html/js/vista-macro'); ?>
-  <?!= include('html/js/vista-macro-comer'); ?>
-  <?!= include('html/js/detalle'); ?>
-  <?!= include('html/js/entrada'); ?>
-  <?!= include('html/js/app'); ?>
+  <?!= include_('html/js/servidor'); ?>
+  <?!= include_('html/js/estado'); ?>
+  <?!= include_('html/js/componentes'); ?>
+  <?!= include_('html/js/tabla-cifras'); ?>
+  <?!= include_('html/js/tabla'); ?>
+  <?!= include_('html/js/vista-resumen'); ?>
+  <?!= include_('html/js/vista-producto'); ?>
+  <?!= include_('html/js/vista-cortes'); ?>
+  <?!= include_('html/js/vista-carga'); ?>
+  <?!= include_('html/js/cobranza-datos'); ?>
+  <?!= include_('html/js/conceptos'); ?>
+  <?!= include_('html/js/vista-terrenos'); ?>
+  <?!= include_('html/js/vista-sinid'); ?>
+  <?!= include_('html/js/glosario-bancos'); ?>
+  <?!= include_('html/js/vista-bancos'); ?>
+  <?!= include_('html/js/vista-macro'); ?>
+  <?!= include_('html/js/vista-macro-comer'); ?>
+  <?!= include_('html/js/vista-usuarios'); ?>
+  <?!= include_('html/js/detalle'); ?>
+  <?!= include_('html/js/entrada'); ?>
+  <?!= include_('html/js/app'); ?>
 </body>
 </html>

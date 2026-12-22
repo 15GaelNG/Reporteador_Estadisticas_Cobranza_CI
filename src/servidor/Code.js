@@ -15,6 +15,6 @@ function doGet() {
 }
 
 /** Incluye otro archivo .html dentro de la plantilla (scriptlet de impresión forzada). */
-function include(nombre) {
+function include_(nombre) {
   return HtmlService.createHtmlOutputFromFile(nombre).getContent();
 }
