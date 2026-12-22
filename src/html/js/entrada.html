@@ -44,7 +44,7 @@ const Entrada = (function () {
   /** Arranca: con sesión guardada (o en la vista previa) carga de una vez; sin ella, la pantalla de entrada. */
   function iniciar(fnCargar) {
     cargar = fnCargar;
-    Servidor.alVencer((motivo) => mostrar(motivo));
+    Servidor.alVencer((motivo) => automatica(motivo));
     $('entrada-google').addEventListener('click', () => intentar(Servidor.llamar('apiEntrarGoogle')));
     $('entrada-form').addEventListener('submit', (e) => {
       e.preventDefault();
@@ -64,7 +64,12 @@ const Entrada = (function () {
     $('btn-clave').addEventListener('click', abrirClave);
     $('clave-cancelar').addEventListener('click', () => $('clave-dialogo').close());
     $('clave-form').addEventListener('submit', guardarClave);
-    if (window.VistaPrevia || Servidor.token()) cargar(); else mostrar('');
+    if (window.VistaPrevia || Servidor.token()) cargar(); else automatica('');
+  }
+
+  /** Entra solo con la cuenta de Google con que se abrió la página (sin pantalla); si no se puede, muestra la entrada con el motivo. */
+  function automatica(motivo) {
+    Servidor.llamar('apiEntrarGoogle').then(entro).catch((e) => { mostrar(motivo); aviso('entrada-error', e.message); });
   }
 
   function salir() {

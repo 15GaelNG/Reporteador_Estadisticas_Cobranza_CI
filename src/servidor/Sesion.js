@@ -15,6 +15,9 @@ var Sesion = (function () {
   var INACTIVIDAD_MIN = 120, DURACION_H = 12, RENOVAR_MIN = 5;
   var MAX_FALLOS = 5, SEG_BLOQUEO = 15 * 60, ITERACIONES = 3000, MINIMO = 8;
   var PREFIJO_COPIA = 'sesion_copia_';
+  // ABIERTO (por ahora, pedido del usuario 22-dic-2026): cualquier cuenta @ciudadmaderas.com entra sin estar en USUARIOS,
+  // con el rol «banco» (solo «Desde el banco»). Quien sí está en la lista conserva su rol. false = como antes.
+  var ABIERTO = true, DOMINIO = /^[^@\s]+@ciudadmaderas\.com$/i;
 
   var cache = function () { return CacheService.getScriptCache(); };
   var props = function () { return PropertiesService.getScriptProperties(); };
@@ -30,7 +33,9 @@ var Sesion = (function () {
     var L = lista(), c = limpio(correo);
     if (!c) return null;
     if (!L.length) return Config.nombreEntorno() ? { correo: c, rol: 'admin', nota: '', clave: '' } : null;
-    return L.filter(function (x) { return limpio(x.correo) === c; })[0] || null;
+    var u = L.filter(function (x) { return limpio(x.correo) === c; })[0] || null;
+    if (u) return u;
+    return ABIERTO && DOMINIO.test(c) ? { correo: c, rol: 'banco', nota: '', clave: '' } : null;
   }
   function publico(u) { return { correo: limpio(u.correo), nombre: String(u.nota || '').trim() || limpio(u.correo), rol: String(u.rol || 'consulta').toLowerCase() }; }
 
