@@ -16,6 +16,10 @@
   <?!= include('html/estilos/entrada'); ?>
 </head>
 <body>
+  <!-- Cargando: tapa la pantalla desde que abre hasta que «Desde el banco» tiene sus datos (CargaGlobal en js/app.html) -->
+  <div class="carga-global" id="carga-global" role="status" aria-live="polite">
+    <div class="carga-global-caja"><span class="carga-global-giro"></span><b>Cargando información…</b><small id="carga-global-nota">Entrando con tu cuenta de Google</small></div>
+  </div>
   <div id="app">
     <!-- Cajón de secciones: Ingresos · Egresos · Cobranza. En escritorio fijo (se recoge a íconos); en celular se abre encima. -->
     <aside class="lateral" id="lateral" aria-label="Secciones">
@@ -52,7 +56,7 @@
       <div class="lateral-pie">
         <button class="lateral-item" role="switch" id="btn-tema" aria-checked="false" title="Tema oscuro"><i data-lucide="moon" class="ico"></i><span>Tema oscuro</span><span class="interruptor" aria-hidden="true"></span></button>
         <button class="lateral-item" id="btn-clave" title="Crear o cambiar tu contraseña"><i data-lucide="key-round" class="ico"></i><span>Mi contraseña</span></button>
-        <button class="lateral-item" id="btn-salir" title="Cerrar sesión"><i data-lucide="log-out" class="ico"></i><span>Cerrar sesión</span></button>
+        <button class="lateral-item" id="btn-salir" title="Cerrar sesión" hidden><i data-lucide="log-out" class="ico"></i><span>Cerrar sesión</span></button>
         <button class="lateral-item" id="btn-recoger" aria-controls="lateral" title="Ocultar el menú"><i data-lucide="panel-left-close" class="ico"></i><span>Ocultar menú</span></button>
         <p class="lateral-usuario" id="menu-usuario"></p>
       </div>

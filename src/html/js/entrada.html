@@ -11,6 +11,7 @@ const Entrada = (function () {
 
   /** Tapa la app con la pantalla de entrada. motivo: por qué (la sesión venció, salió…). */
   function mostrar(motivo) {
+    CargaGlobal.ocultar();
     $('entrada').hidden = false;
     document.body.classList.add('con-entrada');
     ocupado(false);

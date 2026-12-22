@@ -135,6 +135,7 @@ const App = (function () {
   async function cargar(url) {
     try {
       $('sup-sub').textContent = 'Cargando…';
+      CargaGlobal.mostrar('Preparando los meses disponibles');
       const inicio = await Servidor.llamar('apiInicio');
       ajustarMenu(inicio.vistas);
       Estado.cambiar({ inicio });
@@ -148,9 +149,11 @@ const App = (function () {
           'font:700 12px/1 sans-serif;letter-spacing:.06em;padding:5px 14px;border-radius:0 0 8px 8px">AMBIENTE DE ' + inicio.entorno + ' · NO ES PRODUCCIÓN</div>');
       }
       const primero = inicio.cortes.find((c) => c.id === url.corteId) || inicio.cortes.find((c) => c.tipo === 'vivo') || inicio.cortes[0];
-      if (!primero) { if (!SIN_CORTE[Estado.leer().vista]) Estado.cambiar({ vista: 'carga' }); $('sup-sub').textContent = 'Sin datos todavía: falta correr la carga'; return; }
+      if (!primero) { CargaGlobal.ocultar(); if (!SIN_CORTE[Estado.leer().vista]) Estado.cambiar({ vista: 'carga' }); $('sup-sub').textContent = 'Sin datos todavía: falta correr la carga'; return; }
       await abrirCorte(primero.id);
+      if (Estado.leer().vista !== 'bancos') CargaGlobal.ocultar();   // «Desde el banco» la quita cuando ya tiene sus datos
     } catch (e) {
+      CargaGlobal.ocultar();
       $('sup-sub').textContent = 'No se pudo cargar';
       if (!$('entrada').hidden) return;   // la sesión venció: ya está la pantalla de entrada
       UI.avisar(e.message, 'error');
@@ -159,6 +162,12 @@ const App = (function () {
 
   return { iniciar, abrirCorte, recargarInicio };
 })();
+
+/** Indicador de carga a pantalla completa: CargaGlobal.mostrar(nota) / CargaGlobal.ocultar(). */
+const CargaGlobal = {
+  mostrar(nota) { const c = document.getElementById('carga-global'); if (!c) return; document.getElementById('carga-global-nota').textContent = nota || ''; c.hidden = false; },
+  ocultar() { const c = document.getElementById('carga-global'); if (c) c.hidden = true; },
+};
 
 document.addEventListener('DOMContentLoaded', App.iniciar);
 </script>

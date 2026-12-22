@@ -26,7 +26,7 @@ function soloEditor_() {
  * vistas: los módulos que ve en el menú (la pantalla solo los esconde; quien manda es este mapa).
  */
 var ROLES_ = {
-  admin: { todo: true, vistas: null },
+  admin: { todo: true, vistas: ['bancos'] },   // por ahora el menú solo enseña «Desde el banco» (pedido del usuario, 22-dic-2026); null = todo
   banco: { api: { apiInicio: 1, apiCorte: 1, apiBancos: 1, apiBancosDetalle: 1, apiCambiarClave: 1 }, vistas: ['bancos'] },
 };
 function rol_() { return ROLES_[SESION_ && SESION_.rol] || null; }
