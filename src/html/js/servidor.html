@@ -1,22 +1,41 @@
 <script>
-// Servidor: google.script.run como promesas. En la vista previa local (sin Apps Script)
-// window.VistaPrevia responde con datos reales ya calculados (tools/vista-previa.cjs).
+// Servidor: google.script.run como promesas. Cada llamada va por apiLlamar con el token de la sesión (Sesion.js);
+// solo las de la pantalla de entrada van directo. Si el servidor dice que la sesión ya no sirve («SESION: …»),
+// se borra el token y se vuelve a la pantalla de entrada.
+// En la vista previa local (sin Apps Script) window.VistaPrevia responde con datos reales ya calculados (tools/vista-previa.cjs).
 const Servidor = (function () {
   const tiempos = [];
+  const LLAVE = 'rep-sesion';
+  const DIRECTAS = { apiIdentidad: 1, apiEntrarGoogle: 1, apiEntrarClave: 1, apiSalir: 1 };
+  let alVencer = null;
+
+  const token = () => { try { return localStorage.getItem(LLAVE) || ''; } catch (e) { return ''; } };
+  function guardarToken(t) { try { if (t) localStorage.setItem(LLAVE, t); else localStorage.removeItem(LLAVE); } catch (e) { /* sin almacenamiento */ } }
+
+  function correr(nombre, args) {
+    return new Promise((resolver, rechazar) => {
+      const run = google.script.run
+        .withSuccessHandler(resolver)
+        .withFailureHandler((e) => rechazar(new Error((e && e.message) || String(e))));
+      if (DIRECTAS[nombre]) run[nombre](...args); else run.apiLlamar(token(), nombre, args);
+    });
+  }
+
   function llamar(nombre, ...args) {
     const inicio = performance.now();
     const fin = (r) => { tiempos.push({ nombre, ms: Math.round(performance.now() - inicio) }); return r; };
-    // arranque: doGet ya trajo el inicio y los primeros cortes (cero esperas antes de pintar)
+    // la vista previa puede traer el inicio y los primeros cortes ya puestos
     const A = window.__ARRANQUE__;
     if (A && nombre === 'apiInicio' && A.apiInicio) { const r = A.apiInicio; delete A.apiInicio; return Promise.resolve(fin(r)); }
     if (A && nombre === 'apiCorte' && A.cortes && A.cortes[args[0]]) { const r = A.cortes[args[0]]; delete A.cortes[args[0]]; return Promise.resolve(fin(r)); }
     if (window.VistaPrevia) return Promise.resolve().then(() => window.VistaPrevia[nombre](...args)).then(fin);
-    return new Promise((resolver, rechazar) => {
-      google.script.run
-        .withSuccessHandler((r) => resolver(fin(r)))
-        .withFailureHandler((e) => rechazar(new Error((e && e.message) || String(e))))[nombre](...args);
+    return correr(nombre, args).then(fin, (e) => {
+      const m = /^SESION:\s*(.*)$/.exec(e.message);
+      if (m) { guardarToken(''); if (alVencer) alVencer(m[1]); throw new Error(m[1]); }
+      throw e;
     });
   }
-  return { llamar, tiempos };
+
+  return { llamar, tiempos, token, guardarToken, alVencer: (f) => { alVencer = f; } };
 })();
 </script>

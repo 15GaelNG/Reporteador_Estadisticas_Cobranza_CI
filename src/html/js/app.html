@@ -22,8 +22,16 @@ const App = (function () {
     if (est.corte) UI.opciones($('sel-rs'), UI.empresas(est.corte.hechos).map((r) => ({ valor: r, texto: r === 'TODAS' ? 'Todas' : r })), est.rs);
   }
 
+  /** Los módulos que el rol puede ver (null = todos). El servidor es el que niega; aquí solo se esconde el menú. */
+  const permitida = (est, v) => !est.inicio || !est.inicio.vistas || est.inicio.vistas.includes(v);
+  function ajustarMenu(vistas) {
+    document.querySelectorAll('.lateral-item[data-ir-vista]').forEach((b) => { b.hidden = !!vistas && !vistas.includes(b.dataset.irVista); });
+    document.querySelectorAll('.lateral-seccion').forEach((s) => { s.hidden = !!vistas && !s.querySelector('.lateral-item[data-ir-vista]:not([hidden])'); });
+  }
+
   function pintar() {
     const est = Estado.leer();
+    if (!permitida(est, est.vista)) { Estado.cambiar({ vista: est.inicio.vistas[0] }); return; }
     document.querySelectorAll('.vista').forEach((v) => { v.hidden = v.dataset.vista !== est.vista; });
     $('app').dataset.vista = est.vista;
     document.querySelectorAll('.lateral-item[data-ir-vista]').forEach((b) => { if (b.dataset.irVista === est.vista) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
@@ -119,12 +127,22 @@ const App = (function () {
 
     const url = Estado.leerUrl();
     Estado.cambiar({ vista: VISTAS[url.vista] ? url.vista : 'bancos', producto: url.producto, rs: url.rs });
+    // primero la sesión (js/entrada.html): con ella carga; si vence, vuelve a la pantalla de entrada y carga otra vez
+    Entrada.iniciar(() => cargar(url));
+  }
+
+  let banda = false;
+  async function cargar(url) {
     try {
+      $('sup-sub').textContent = 'Cargando…';
       const inicio = await Servidor.llamar('apiInicio');
+      ajustarMenu(inicio.vistas);
       Estado.cambiar({ inicio });
-      $('menu-usuario').textContent = inicio.usuario ? inicio.usuario.correo : '';
+      $('menu-usuario').textContent = inicio.usuario ? (inicio.usuario.nombre || inicio.usuario.correo) : '';
+      $('menu-usuario').title = inicio.usuario ? inicio.usuario.correo : '';
       // ambiente que no es producción: banda fija arriba para que nadie lo confunda
-      if (inicio.entorno) {
+      if (inicio.entorno && !banda) {
+        banda = true;
         document.title = inicio.entorno + ' · ' + document.title;
         document.body.insertAdjacentHTML('afterbegin', '<div style="position:fixed;top:0;left:50%;transform:translateX(-50%);z-index:9999;background:#b45309;color:#fff;' +
           'font:700 12px/1 sans-serif;letter-spacing:.06em;padding:5px 14px;border-radius:0 0 8px 8px">AMBIENTE DE ' + inicio.entorno + ' · NO ES PRODUCCIÓN</div>');
@@ -134,6 +152,7 @@ const App = (function () {
       await abrirCorte(primero.id);
     } catch (e) {
       $('sup-sub').textContent = 'No se pudo cargar';
+      if (!$('entrada').hidden) return;   // la sesión venció: ya está la pantalla de entrada
       UI.avisar(e.message, 'error');
     }
   }

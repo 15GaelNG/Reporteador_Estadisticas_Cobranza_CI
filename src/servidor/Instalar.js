@@ -6,7 +6,7 @@
  *   revisarInstalacion()  dice si están las propiedades y si ya hay datos del job.
  */
 function quitarActivadores() {
-  exigirAcceso_();
+  soloEditor_();
   var n = 0;
   ScriptApp.getProjectTriggers().forEach(function (t) { ScriptApp.deleteTrigger(t); n++; });
   ['COLA_TRABAJANDO', 'COLA_SEGUIR'].forEach(function (k) { PropertiesService.getScriptProperties().deleteProperty(k); });
@@ -14,7 +14,7 @@ function quitarActivadores() {
 }
 
 function revisarInstalacion() {
-  exigirAcceso_();
+  soloEditor_();
   var p = PropertiesService.getScriptProperties();
   var faltan = ['MODELO_ID', 'CONFIG_ID'].filter(function (k) { return !p.getProperty(k); });
   var datos;

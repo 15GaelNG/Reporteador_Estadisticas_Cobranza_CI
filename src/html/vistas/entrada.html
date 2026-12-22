@@ -1,0 +1,84 @@
+<!-- Pantalla de entrada (js/entrada.html): con la cuenta de Google o con correo y contraseña. Tapa la app hasta que hay sesión. -->
+<div class="entrada" id="entrada" hidden>
+  <div class="entrada-rejilla">
+    <div class="entrada-portada">
+      <div class="entrada-marca">
+        <span class="entrada-marca-icono">CI</span>
+        <span class="entrada-marca-texto"><b>CONTROL INTERNO</b><small>CIUDAD MADERAS</small></span>
+      </div>
+      <div class="entrada-portada-cuerpo">
+        <h1>Cada peso que entra, explicado.</h1>
+        <p>Ingresos por producto, tipo de pago y lote, desde los estados de cuenta y los libros de Administración.</p>
+      </div>
+      <div class="entrada-rasgos">
+        <div class="entrada-rasgo"><i data-lucide="banknote" class="ico"></i><span>Desde el banco</span></div>
+        <div class="entrada-rasgo"><i data-lucide="layout-dashboard" class="ico"></i><span>Tablero</span></div>
+        <div class="entrada-rasgo"><i data-lucide="calendar-check" class="ico"></i><span>Cobranza</span></div>
+        <div class="entrada-rasgo"><i data-lucide="wand-2" class="ico"></i><span>Macros</span></div>
+      </div>
+    </div>
+
+    <div class="entrada-panel">
+      <form class="entrada-tarjeta" id="entrada-form" novalidate>
+        <div class="entrada-insignia">CI</div>
+        <h2>Iniciar sesión</h2>
+        <p class="entrada-sistema">Reporteador de Estadísticas</p>
+        <div class="entrada-raya"></div>
+
+        <div class="entrada-detectando" id="entrada-detectando"><span class="entrada-giro"></span> Detectando tu cuenta de Google…</div>
+        <button type="button" class="entrada-google" id="entrada-google" hidden>
+          <span class="entrada-avatar" id="entrada-avatar"></span>
+          <span class="entrada-google-info">
+            <small>Continuar como</small>
+            <b id="entrada-google-nombre"></b>
+            <span id="entrada-google-correo"></span>
+          </span>
+          <span class="entrada-g">G</span>
+        </button>
+        <div class="entrada-o" id="entrada-o" hidden><span>o entra con tu correo</span></div>
+
+        <div class="campo">
+          <label for="entrada-correo">Correo</label>
+          <input type="email" id="entrada-correo" autocomplete="username" placeholder="correo@ciudadmaderas.com" required>
+        </div>
+        <div class="campo">
+          <label for="entrada-clave">Contraseña</label>
+          <span class="entrada-clave">
+            <input type="password" id="entrada-clave" autocomplete="current-password" placeholder="Tu contraseña" required>
+            <button type="button" class="entrada-ver" id="entrada-ver" title="Mostrar u ocultar la contraseña"><i data-lucide="eye-off" class="ico"></i></button>
+          </span>
+        </div>
+        <button type="button" class="entrada-olvide" id="entrada-olvide">¿Olvidaste tu contraseña?</button>
+        <button type="submit" class="boton entrada-boton" id="entrada-boton">Ingresar</button>
+        <p class="entrada-error" id="entrada-error" role="alert" hidden></p>
+        <p class="entrada-nota" id="entrada-nota" hidden></p>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- Crear o cambiar la contraseña (desde el menú, ya adentro) -->
+<dialog class="entrada-dialogo" id="clave-dialogo" aria-labelledby="clave-titulo">
+  <form method="dialog" class="pila" id="clave-form" novalidate>
+    <h3 id="clave-titulo">Mi contraseña</h3>
+    <p class="entrada-dialogo-texto" id="clave-texto"></p>
+    <div class="campo" id="clave-actual-campo">
+      <label for="clave-actual">Contraseña actual</label>
+      <input type="password" id="clave-actual" autocomplete="current-password">
+    </div>
+    <div class="campo">
+      <label for="clave-nueva">Contraseña nueva</label>
+      <input type="password" id="clave-nueva" autocomplete="new-password">
+    </div>
+    <div class="campo">
+      <label for="clave-repite">Repítela</label>
+      <input type="password" id="clave-repite" autocomplete="new-password">
+    </div>
+    <p class="entrada-dialogo-texto">Al menos 8 caracteres, con mayúscula, minúscula y número.</p>
+    <p class="entrada-error" id="clave-error" role="alert" hidden></p>
+    <div class="grupo entrada-dialogo-botones">
+      <button type="button" class="boton boton--secundario" id="clave-cancelar">Cancelar</button>
+      <button type="submit" class="boton" id="clave-guardar">Guardar</button>
+    </div>
+  </form>
+</dialog>

@@ -1,0 +1,96 @@
+<script>
+// Entrada: la pantalla de inicio de sesión (vistas/entrada.html) y «Mi contraseña». La sesión la lleva Servidor (token en
+// localStorage). App le pasa `cargar`: se llama cuando ya hay sesión y otra vez cada que alguien vuelve a entrar.
+const Entrada = (function () {
+  const $ = (id) => document.getElementById(id);
+  let cargar = null;
+
+  function aviso(id, texto) { const p = $(id); p.textContent = texto || ''; p.hidden = !texto; }
+  function ocupado(si) { $('entrada-boton').disabled = si; $('entrada-google').disabled = si; $('entrada-boton').textContent = si ? 'Entrando…' : 'Ingresar'; }
+  const iniciales = (n) => String(n || '').split(/\s+/).filter(Boolean).slice(0, 2).map((x) => x.charAt(0).toUpperCase()).join('') || '?';
+
+  /** Tapa la app con la pantalla de entrada. motivo: por qué (la sesión venció, salió…). */
+  function mostrar(motivo) {
+    $('entrada').hidden = false;
+    document.body.classList.add('con-entrada');
+    ocupado(false);
+    aviso('entrada-error', '');
+    aviso('entrada-nota', motivo || '');
+    $('entrada-detectando').hidden = false; $('entrada-google').hidden = true; $('entrada-o').hidden = true;
+    Servidor.llamar('apiIdentidad').then((g) => {
+      $('entrada-detectando').hidden = true;
+      if (!g || !g.coincide) { if (g && g.correo && !$('entrada-correo').value) $('entrada-correo').value = g.correo; return; }
+      $('entrada-avatar').textContent = iniciales(g.nombre);
+      $('entrada-google-nombre').textContent = g.nombre;
+      $('entrada-google-correo').textContent = g.correo;
+      $('entrada-google').hidden = false; $('entrada-o').hidden = false;
+    }).catch(() => { $('entrada-detectando').hidden = true; });
+    if (window.lucide) lucide.createIcons();
+  }
+
+  function entro(r) {
+    Servidor.guardarToken(r.token);
+    $('entrada').hidden = true;
+    document.body.classList.remove('con-entrada');
+    $('entrada-clave').value = '';
+    if (cargar) cargar();
+  }
+  function intentar(promesa) {
+    ocupado(true);
+    aviso('entrada-error', ''); aviso('entrada-nota', '');
+    return promesa.then(entro).catch((e) => { ocupado(false); aviso('entrada-error', e.message); });
+  }
+
+  /** Arranca: con sesión guardada (o en la vista previa) carga de una vez; sin ella, la pantalla de entrada. */
+  function iniciar(fnCargar) {
+    cargar = fnCargar;
+    Servidor.alVencer((motivo) => mostrar(motivo));
+    $('entrada-google').addEventListener('click', () => intentar(Servidor.llamar('apiEntrarGoogle')));
+    $('entrada-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const correo = $('entrada-correo').value.trim(), clave = $('entrada-clave').value;
+      if (!correo || !clave) { aviso('entrada-error', 'Escribe tu correo y tu contraseña.'); return; }
+      intentar(Servidor.llamar('apiEntrarClave', correo, clave));
+    });
+    $('entrada-ver').addEventListener('click', () => {
+      const i = $('entrada-clave'), ver = i.type === 'password';
+      i.type = ver ? 'text' : 'password';
+      $('entrada-ver').innerHTML = '<i data-lucide="' + (ver ? 'eye' : 'eye-off') + '" class="ico"></i>';
+      if (window.lucide) lucide.createIcons();
+    });
+    $('entrada-olvide').addEventListener('click', () => aviso('entrada-nota',
+      'Entra con «Continuar como…» (tu cuenta de Google) y cámbiala en el menú, en «Mi contraseña». Si no puedes, pide ayuda a Control Interno.'));
+    $('btn-salir').addEventListener('click', salir);
+    $('btn-clave').addEventListener('click', abrirClave);
+    $('clave-cancelar').addEventListener('click', () => $('clave-dialogo').close());
+    $('clave-form').addEventListener('submit', guardarClave);
+    if (window.VistaPrevia || Servidor.token()) cargar(); else mostrar('');
+  }
+
+  function salir() {
+    const t = Servidor.token();
+    Servidor.guardarToken('');
+    if (t && !window.VistaPrevia) Servidor.llamar('apiSalir', t).catch(() => {});
+    mostrar('Cerraste tu sesión.');
+  }
+
+  function abrirClave() {
+    ['clave-actual', 'clave-nueva', 'clave-repite'].forEach((id) => { $(id).value = ''; });
+    $('clave-texto').textContent = 'Con ella puedes entrar con tu correo, sin tu cuenta de Google. Si todavía no tienes una, deja vacía la actual.';
+    aviso('clave-error', '');
+    $('clave-dialogo').showModal();
+  }
+  function guardarClave(e) {
+    e.preventDefault();
+    const actual = $('clave-actual').value, nueva = $('clave-nueva').value;
+    if (nueva !== $('clave-repite').value) { aviso('clave-error', 'Las dos contraseñas nuevas no son iguales.'); return; }
+    $('clave-guardar').disabled = true;
+    Servidor.llamar('apiCambiarClave', actual, nueva)
+      .then(() => { $('clave-dialogo').close(); UI.avisar('Listo: tu contraseña quedó guardada.', 'bien'); })
+      .catch((x) => aviso('clave-error', x.message))
+      .then(() => { $('clave-guardar').disabled = false; });
+  }
+
+  return { iniciar, mostrar, salir };
+})();
+</script>
