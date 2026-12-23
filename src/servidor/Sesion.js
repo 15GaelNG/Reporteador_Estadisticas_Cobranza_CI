@@ -12,7 +12,8 @@
  */
 var Sesion = (function () {
   var HOJA = 'USUARIOS', COL_CLAVE = 'clave';
-  var INACTIVIDAD_MIN = 120, DURACION_H = 12, RENOVAR_MIN = 5;
+  // por ahora la sesión no caduca (pedido del usuario, 22-dic-2026): un año de vida y de inactividad. Antes: 120 min y 12 h.
+  var INACTIVIDAD_MIN = 60 * 24 * 365, DURACION_H = 24 * 365, RENOVAR_MIN = 5, CACHE_MAX_SEG = 21600;
   var MAX_FALLOS = 5, SEG_BLOQUEO = 15 * 60, ITERACIONES = 3000, MINIMO = 8;
   var PREFIJO_COPIA = 'sesion_copia_';
   // ABIERTO (por ahora, pedido del usuario 22-dic-2026): cualquier cuenta @ciudadmaderas.com entra sin estar en USUARIOS,
@@ -78,7 +79,7 @@ var Sesion = (function () {
   function guardar(token, s) {
     var seg = Math.min(INACTIVIDAD_MIN * 60, Math.floor((DURACION_H * 3600000 - (Date.now() - s.creada)) / 1000));
     if (seg < 1) return false;
-    cache().put('sesion_' + token, JSON.stringify(s), seg);
+    cache().put('sesion_' + token, JSON.stringify(s), Math.min(seg, CACHE_MAX_SEG));   // la caché no guarda más de 6 h; lo demás lo sostiene la copia
     try { props().setProperty(claveCopia(token), JSON.stringify({ e: Date.now() + seg * 1000, s: s })); } catch (e) { console.warn('[sesion] sin copia: ' + e.message); }
     return true;
   }
@@ -90,7 +91,7 @@ var Sesion = (function () {
     if (!g) return null;
     var c = JSON.parse(g);
     if (c.e <= Date.now()) { props().deleteProperty(claveCopia(token)); return null; }
-    cache().put('sesion_' + token, JSON.stringify(c.s), Math.floor((c.e - Date.now()) / 1000));
+    cache().put('sesion_' + token, JSON.stringify(c.s), Math.max(1, Math.min(CACHE_MAX_SEG, Math.floor((c.e - Date.now()) / 1000))));
     return c.s;
   }
   /** Quita las copias vencidas, a lo más una vez por hora. */
