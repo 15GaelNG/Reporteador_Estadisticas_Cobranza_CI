@@ -8,8 +8,9 @@
  *             Vence tras INACTIVIDAD_MIN sin usar la app y nunca pasa de DURACION_H desde que se creó.
  *   intentos  5 contraseñas malas seguidas bloquean ese correo 15 minutos.
  *
- * Modo de entrada (propiedad del script ENTRADA_MODO; lo cambia un admin en «Usuarios y permisos»):
- *   lista     (sin la propiedad, o con cualquier otro valor) solo entra quien está en USUARIOS. Sin lista (pestaña vacía o
+ * Modo de entrada (propiedad del script ENTRADA_MODO; lo cambia un admin en «Usuarios y permisos»). Sin la propiedad:
+ * abierto en producción (así estaba antes del sistema de permisos) y lista en cualquier otro ambiente.
+ *   lista     solo entra quien está en USUARIOS (también con un valor que no sea «abierto»). Sin lista (pestaña vacía o
  *             ilegible) no entra nadie.
  *   abierto   entra quien Google deje pasar (la web app solo abre para el dominio), aunque no se lea su correo ni el libro
  *             CONFIG: quien no está en la lista entra como «invitado» (Permisos.js: solo «Desde el banco»). Quien está en
@@ -33,9 +34,13 @@ var Sesion = (function () {
     return Cache.recordar('usuarios:' + Math.floor(Date.now() / 6e5), function () { return Tablas.leer(Config.id('CONFIG_ID'), HOJA); }, 600);
   }
   function olvidarLista() { Cache.olvidar('usuarios:' + Math.floor(Date.now() / 6e5)); }
-  /** 'abierto' o 'lista'. Ante la duda (sin propiedad, valor raro o error al leer), 'lista'. */
+  /** 'abierto' o 'lista'. Sin la propiedad: abierto en producción, lista en otro ambiente. Valor raro o error al leer: 'lista'. */
   function modo() {
-    try { return limpio(props().getProperty(PROP_MODO)) === 'abierto' ? 'abierto' : 'lista'; } catch (e) { return 'lista'; }
+    try {
+      var v = props().getProperty(PROP_MODO);
+      if (v == null || v === '') return Config.nombreEntorno() ? 'lista' : 'abierto';
+      return limpio(v) === 'abierto' ? 'abierto' : 'lista';
+    } catch (e) { return 'lista'; }
   }
   function fijarModo(m) { props().setProperty(PROP_MODO, m === 'abierto' ? 'abierto' : 'lista'); }
   var invitado = function (c) { return { correo: c || SIN_CORREO, rol: 'invitado', nota: c ? '' : 'Cuenta de la empresa', empresas: '*', clave: '' }; };
@@ -108,7 +113,7 @@ var Sesion = (function () {
     cache().put('sesion_' + token, JSON.stringify(c.s), Math.floor((c.e - Date.now()) / 1000));
     return c.s;
   }
-  /** Quita las copias vencidas, a lo más una vez por hora. */
+  /** Quita las copias vencidas (o con más de DURACION_H de vida, como las de un año de antes), a lo más una vez por hora. */
   function limpiarCopias() {
     try {
       if (cache().get('copias_limpias')) return;
@@ -116,9 +121,9 @@ var Sesion = (function () {
       var todas = props().getProperties(), ahora = Date.now();
       Object.keys(todas).forEach(function (k) {
         if (k.indexOf(PREFIJO_COPIA) !== 0) return;
-        var vence = 0;
-        try { vence = JSON.parse(todas[k]).e; } catch (e) { /* ilegible: se quita */ }
-        if (!(vence > ahora)) props().deleteProperty(k);
+        var vence = 0, creada = 0;
+        try { var c = JSON.parse(todas[k]); vence = c.e; creada = (c.s && c.s.creada) || 0; } catch (e) { /* ilegible: se quita */ }
+        if (!(vence > ahora) || ahora - creada > DURACION_H * 3600000) props().deleteProperty(k);
       });
     } catch (e) { console.warn('[sesion] no se limpiaron las copias: ' + e.message); }
   }

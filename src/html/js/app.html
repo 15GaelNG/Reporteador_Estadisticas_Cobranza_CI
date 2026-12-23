@@ -145,8 +145,9 @@ const App = (function () {
       const inicio = await Servidor.llamar('apiInicio');
       Servidor.recordar(inicio.usuario ? inicio.usuario.correo : '');
       ajustarMenu(inicio.vistas);
-      // el invitado no está en la lista: no tiene contraseña que cambiar
+      // el invitado no está en la lista: no tiene contraseña que cambiar. Con la entrada abierta, salir no sirve (vuelve a entrar solo)
       $('btn-clave').hidden = !!(inicio.usuario && inicio.usuario.rol === 'invitado');
+      $('btn-salir').hidden = inicio.modo === 'abierto';
       $('cor-foto').hidden = !(inicio.permisos || []).includes('cortes.foto');
       Estado.cambiar({ inicio });
       $('menu-usuario').textContent = inicio.usuario ? (inicio.usuario.nombre || inicio.usuario.correo) : '';

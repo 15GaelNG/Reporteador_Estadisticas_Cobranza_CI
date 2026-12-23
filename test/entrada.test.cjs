@@ -7,7 +7,7 @@ const vm = require('node:vm');
 const crypto = require('node:crypto');
 
 /** Un Apps Script de mentira: props, caché, la hoja USUARIOS/ROLES y la cuenta de Google de quien abre. */
-function ambiente({ usuarios = [], roles = [], modo = null, google = '', libroRoto = false } = {}) {
+function ambiente({ usuarios = [], roles = [], modo = null, google = '', libroRoto = false, entorno = 'PRUEBAS' } = {}) {
   const props = new Map(modo == null ? [] : [['ENTRADA_MODO', modo]]), cache = new Map();
   const hojas = { USUARIOS: usuarios, ROLES: roles, EXCEPCIONES: [] };
   const bytes = (x) => Array.from(Buffer.from(x));
@@ -18,7 +18,7 @@ function ambiente({ usuarios = [], roles = [], modo = null, google = '', libroRo
       deleteProperty: (k) => props.delete(k), getProperties: () => Object.fromEntries(props) }) },
     CacheService: { getScriptCache: () => ({ get: (k) => (cache.has(k) ? cache.get(k) : null), put: (k, v) => cache.set(k, v), remove: (k) => cache.delete(k) }) },
     Cache: { recordar: (k, armar) => armar(), olvidar() {} },
-    Config: { id: () => 'LIBRO' },
+    Config: { id: () => 'LIBRO', nombreEntorno: () => entorno },
     Tablas: { leer: (_id, hoja) => { if (libroRoto) throw new Error('sin acceso al libro'); return hojas[hoja] || []; }, fila: (_i, _h, _c, v) => usuarios.find((u) => u.correo === v) || null },
     Session: { getActiveUser: () => ({ getEmail: () => ctx.__google }) },
     LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) },
@@ -40,8 +40,11 @@ function ambiente({ usuarios = [], roles = [], modo = null, google = '', libroRo
 const UNO = { correo: 'uno@empresa.test', rol: 'banco', nota: 'Uno', activo: 'SÍ', empresas: '*' };
 const BAJA = { correo: 'baja@empresa.test', rol: 'banco', nota: 'Baja', activo: 'NO', empresas: '*' };
 
-test('modo: sin la propiedad o con un valor raro es «lista»; solo «abierto» abre', () => {
+test('modo: sin la propiedad, abierto en producción y lista en pruebas; un valor raro es «lista»', () => {
   assert.strictEqual(ambiente().S.modo(), 'lista');
+  assert.strictEqual(ambiente({ entorno: '' }).S.modo(), 'abierto');
+  assert.strictEqual(ambiente({ entorno: '', modo: 'lista' }).S.modo(), 'lista');
+  assert.strictEqual(ambiente({ entorno: '', modo: 'otra cosa' }).S.modo(), 'lista');
   assert.strictEqual(ambiente({ modo: 'sí' }).S.modo(), 'lista');
   assert.strictEqual(ambiente({ modo: ' Abierto ' }).S.modo(), 'abierto');
 });
@@ -93,4 +96,10 @@ test('pasar de abierto a lista cierra las sesiones de los invitados, no las de l
   assert.strictEqual(E.S.validar(uno.token).correo, 'uno@empresa.test');
   E.entra('otro@empresa.test');
   assert.throws(() => E.S.validar(inv.token), /^Error: SESION: /);
+});
+
+test('producción sin la propiedad: quien no está en la lista entra como invitado, el de la lista con su rol', () => {
+  const { S } = ambiente({ usuarios: [UNO], entorno: '' });
+  assert.strictEqual(S.usuario('uno@empresa.test').rol, 'banco');
+  assert.strictEqual(S.usuario('otro@empresa.test').rol, 'invitado');
 });

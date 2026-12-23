@@ -58,7 +58,7 @@ function apiInicio() {
     esquema: i.esquema, renglones: i.renglones, bloques: i.bloques, productos: i.productos,
     cortes: a.admin ? cortes : cortes.map(function (c) { var o = {}; Object.keys(c).forEach(function (k) { if (k !== 'por') o[k] = c[k]; }); return o; }),
     serie: a.permisos['tablero.ver'] ? serie : [], job: a.permisos['carga.ver'] ? i.job : null,
-    usuario: u, entorno: Config.nombreEntorno(),
+    usuario: u, entorno: Config.nombreEntorno(), modo: Sesion.modo(),
     vistas: a.vistas, permisos: Object.keys(a.permisos), empresas: a.empresas, admin: a.admin,
   };
 }

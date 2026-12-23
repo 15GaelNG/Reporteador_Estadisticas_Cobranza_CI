@@ -78,12 +78,12 @@ Lo dice la propiedad del script `ENTRADA_MODO`; la cambia un admin en «Usuarios
 
 | Modo | Quién entra | Si no se puede leer CONFIG |
 |---|---|---|
-| `lista` (sin la propiedad o con cualquier otro valor) | Solo quien está activo en USUARIOS | Nadie |
-| `abierto` | Quien Google deje pasar (la web app solo abre para el dominio). Si está en USUARIOS, con su rol; si no, como **invitado**. Si Google no da el correo, entra como «cuenta-de-la-empresa» | Todos como invitado |
+| `lista` (sin la propiedad en pruebas, o cualquier valor que no sea «abierto») | Solo quien está activo en USUARIOS | Nadie |
+| `abierto` (sin la propiedad en producción) | Quien Google deje pasar (la web app solo abre para el dominio). Si está en USUARIOS, con su rol; si no, como **invitado**. Si Google no da el correo, entra como «cuenta-de-la-empresa» | Todos como invitado |
 
 En los dos modos quien tiene `activo = NO` no entra. El rol `invitado` es fijo en el código (Permisos.js): no se crea, no se edita ni se asigna en la pantalla. Pasar de abierto a lista cierra al momento las sesiones de los invitados.
 
-Producción hoy (@85) no usa esto: ahí `ABIERTO = true` en Sesion.js (rama main) deja entrar a todos con el rol fijo «banco». Para llevar estos permisos a producción hay que poner `ENTRADA_MODO = abierto` antes de publicar, o nadie fuera de la lista entra.
+Con la entrada abierta no se ve «Cerrar sesión»: salir no sirve, porque la app vuelve a entrar sola con Google.
 
 ## 4. Cómo se hace cumplir
 
