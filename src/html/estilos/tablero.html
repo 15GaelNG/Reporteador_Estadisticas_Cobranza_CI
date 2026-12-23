@@ -246,6 +246,19 @@
   .sid-filtros .cob-fgrupo[data-g="uno"] { grid-area: uno; }
   .sid-filtros .cob-fgrupo[data-g="dos"] { grid-area: dos; border-left: 1px solid var(--cob-linea); }
   .sid-panel { display: flex; flex-direction: column; gap: var(--esp-5); }
+  /* Cobranza del mes */
+  .cm .cob-cabeza { flex-wrap: wrap; gap: var(--esp-3) var(--esp-5); }
+  .cm #cm-panel { display: flex; flex-direction: column; gap: var(--esp-4); }
+  .cm-dos { display: grid; grid-template-columns: repeat(auto-fit, minmax(520px, 1fr)); gap: var(--esp-4); align-items: start; }
+  .cm-tabla .cm-pct { color: var(--color-texto-suave); width: 1%; white-space: nowrap; }
+  .cm-tabla .cm-sep { border-left: 1px solid var(--color-borde); }
+  .cm-tabla .cm-fuerte { font-weight: 700; }
+  .cm-tabla .cm-grupo th { font-size: var(--texto-xs); letter-spacing: .02em; }
+  .cm-scroll { max-height: calc(100vh - 360px); overflow: auto; }
+  .cm-scroll thead th { position: sticky; top: 0; z-index: 1; }
+  .cm-nota { margin: 0; font-size: var(--texto-xs); color: var(--estado-aviso); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; gap: 6px; align-items: center; }
+  .cm-nota .ico, .cm-vacio .ico { width: 15px; height: 15px; flex-shrink: 0; }
+  .cm-vacio { margin: 0; color: var(--color-texto-suave); font-size: var(--texto-s); display: flex; gap: 8px; align-items: center; }
   #sid-cuerpo { display: flex; flex-direction: column; gap: var(--esp-4); }
   .sid .cob-busca input { width: 230px; }
   /* tabla tipo hoja: el renglón del ERP y la propuesta al final */

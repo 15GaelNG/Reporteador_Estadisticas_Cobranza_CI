@@ -18,7 +18,7 @@ const N = nucleo();
 function resolver(nombre, pila = []) {
   if (pila.includes(nombre)) throw new Error('include circular: ' + pila.concat(nombre).join(' → '));
   const texto = fs.readFileSync(path.join(SRC, nombre + '.html'), 'utf8');
-  return texto.replace(/<\?!= include\('([^']+)'\); \?>/g, (_, n) => resolver(n, pila.concat(nombre)));
+  return texto.replace(/<\?!= include_?\('([^']+)'\); \?>/g, (_, n) => resolver(n, pila.concat(nombre)));
 }
 
 /**
@@ -80,7 +80,10 @@ function deBancos() {
 
 /** El mismo contrato que src/servidor/Api.js, respondido desde memoria. */
 function servidorFalso(modelo) {
-  const datos = { inicio: Object.assign({}, modelo.inicio, { usuario: { correo: 'vista.previa@local', rol: 'admin' } }), porCorte: modelo.porCorte, detalle: modelo.detalle };
+  // la vista previa entra como admin: todos los permisos del catálogo (src/servidor/Permisos.js), como los manda apiInicio
+  const catalogo = require('vm').runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'src', 'servidor', 'Permisos.js'), 'utf8') + ';Permisos.CATALOGO');
+  const admin = { usuario: { correo: 'vista.previa@local', rol: 'admin' }, permisos: Object.keys(catalogo), vistas: null, empresas: '*', admin: true };
+  const datos = { inicio: Object.assign({}, modelo.inicio, admin), porCorte: modelo.porCorte, detalle: modelo.detalle };
   Object.assign(datos, deBancos());
   return '<script>\n' +
     'window.__DATOS_VISTA_PREVIA__ = ' + JSON.stringify(datos).replace(/</g, '\\u003c') + ';\n' +
@@ -104,6 +107,7 @@ function servidorFalso(modelo) {
     '    apiCobranzaPedazo: (n) => cob("COB_LOTE-" + String(n).padStart(2, "0")),\n' +
     '    apiCobranzaDif: () => cob("COB_DIF"),\n' +
     '    apiCobranzaSinId: () => cob("COB_SINID"),\n' +
+    '    apiCobranzaMes: () => cob("COB_MES"),\n' +
     '    apiConceptos: () => cob("COB_CONCEPTOS").catch(() => ""),\n' +
     '    apiBancos: () => { const b = D.bancos; return b ? copia(b) : null; },\n' +
     '    apiBancosDetalle: (mes, cuenta) => copia((D.bancosDetalle || {})[cuenta] || { cols: [], filas: [], total: 0 }),\n' +

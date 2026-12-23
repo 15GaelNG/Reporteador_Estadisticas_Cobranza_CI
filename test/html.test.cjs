@@ -18,7 +18,7 @@ test('las pestañas solo se arman con el componente Pestanas (nunca otra copia a
 test('sin librería de gráficas: los montos por algo van en TablaCifras (Dirección prefiere tablas)', () => {
   const index = fs.readFileSync(path.join(HTML, 'Index.html'), 'utf8');
   assert.ok(!/echarts/i.test(index), 'Index carga echarts');
-  assert.ok(index.includes("include('html/js/tabla-cifras')"));
+  assert.ok(index.includes("include_('html/js/tabla-cifras')"));
 });
 
 test('nucleo.html está al día con src/core (correr npm run construir)', () => {
@@ -35,7 +35,7 @@ test('todos los include() de Index existen y cada vista tiene su sección', () =
   for (const v of ['resumen', 'producto', 'cortes', 'carga', 'terrenos', 'sinid']) {
     assert.ok(pagina.includes('data-vista="' + v + '"'), 'falta la vista ' + v);
   }
-  assert.ok(!/include\(/.test(pagina.replace(/function include/g, '')), 'quedó un include sin resolver');
+  assert.ok(!/include\(/.test(pagina.replace(/function include_?/g, '')), 'quedó un include sin resolver');
 });
 
 test('los id que usa el JS existen en el HTML', () => {

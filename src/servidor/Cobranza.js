@@ -4,6 +4,7 @@
  *   COB_INDICE.b64     terrenos con 50%+ pagado, puntualidad (depósito y aplicación) y metadatos
  *   COB_LOTE-NN.b64    mensualidades y depósitos por lote; pedazo = crc32(lote) % N (lo calcula el navegador)
  *   COB_DIF.b64        conciliación sistema de casas ↔ NeoData
+ *   COB_MES.b64        Cobranza del mes: cobranza ideal, cartera vencida y lo cobrado por empresa
  *   COB_SINID.b64      pagos sin identificar del ERP con su propuesta (tools/cobranza/sin_identificar.py)
  *   COB_CONCEPTOS.b64  Ingresos: renglones 13 y 17 repartidos por producto y concepto (tools/cobranza/conceptos.py)
  *
@@ -126,6 +127,31 @@ function apiCobranzaPedazo(n) {
   var a = acceso_(), i = Number(n);
   if (!(i >= 0 && i < 1000) || Math.floor(i) !== i) throw new Error('Pedazo inválido');
   return Cobranza.pedazo('COB_LOTE-' + (i < 10 ? '0' : '') + i + '.b64', a) || '';
+}
+
+/** Cobranza del mes (Análisis de Cobranza): sumas por empresa; con recorte solo quedan sus empresas. */
+function apiCobranzaMes() {
+  var a = acceso_();
+  var t = Cobranza.para('COB_MES.b64', a, function (x, E) {
+    if (!E) return x;
+    (x.meses || []).forEach(function (m) {
+      m.empresas = m.empresas.filter(function (e) { return Recorte.es(E, e); });
+      ['ideal', 'vencida', 'cobrado', 'cdti'].forEach(function (k) {
+        var o = {};
+        m.empresas.forEach(function (e) { if (m[k] && m[k][e] != null) o[e] = m[k][e]; });
+        m[k] = o;
+      });
+      Object.keys(m.diaCorte || {}).forEach(function (d) {
+        var o = {};
+        m.empresas.forEach(function (e) { o[e] = m.diaCorte[d][e]; });
+        m.diaCorte[d] = o;
+      });
+      m.notas = [];
+    });
+    return x;
+  });
+  if (!t) throw new Error('Todavía no hay datos de Cobranza del mes: falta armar COB_MES y subirlo.');
+  return t;
 }
 
 /** Pagos sin identificar (no aplicados / no especificados del ERP) con la propuesta de a quién aplicarlos. */

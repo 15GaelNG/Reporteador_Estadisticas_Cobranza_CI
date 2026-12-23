@@ -27,6 +27,26 @@ const VistaUsuarios = (function () {
     UI.iconos();
   }
 
+  // ---------- Quién puede entrar (Sesion.js › modo) ----------
+  const MODOS = {
+    lista: ['Solo la lista', 'Solo entran las personas de esta tabla, cada una con su rol. Quien no está, no entra.'],
+    abierto: ['Abierta', 'Entra cualquier cuenta que Google deje pasar (las de la empresa). Quien no está en la tabla entra como «invitado» y solo ve «Desde el banco»; quien está conserva su rol, y quien está inactivo no entra.'],
+  };
+  function modoEntrada() {
+    const m = MODOS[D.modo] ? D.modo : 'lista';
+    return '<article class="tarjeta"><div class="grupo" style="justify-content:space-between">' +
+      '<h3 class="tarjeta-titulo"><i data-lucide="door-open" class="ico"></i> Quién puede entrar</h3>' +
+      '<span class="segmentado" role="radiogroup" aria-label="Quién puede entrar">' +
+      Object.keys(MODOS).map((k) => '<button role="radio" data-modo="' + k + '" aria-checked="' + (k === m) + '">' + MODOS[k][0] + '</button>').join('') + '</span></div>' +
+      '<p class="chico suave">' + esc(MODOS[m][1]) + '</p></article>';
+  }
+  async function cambiarModo(m) {
+    if (m === D.modo || !MODOS[m]) return;
+    if (!confirm('¿Cambiar la entrada a «' + MODOS[m][0] + '»?\n\n' + MODOS[m][1])) return;
+    try { await Servidor.llamar('apiAdminModoEntrada', m); UI.avisar('Listo: la entrada quedó en «' + MODOS[m][0] + '».', 'bien'); await cargar(true); pintar(); }
+    catch (x) { UI.avisar(x.message, 'error'); }
+  }
+
   // ---------- Personas ----------
   function personas() {
     const filas = D.usuarios.slice().sort((a, b) => (a.nota || a.correo).localeCompare(b.nota || b.correo)).map((u) => {
@@ -36,7 +56,7 @@ const VistaUsuarios = (function () {
         '<td>' + (exc ? exc : '—') + '</td><td>' + (u.tieneClave ? 'Sí' : 'No') + '</td>' +
         '<td>' + (u.activo ? '<span class="etiqueta etiqueta--bien">Activo</span>' : '<span class="etiqueta etiqueta--error">Inactivo</span>') + '</td></tr>';
     }).join('');
-    return '<article class="tarjeta"><div class="grupo" style="justify-content:space-between"><h3 class="tarjeta-titulo"><i data-lucide="users" class="ico"></i> Personas (' + D.usuarios.length + ')</h3>' +
+    return modoEntrada() + '<article class="tarjeta"><div class="grupo" style="justify-content:space-between"><h3 class="tarjeta-titulo"><i data-lucide="users" class="ico"></i> Personas (' + D.usuarios.length + ')</h3>' +
       '<button class="boton" id="usu-nuevo"><i data-lucide="user-plus" class="ico"></i> Agregar persona</button></div>' +
       '<div class="tabla-scroll"><table class="tabla-reporte"><thead><tr><th>Persona</th><th>Rol</th><th>Empresas</th><th>Excepciones</th><th>Contraseña</th><th>Estado</th></tr></thead><tbody>' + filas + '</tbody></table></div></article>';
   }
@@ -145,6 +165,7 @@ const VistaUsuarios = (function () {
     const c = $('usu-cuerpo');
     c.querySelectorAll('[data-usu]').forEach((b) => { b.onclick = () => abrirPersona(b.dataset.usu); });
     if ($('usu-nuevo')) $('usu-nuevo').onclick = () => abrirPersona('');
+    c.querySelectorAll('[data-modo]').forEach((b) => { b.onclick = () => cambiarModo(b.dataset.modo); });
     c.querySelectorAll('[data-guardar-rol]').forEach((b) => { b.onclick = () => guardarRol(b.dataset.guardarRol, b); });
     c.querySelectorAll('[data-borrar-rol]').forEach((b) => {
       b.onclick = async () => {

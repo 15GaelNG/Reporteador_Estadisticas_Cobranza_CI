@@ -71,6 +71,20 @@ const CobranzaDatos = (function () {
     return sinId;
   }
 
-  return { cargar, lote, crc32, abrir, sinIdentificar };
+  /** Cobranza del mes: { meta, meses[] } con las sumas por empresa (tools/cobranza: cartera + COMER). */
+  let mes = null;
+  function delMes() {
+    if (!mes) {
+      mes = Servidor.llamar('apiCobranzaMes').then(abrir).then((x) => {
+        if (!x) throw new Error('Todavía no hay datos de Cobranza del mes.');
+        if (x.esquema !== 1) throw new Error('Los datos de Cobranza del mes son de una versión que esta pantalla no conoce: actualiza el sistema.');
+        return x;
+      });
+      mes.catch(() => { mes = null; });
+    }
+    return mes;
+  }
+
+  return { cargar, lote, crc32, abrir, sinIdentificar, delMes };
 })();
 </script>

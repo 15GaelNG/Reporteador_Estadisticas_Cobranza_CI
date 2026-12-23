@@ -27,6 +27,7 @@ Decisiones tomadas:
 | `cortes.ver` | Ver la línea de cortes y fotos | (lista de apiInicio) |
 | `cortes.foto` | Congelar un mes | apiTomarFoto |
 | `carga.ver` | Ver el estado de la carga | (job de apiInicio) |
+| `cobranza.analisis` | Ver Cobranza del mes | apiCobranzaMes |
 | `cobranza.cumplimiento` | Ver Cumplimiento | apiCobranza |
 | `cobranza.ficha` | Abrir la ficha de un lote | apiCobranzaPedazo |
 | `cobranza.sinid` | Ver Sin identificar | apiCobranzaSinId |
@@ -63,12 +64,26 @@ Siempre permitido con sesión: `apiInicio` (recortado), cambiar la propia contra
 
 ```
 admin                      → todo, todas las empresas
+invitado                   → solo «Desde el banco» (banco.ver, banco.admon, banco.depositos), todas las empresas
 si no:  permisos = ROLES[rol]  + excepciones «sí»  − excepciones «no»
         empresas = USUARIOS.empresas            (vacía → ninguna)
         activo = NO, rol que no existe, permiso que no está en el catálogo → no cuenta
 ```
 
 Se calcula en cada llamada desde las hojas en caché (10 min). Guardar desde la pantalla borra la caché: aplica al momento.
+
+### Quién puede entrar (modo de entrada)
+
+Lo dice la propiedad del script `ENTRADA_MODO`; la cambia un admin en «Usuarios y permisos › Personas» y queda en HISTORIAL.
+
+| Modo | Quién entra | Si no se puede leer CONFIG |
+|---|---|---|
+| `lista` (sin la propiedad o con cualquier otro valor) | Solo quien está activo en USUARIOS | Nadie |
+| `abierto` | Quien Google deje pasar (la web app solo abre para el dominio). Si está en USUARIOS, con su rol; si no, como **invitado**. Si Google no da el correo, entra como «cuenta-de-la-empresa» | Todos como invitado |
+
+En los dos modos quien tiene `activo = NO` no entra. El rol `invitado` es fijo en el código (Permisos.js): no se crea, no se edita ni se asigna en la pantalla. Pasar de abierto a lista cierra al momento las sesiones de los invitados.
+
+Producción hoy (@85) no usa esto: ahí `ABIERTO = true` en Sesion.js (rama main) deja entrar a todos con el rol fijo «banco». Para llevar estos permisos a producción hay que poner `ENTRADA_MODO = abierto` antes de publicar, o nadie fuera de la lista entra.
 
 ## 4. Cómo se hace cumplir
 
@@ -96,6 +111,8 @@ Se calcula en cada llamada desde las hojas en caché (10 min). Guardar desde la 
 - Correr un PBKDF2 de relleno cuando el correo no existe o no tiene clave (que el tiempo no delate quién está), y acotar las iteraciones que vienen de la hoja.
 - Contador de intentos con candado (que intentos en paralelo no brinquen el bloqueo).
 - La sesión queda ligada a la cuenta de Google con que se abrió: un token copiado no sirve en otra cuenta.
+- La sesión vence (2 h sin uso, 12 h de vida), pero no se nota: si una llamada vuelve con «SESION:», la pantalla entra otra vez con la misma cuenta de Google y repite la llamada (js/servidor.html). Google entrega ese mensaje con prefijo («Error: SESION: …»): se busca en cualquier parte del texto.
+- Sin almacenamiento del navegador (incógnito o cookies de terceros bloqueadas) la sesión vive en memoria mientras la página esté abierta.
 - Crear la primera contraseña solo con sesión abierta con Google.
 - Pruebas con la lista vacía: nadie es admin (hoy todo el dominio entra como admin).
 - `include` → `include_`; la lista de fotos no muestra quién la tomó a quien no es admin.

@@ -8,15 +8,21 @@
  *             Vence tras INACTIVIDAD_MIN sin usar la app y nunca pasa de DURACION_H desde que se creó.
  *   intentos  5 contraseñas malas seguidas bloquean ese correo 15 minutos.
  *
- * Sin lista (pestaña vacía o ilegible) no entra nadie, en ningún ambiente. activo = NO deja fuera sin borrar la fila.
- * La sesión queda ligada a la cuenta de Google con que se abrió: el token copiado a otra cuenta no sirve.
- * Qué puede hacer cada quien lo decide Permisos.js, no esta sesión.
+ * Modo de entrada (propiedad del script ENTRADA_MODO; lo cambia un admin en «Usuarios y permisos»):
+ *   lista     (sin la propiedad, o con cualquier otro valor) solo entra quien está en USUARIOS. Sin lista (pestaña vacía o
+ *             ilegible) no entra nadie.
+ *   abierto   entra quien Google deje pasar (la web app solo abre para el dominio), aunque no se lea su correo ni el libro
+ *             CONFIG: quien no está en la lista entra como «invitado» (Permisos.js: solo «Desde el banco»). Quien está en
+ *             la lista conserva su rol; quien está con activo = NO no entra, ni así.
+ * activo = NO deja fuera sin borrar la fila. La sesión queda ligada a la cuenta de Google con que se abrió: el token
+ * copiado a otra cuenta no sirve. Qué puede hacer cada quien lo decide Permisos.js, no esta sesión.
  */
 var Sesion = (function () {
   var HOJA = 'USUARIOS', COL_CLAVE = 'clave';
   var INACTIVIDAD_MIN = 120, DURACION_H = 12, RENOVAR_MIN = 5;
   var MAX_FALLOS = 5, SEG_BLOQUEO = 15 * 60, ITERACIONES = 3000, MINIMO = 8;
   var PREFIJO_COPIA = 'sesion_copia_';
+  var PROP_MODO = 'ENTRADA_MODO', SIN_CORREO = 'cuenta-de-la-empresa';
 
   var cache = function () { return CacheService.getScriptCache(); };
   var props = function () { return PropertiesService.getScriptProperties(); };
@@ -27,12 +33,23 @@ var Sesion = (function () {
     return Cache.recordar('usuarios:' + Math.floor(Date.now() / 6e5), function () { return Tablas.leer(Config.id('CONFIG_ID'), HOJA); }, 600);
   }
   function olvidarLista() { Cache.olvidar('usuarios:' + Math.floor(Date.now() / 6e5)); }
-  /** La fila de ese correo; null si no está, si está inactiva o si no hay lista. */
+  /** 'abierto' o 'lista'. Ante la duda (sin propiedad, valor raro o error al leer), 'lista'. */
+  function modo() {
+    try { return limpio(props().getProperty(PROP_MODO)) === 'abierto' ? 'abierto' : 'lista'; } catch (e) { return 'lista'; }
+  }
+  function fijarModo(m) { props().setProperty(PROP_MODO, m === 'abierto' ? 'abierto' : 'lista'); }
+  var invitado = function (c) { return { correo: c || SIN_CORREO, rol: 'invitado', nota: c ? '' : 'Cuenta de la empresa', empresas: '*', clave: '' }; };
+
+  /** La fila de ese correo; null si no tiene acceso (no está, está inactiva o no hay lista). En modo abierto, el invitado. */
   function usuario(correo) {
-    var L = lista(), c = limpio(correo);
-    if (!c || c.length > 200 || !L.length) return null;
-    var u = L.filter(function (x) { return limpio(x.correo) === c; })[0] || null;
-    return u && /^no$/i.test(String(u.activo == null ? '' : u.activo).trim()) ? null : u;
+    var c = limpio(correo), abierto = modo() === 'abierto', L;
+    if (c.length > 200) return null;
+    if (c === SIN_CORREO) return abierto ? invitado('') : null;
+    // en modo abierto, una lista ilegible no deja fuera a nadie: todos entran como invitados
+    try { L = lista(); } catch (e) { if (!abierto) throw e; console.warn('[entrada] sin lista, todos invitados: ' + e.message); L = []; }
+    var u = c ? L.filter(function (x) { return limpio(x.correo) === c; })[0] || null : null;
+    if (u) return /^no$/i.test(String(u.activo == null ? '' : u.activo).trim()) ? null : u;
+    return abierto ? invitado(c) : null;
   }
   function publico(u) { return { correo: limpio(u.correo), nombre: String(u.nota || '').trim() || limpio(u.correo), rol: String(u.rol || 'consulta').toLowerCase() }; }
 
@@ -144,7 +161,7 @@ var Sesion = (function () {
   }
   function conGoogle() {
     var correo = Session.getActiveUser().getEmail();
-    if (!correo) throw new Error('No se pudo leer tu cuenta de Google. Entra con tu correo y contraseña.');
+    if (!correo && modo() !== 'abierto') throw new Error('No se pudo leer tu cuenta de Google. Entra con tu correo y contraseña.');
     var u = usuario(correo);
     if (!u) throw new Error('Tu cuenta (' + limpio(correo) + ') no tiene acceso al Reporteador. Pídelo a Control Interno.');
     return nueva(u, 'google');
@@ -193,5 +210,5 @@ var Sesion = (function () {
   /** Pone una contraseña (la temporal que genera un admin). */
   function fijarClave(correo, clave) { Tablas.escribir(Config.id('CONFIG_ID'), HOJA, 'correo', correo, COL_CLAVE, huella(clave)); }
 
-  return { usuario: usuario, olvidarLista: olvidarLista, fijarClave: fijarClave, identidad: identidad, conGoogle: conGoogle, conClave: conClave, validar: validar, salir: salir, cambiarClave: cambiarClave, MINIMO: MINIMO };
+  return { modo: modo, fijarModo: fijarModo, usuario: usuario, olvidarLista: olvidarLista, fijarClave: fijarClave, identidad: identidad, conGoogle: conGoogle, conClave: conClave, validar: validar, salir: salir, cambiarClave: cambiarClave, MINIMO: MINIMO };
 })();

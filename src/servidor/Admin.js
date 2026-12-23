@@ -81,6 +81,7 @@ var Admin = (function () {
       }),
       roles: leer('ROLES').map(function (r) { return { rol: limpio(r.rol), permiso: String(r.permiso || '').trim(), nota: String(r.nota || '') }; }),
       excepciones: leer('EXCEPCIONES').map(function (r) { return { correo: limpio(r.correo), permiso: String(r.permiso || '').trim(), valor: String(r.valor || ''), nota: String(r.nota || '') }; }),
+      modo: Sesion.modo(),
       historial: Bitacora.ultimas('HISTORIAL', 100),
       accesos: Bitacora.ultimas('ACCESOS', 150),
     };
@@ -99,6 +100,7 @@ var Admin = (function () {
     var correo = limpio(u.correo);
     if (!DOMINIO.test(correo) || correo.length > 120) throw new Error('El correo debe ser una cuenta de @ciudadmaderas.com.');
     var rol = limpio(u.rol);
+    if (rol === 'invitado') throw new Error('El rol invitado es para quien entra sin estar en la lista: no se le da a nadie.');
     if (!rolesExistentes()[rol]) throw new Error('El rol «' + rol + '» no existe.');
     var fila = { correo: correo, nota: String(u.nota || '').trim().slice(0, 80), rol: rol, empresas: rol === 'admin' ? '*' : empresasValidas(u.empresas), activo: u.activo === false ? 'NO' : 'SÍ' };
     if (correo === limpio(yo) && (rol !== 'admin' || fila.activo === 'NO')) throw new Error('No puedes quitarte tu propio acceso de admin.');
@@ -118,6 +120,7 @@ var Admin = (function () {
     rol = limpio(rol);
     if (!/^[a-z0-9_.-]{2,30}$/.test(rol)) throw new Error('El nombre del rol: de 2 a 30 letras minúsculas, números, punto, guion o guion bajo.');
     if (rol === 'admin') throw new Error('El rol admin es fijo: siempre tiene todo.');
+    if (Permisos.FIJOS[rol]) throw new Error('El rol ' + rol + ' es fijo: no se edita aquí.');
     var lista = (permisos || []).map(String).filter(function (k, i, a) { return a.indexOf(k) === i; });
     lista.forEach(function (k) { if (!Permisos.CATALOGO[k]) throw new Error('El permiso ' + k + ' no existe.'); });
     if (lista.indexOf('usuarios.admin') >= 0) throw new Error('Administrar usuarios solo lo tiene el rol admin.');
@@ -157,6 +160,19 @@ var Admin = (function () {
     });
   }
 
+  /** Quién puede entrar: 'lista' (solo USUARIOS) o 'abierto' (cualquiera que Google deje pasar; Sesion.js › modo). */
+  function cambiarModo(yo, m) {
+    if (m !== 'lista' && m !== 'abierto') throw new Error('Modo de entrada desconocido.');
+    return conCandado(function () {
+      var antes = Sesion.modo();
+      if (antes === m) return { modo: m };
+      Sesion.fijarModo(m);
+      Bitacora.cambio(yo, 'entrada', antes, m);
+      console.log('[entrada] modo ' + antes + ' → ' + m + ' por ' + yo);
+      return { modo: m };
+    });
+  }
+
   /** Una contraseña temporal (se ve una sola vez) y cierra sus sesiones. */
   function reiniciarClave(yo, correo) {
     correo = limpio(correo);
@@ -182,7 +198,7 @@ var Admin = (function () {
   }
 
   return { datos: datos, guardarUsuario: guardarUsuario, guardarRol: guardarRol, borrarRol: borrarRol, guardarExcepciones: guardarExcepciones,
-    reiniciarClave: reiniciarClave, cerrarSesiones: cerrarSesiones };
+    reiniciarClave: reiniciarClave, cerrarSesiones: cerrarSesiones, cambiarModo: cambiarModo };
 })();
 
 // ── Llamadas de la pantalla (por apiLlamar; Permisos.API las pide con usuarios.admin) ──
@@ -193,3 +209,4 @@ function apiAdminBorrarRol(rol) { acceso_(); return Admin.borrarRol(SESION_.corr
 function apiAdminGuardarExcepciones(correo, lista) { acceso_(); return Admin.guardarExcepciones(SESION_.correo, correo, lista); }
 function apiAdminReiniciarClave(correo) { acceso_(); return Admin.reiniciarClave(SESION_.correo, correo); }
 function apiAdminCerrarSesiones(correo) { acceso_(); return Admin.cerrarSesiones(SESION_.correo, correo); }
+function apiAdminModoEntrada(modo) { acceso_(); return Admin.cambiarModo(SESION_.correo, String(modo || '')); }

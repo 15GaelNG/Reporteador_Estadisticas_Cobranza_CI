@@ -58,12 +58,14 @@ const VistaBancos = (function () {
     const mes = est.corte.corte.mes;
     if (!meses.has(mes)) {
       aviso('Cargando…');
-      try { meses.set(mes, await Servidor.llamar('apiBancos', mes)); } catch (e) { if (Estado.leer().vista === 'bancos') aviso(esc(e.message)); return; }
+      CargaGlobal.mostrar('Trayendo los depósitos del mes');
+      try { meses.set(mes, await Servidor.llamar('apiBancos', mes)); } catch (e) { if (Estado.leer().vista === 'bancos') aviso(esc(e.message)); return; } finally { CargaGlobal.ocultar(); }
       const e = Estado.leer();
       if (e.vista !== 'bancos' || !e.corte || e.corte.corte.mes !== mes) return;
       est = e;
     }
     const r = meses.get(mes);
+    CargaGlobal.ocultar();
     if (!r || r.datos.mes !== mes) return sinMes(est, r);
     $('b-estado').hidden = true; $('b-cuerpo').hidden = false;
     const D = r.datos, rs = est.rs, deRs = preparar(D).filter((p) => rs === 'TODAS' || p.rs === rs);

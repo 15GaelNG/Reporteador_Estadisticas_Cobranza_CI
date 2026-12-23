@@ -4,12 +4,12 @@
 // son globales: todas las vistas los respetan.
 const App = (function () {
   const $ = (id) => document.getElementById(id);
-  const VISTAS = { resumen: VistaResumen, producto: VistaProducto, cortes: VistaCortes, carga: VistaCarga, terrenos: VistaTerrenos, sinid: VistaSinId, bancos: VistaBancos, macro: VistaMacro, macrocomer: VistaMacroComer, usuarios: VistaUsuarios };
-  const TITULOS = { resumen: 'Tablero', producto: 'Por producto', cortes: 'Cortes y fotos', carga: 'Carga de archivos', terrenos: 'Cumplimiento', sinid: 'Pagos sin identificar', bancos: 'Desde el banco', macro: 'Macro ERP', macrocomer: 'Macro COMER', usuarios: 'Usuarios y permisos' };
+  const VISTAS = { resumen: VistaResumen, producto: VistaProducto, cortes: VistaCortes, carga: VistaCarga, cobmes: VistaCobMes, terrenos: VistaTerrenos, sinid: VistaSinId, bancos: VistaBancos, macro: VistaMacro, macrocomer: VistaMacroComer, usuarios: VistaUsuarios };
+  const TITULOS = { resumen: 'Tablero', producto: 'Por producto', cortes: 'Cortes y fotos', carga: 'Carga de archivos', cobmes: 'Cobranza del mes', terrenos: 'Cumplimiento', sinid: 'Pagos sin identificar', bancos: 'Desde el banco', macro: 'Macro ERP', macrocomer: 'Macro COMER', usuarios: 'Usuarios y permisos' };
   // sección del cajón a la que pertenece cada vista (Ingresos por omisión)
-  const SECCION = { terrenos: 'Cobranza', sinid: 'Cobranza', macro: 'Herramientas', macrocomer: 'Herramientas', usuarios: 'Administración' };
+  const SECCION = { cobmes: 'Cobranza', terrenos: 'Cobranza', sinid: 'Cobranza', macro: 'Herramientas', macrocomer: 'Herramientas', usuarios: 'Administración' };
   // vistas que no dependen de un corte de Ingresos (no esperan ni muestran el periodo)
-  const SIN_CORTE = { cortes: true, carga: true, terrenos: true, sinid: true, macro: true, macrocomer: true, usuarios: true };
+  const SIN_CORTE = { cortes: true, carga: true, cobmes: true, terrenos: true, sinid: true, macro: true, macrocomer: true, usuarios: true };
   const movil = () => matchMedia('(max-width: 900px)').matches;
 
   function etiquetaCorte(c) {
@@ -63,7 +63,7 @@ const App = (function () {
     try {
       const corte = await Estado.corte(id);
       Estado.cambiar(Object.assign({ corteId: id, corte }, extra || {}));
-    } catch (e) { UI.avisar(e.message, 'error'); }
+    } catch (e) { if (!e.sesion) UI.avisar(e.message, 'error'); }
   }
 
   async function recargarInicio() {
@@ -141,8 +141,12 @@ const App = (function () {
   async function cargar(url) {
     try {
       $('sup-sub').textContent = 'Cargando…';
+      CargaGlobal.mostrar('Preparando los meses disponibles');
       const inicio = await Servidor.llamar('apiInicio');
+      Servidor.recordar(inicio.usuario ? inicio.usuario.correo : '');
       ajustarMenu(inicio.vistas);
+      // el invitado no está en la lista: no tiene contraseña que cambiar
+      $('btn-clave').hidden = !!(inicio.usuario && inicio.usuario.rol === 'invitado');
       $('cor-foto').hidden = !(inicio.permisos || []).includes('cortes.foto');
       Estado.cambiar({ inicio });
       $('menu-usuario').textContent = inicio.usuario ? (inicio.usuario.nombre || inicio.usuario.correo) : '';
@@ -155,18 +159,26 @@ const App = (function () {
           'font:700 12px/1 sans-serif;letter-spacing:.06em;padding:5px 14px;border-radius:0 0 8px 8px">AMBIENTE DE ' + inicio.entorno + ' · NO ES PRODUCCIÓN</div>');
       }
       const primero = inicio.cortes.find((c) => c.id === url.corteId) || inicio.cortes.find((c) => c.tipo === 'vivo') || inicio.cortes[0];
-      if (!primero) { if (!SIN_CORTE[Estado.leer().vista]) Estado.cambiar({ vista: 'carga' }); $('sup-sub').textContent = 'Sin datos todavía: falta correr la carga'; return; }
+      if (!primero) { CargaGlobal.ocultar(); if (!SIN_CORTE[Estado.leer().vista]) Estado.cambiar({ vista: 'carga' }); $('sup-sub').textContent = 'Sin datos todavía: falta correr la carga'; return; }
       const p = inicio.permisos || [];
-      if (p.includes('banco.ver') || p.includes('tablero.ver')) await abrirCorte(primero.id); else $('sup-sub').textContent = '';
+      if (p.includes('banco.ver') || p.includes('tablero.ver')) await abrirCorte(primero.id); else { $('sup-sub').textContent = ''; CargaGlobal.ocultar(); }
+      if (Estado.leer().vista !== 'bancos') CargaGlobal.ocultar();   // «Desde el banco» la quita cuando ya tiene sus datos
     } catch (e) {
+      CargaGlobal.ocultar();
       $('sup-sub').textContent = 'No se pudo cargar';
-      if (!$('entrada').hidden) return;   // la sesión venció: ya está la pantalla de entrada
+      if (!$('entrada').hidden || e.sesion) return;   // la sesión venció: Entrada ya está volviendo a entrar (o enseña la pantalla)
       UI.avisar(e.message, 'error');
     }
   }
 
   return { iniciar, abrirCorte, recargarInicio };
 })();
+
+/** Indicador de carga a pantalla completa: CargaGlobal.mostrar(nota) / CargaGlobal.ocultar(). */
+const CargaGlobal = {
+  mostrar(nota) { const c = document.getElementById('carga-global'); if (!c) return; document.getElementById('carga-global-nota').textContent = nota || ''; c.hidden = false; },
+  ocultar() { const c = document.getElementById('carga-global'); if (c) c.hidden = true; },
+};
 
 document.addEventListener('DOMContentLoaded', App.iniciar);
 </script>

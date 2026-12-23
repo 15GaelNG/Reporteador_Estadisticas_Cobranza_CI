@@ -6,6 +6,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Control Interno · Ciudad Maderas</title>
   <script src="https://unpkg.com/lucide@0.513.0/dist/umd/lucide.min.js"></script>
+  <!-- Sin almacenamiento del navegador (incógnito o cookies de terceros bloqueadas: la app corre en un marco de otro
+       dominio) leer localStorage truena y la app no arranca. Entonces se usa uno en memoria que dura lo que dura la página. -->
+  <script>(function () { try { window.localStorage.getItem("rep-prueba"); } catch (e) { var m = {}; Object.defineProperty(window, "localStorage", { configurable: true, value: { getItem: function (k) { return Object.prototype.hasOwnProperty.call(m, k) ? m[k] : null; }, setItem: function (k, v) { m[k] = String(v); }, removeItem: function (k) { delete m[k]; }, clear: function () { m = {}; }, key: function (i) { return Object.keys(m)[i] || null; }, get length() { return Object.keys(m).length; } } }); } })();</script>
   <script>try { var t = localStorage.getItem("rep-tema"); document.documentElement.setAttribute("data-theme", t ? t : (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")); } catch (e) {}</script>
   <?!= include_('html/estilos/tokens'); ?>
   <?!= include_('html/estilos/base'); ?>
@@ -16,6 +19,10 @@
   <?!= include_('html/estilos/entrada'); ?>
 </head>
 <body>
+  <!-- Cargando: tapa la pantalla desde que abre hasta que la primera vista tiene sus datos (CargaGlobal en js/app.html) -->
+  <div class="carga-global" id="carga-global" role="status" aria-live="polite">
+    <div class="carga-global-caja"><span class="carga-global-giro"></span><b>Cargando información…</b><small id="carga-global-nota">Entrando con tu cuenta de Google</small></div>
+  </div>
   <div id="app">
     <!-- Cajón de secciones: Ingresos · Egresos · Cobranza. En escritorio fijo (se recoge a íconos); en celular se abre encima. -->
     <aside class="lateral" id="lateral" aria-label="Secciones">
@@ -40,6 +47,7 @@
         </section>
         <section class="lateral-seccion" aria-labelledby="sec-cobranza">
           <h2 class="lateral-grupo" id="sec-cobranza"><i data-lucide="hand-coins" class="ico"></i><span>Cobranza</span></h2>
+          <button class="lateral-item" data-ir-vista="cobmes" title="Cobranza ideal contra lo cobrado, por empresa (Análisis de Cobranza)"><i data-lucide="scale" class="ico"></i><span>Cobranza del mes</span></button>
           <button class="lateral-item" data-ir-vista="terrenos" title="Cumplimiento de pago de los terrenos con 50% o más pagado"><i data-lucide="calendar-check" class="ico"></i><span>Cumplimiento</span></button>
           <button class="lateral-item" data-ir-vista="sinid" title="Pagos sin identificar y a quién aplicarlos"><i data-lucide="file-search" class="ico"></i><span>Sin identificar</span></button>
         </section>
@@ -81,6 +89,7 @@
       <?!= include_('html/vistas/producto'); ?>
       <?!= include_('html/vistas/cortes'); ?>
       <?!= include_('html/vistas/carga'); ?>
+      <?!= include_('html/vistas/cobmes'); ?>
       <?!= include_('html/vistas/terrenos'); ?>
       <?!= include_('html/vistas/sinid'); ?>
       <?!= include_('html/vistas/bancos'); ?>
@@ -116,6 +125,7 @@
   <?!= include_('html/js/vista-carga'); ?>
   <?!= include_('html/js/cobranza-datos'); ?>
   <?!= include_('html/js/conceptos'); ?>
+  <?!= include_('html/js/vista-cobmes'); ?>
   <?!= include_('html/js/vista-terrenos'); ?>
   <?!= include_('html/js/vista-sinid'); ?>
   <?!= include_('html/js/glosario-bancos'); ?>

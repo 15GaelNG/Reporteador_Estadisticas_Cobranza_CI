@@ -40,6 +40,11 @@
   .entrada-detectando[hidden] { display: none; }
   .entrada-giro { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--color-borde); border-top-color: var(--color-acento); animation: entrada-giro 0.8s linear infinite; }
   @keyframes entrada-giro { to { transform: rotate(360deg); } }
+  .carga-global { position: fixed; inset: 0; z-index: 9000; display: grid; place-items: center; background: color-mix(in srgb, var(--color-fondo) 82%, transparent); backdrop-filter: blur(2px); }
+  .carga-global[hidden] { display: none; }
+  .carga-global-caja { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 28px 40px; border-radius: var(--radio-xl); background: var(--color-superficie); border: 1px solid var(--color-borde); box-shadow: var(--sombra-alta); color: var(--color-texto); font-size: var(--texto-m); }
+  .carga-global-caja small { color: var(--color-texto-suave); font-size: var(--texto-s); }
+  .carga-global-giro { width: 34px; height: 34px; border-radius: 50%; border: 3px solid var(--color-borde); border-top-color: var(--color-acento); animation: entrada-giro 0.8s linear infinite; }
   .entrada-google {
     display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; text-align: left; cursor: pointer;
     background: var(--color-superficie); border: 1px solid var(--color-borde-fuerte); border-radius: var(--radio-xl); color: var(--color-texto);
