@@ -57,7 +57,7 @@ const App = (function () {
     try {
       const corte = await Estado.corte(id);
       Estado.cambiar(Object.assign({ corteId: id, corte }, extra || {}));
-    } catch (e) { UI.avisar(e.message, 'error'); }
+    } catch (e) { if (!e.sesion) UI.avisar(e.message, 'error'); }
   }
 
   async function recargarInicio() {
@@ -155,7 +155,7 @@ const App = (function () {
     } catch (e) {
       CargaGlobal.ocultar();
       $('sup-sub').textContent = 'No se pudo cargar';
-      if (!$('entrada').hidden) return;   // la sesión venció: ya está la pantalla de entrada
+      if (!$('entrada').hidden || e.sesion) return;   // la sesión venció: Entrada ya está volviendo a entrar (o enseña la pantalla)
       UI.avisar(e.message, 'error');
     }
   }

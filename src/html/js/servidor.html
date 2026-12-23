@@ -1,7 +1,8 @@
 <script>
 // Servidor: google.script.run como promesas. Cada llamada va por apiLlamar con el token de la sesión (Sesion.js);
-// solo las de la pantalla de entrada van directo. Si el servidor dice que la sesión ya no sirve («SESION: …»),
-// se borra el token y se vuelve a la pantalla de entrada.
+// solo las de la pantalla de entrada van directo. Si el servidor dice que la sesión ya no sirve («SESION: …»), se borra
+// el token y Entrada vuelve a entrar (alVencer). Google entrega el mensaje con algo antes («Error: SESION: …»): por eso
+// se busca «SESION:» en cualquier parte. El error sale marcado (sesion = true) para que nadie lo enseñe como falla.
 // En la vista previa local (sin Apps Script) window.VistaPrevia responde con datos reales ya calculados (tools/vista-previa.cjs).
 const Servidor = (function () {
   const tiempos = [];
@@ -30,8 +31,8 @@ const Servidor = (function () {
     if (A && nombre === 'apiCorte' && A.cortes && A.cortes[args[0]]) { const r = A.cortes[args[0]]; delete A.cortes[args[0]]; return Promise.resolve(fin(r)); }
     if (window.VistaPrevia) return Promise.resolve().then(() => window.VistaPrevia[nombre](...args)).then(fin);
     return correr(nombre, args).then(fin, (e) => {
-      const m = /^SESION:\s*(.*)$/.exec(e.message);
-      if (m) { guardarToken(''); if (alVencer) alVencer(m[1]); throw new Error(m[1]); }
+      const m = /SESION:\s*([^\n]*)/.exec(e.message);
+      if (m) { guardarToken(''); if (alVencer) alVencer(m[1]); const x = new Error(m[1]); x.sesion = true; throw x; }
       throw e;
     });
   }

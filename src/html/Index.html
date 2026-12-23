@@ -6,6 +6,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Control Interno · Ciudad Maderas</title>
   <script src="https://unpkg.com/lucide@0.513.0/dist/umd/lucide.min.js"></script>
+  <!-- Sin almacenamiento del navegador (incógnito o cookies de terceros bloqueadas: la app corre en un marco de otro
+       dominio) leer localStorage truena y la app no arranca. Entonces se usa uno en memoria que dura lo que dura la página. -->
+  <script>(function () { try { window.localStorage.getItem("rep-prueba"); } catch (e) { var m = {}; Object.defineProperty(window, "localStorage", { configurable: true, value: { getItem: function (k) { return Object.prototype.hasOwnProperty.call(m, k) ? m[k] : null; }, setItem: function (k, v) { m[k] = String(v); }, removeItem: function (k) { delete m[k]; }, clear: function () { m = {}; }, key: function (i) { return Object.keys(m)[i] || null; }, get length() { return Object.keys(m).length; } } }); } })();</script>
   <script>try { var t = localStorage.getItem("rep-tema"); document.documentElement.setAttribute("data-theme", t ? t : (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")); } catch (e) {}</script>
   <?!= include('html/estilos/tokens'); ?>
   <?!= include('html/estilos/base'); ?>

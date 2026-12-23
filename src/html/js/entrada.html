@@ -70,6 +70,7 @@ const Entrada = (function () {
 
   /** Entra solo con la cuenta de Google con que se abrió la página (sin pantalla); si no se puede, muestra la entrada con el motivo. */
   function automatica(motivo) {
+    CargaGlobal.mostrar('Entrando con tu cuenta de Google');
     Servidor.llamar('apiEntrarGoogle').then(entro).catch((e) => { mostrar(motivo); aviso('entrada-error', e.message); });
   }
 
