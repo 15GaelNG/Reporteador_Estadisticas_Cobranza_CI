@@ -1,14 +1,16 @@
 <script>
 // Servidor: google.script.run como promesas. Cada llamada va por apiLlamar con el token de la sesión (Sesion.js);
-// solo las de la pantalla de entrada van directo. Si el servidor dice que la sesión ya no sirve («SESION: …»), se borra
-// el token y Entrada vuelve a entrar (alVencer). Google entrega el mensaje con algo antes («Error: SESION: …»): por eso
-// se busca «SESION:» en cualquier parte. El error sale marcado (sesion = true) para que nadie lo enseñe como falla.
+// solo las de la pantalla de entrada van directo. Si el servidor dice que la sesión ya no sirve («SESION: …»), se vuelve
+// a entrar sin pantalla con la misma cuenta de Google y, si es la misma persona, se repite la llamada (la sesión vence
+// sin que nadie lo note). Si no se puede, o resulta ser otra persona, se borra el token y Entrada vuelve a entrar.
+// Google entrega el mensaje con algo antes («Error: SESION: …»): por eso se busca «SESION:» en cualquier parte. El error
+// sale marcado (sesion = true) para que nadie lo enseñe como falla.
 // En la vista previa local (sin Apps Script) window.VistaPrevia responde con datos reales ya calculados (tools/vista-previa.cjs).
 const Servidor = (function () {
   const tiempos = [];
   const LLAVE = 'rep-sesion';
   const DIRECTAS = { apiIdentidad: 1, apiEntrarGoogle: 1, apiEntrarClave: 1, apiSalir: 1 };
-  let alVencer = null;
+  let alVencer = null, quien = '', reentrando = null;
 
   const token = () => { try { return localStorage.getItem(LLAVE) || ''; } catch (e) { return ''; } };
   function guardarToken(t) { try { if (t) localStorage.setItem(LLAVE, t); else localStorage.removeItem(LLAVE); } catch (e) { /* sin almacenamiento */ } }
@@ -22,6 +24,30 @@ const Servidor = (function () {
     });
   }
 
+  function vencida(motivo) { guardarToken(''); if (alVencer) alVencer(motivo); const x = new Error(motivo); x.sesion = true; return x; }
+
+  /** Una sola reentrada a la vez: las llamadas que vencen juntas esperan la misma. */
+  function reentrar() {
+    if (!reentrando) {
+      reentrando = correr('apiEntrarGoogle', []).then((r) => { guardarToken(r.token); return r; });
+      reentrando.then(() => { reentrando = null; }, () => { reentrando = null; });
+    }
+    return reentrando;
+  }
+
+  /** La sesión venció a media llamada: otra vez con Google y, si es la misma persona, la llamada una vez más. */
+  function trasVencer(nombre, args, motivo) {
+    guardarToken('');
+    if (!quien || DIRECTAS[nombre]) return Promise.reject(vencida(motivo));
+    return reentrar().then((r) => r && r.usuario && r.usuario.correo === quien, () => false).then((misma) => {
+      if (!misma) throw vencida(motivo);
+      return correr(nombre, args).catch((e) => {
+        const m = /SESION:\s*([^\n]*)/.exec(e.message);
+        throw m ? vencida(m[1]) : e;
+      });
+    });
+  }
+
   function llamar(nombre, ...args) {
     const inicio = performance.now();
     const fin = (r) => { tiempos.push({ nombre, ms: Math.round(performance.now() - inicio) }); return r; };
@@ -32,11 +58,14 @@ const Servidor = (function () {
     if (window.VistaPrevia) return Promise.resolve().then(() => window.VistaPrevia[nombre](...args)).then(fin);
     return correr(nombre, args).then(fin, (e) => {
       const m = /SESION:\s*([^\n]*)/.exec(e.message);
-      if (m) { guardarToken(''); if (alVencer) alVencer(m[1]); const x = new Error(m[1]); x.sesion = true; throw x; }
+      if (m) return trasVencer(nombre, args, m[1]).then(fin);
       throw e;
     });
   }
 
-  return { llamar, tiempos, token, guardarToken, alVencer: (f) => { alVencer = f; } };
+  /** De quién es la sesión (lo pone App al cargar; '' al salir): sin persona no se reentra sola. */
+  const recordar = (correo) => { quien = String(correo || ''); };
+
+  return { llamar, tiempos, token, guardarToken, recordar, alVencer: (f) => { alVencer = f; } };
 })();
 </script>

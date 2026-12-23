@@ -59,7 +59,7 @@ const VistaBancos = (function () {
     if (!meses.has(mes)) {
       aviso('Cargando…');
       CargaGlobal.mostrar('Trayendo los depósitos del mes');
-      try { meses.set(mes, await Servidor.llamar('apiBancos', mes)); } catch (e) { CargaGlobal.ocultar(); if (Estado.leer().vista === 'bancos') aviso(esc(e.message)); return; } finally { CargaGlobal.ocultar(); }
+      try { meses.set(mes, await Servidor.llamar('apiBancos', mes)); } catch (e) { if (Estado.leer().vista === 'bancos') aviso(esc(e.message)); return; } finally { CargaGlobal.ocultar(); }
       const e = Estado.leer();
       if (e.vista !== 'bancos' || !e.corte || e.corte.corte.mes !== mes) return;
       est = e;

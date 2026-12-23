@@ -35,11 +35,26 @@ function apiBancos(mes) {
   var lista = IngresosBanco.meses();
   if (!lista.length) return null;
   var m = lista.indexOf(String(mes || '')) >= 0 ? String(mes) : lista[lista.length - 1];
-  return { meses: lista, datos: Artefactos.json('BANCOS_' + m + '.json') };
+  var datos = Artefactos.json('BANCOS_' + m + '.json');
+  // sin banco.admon: fuera la cifra de Administración y todo lo que se explica contra ella
+  if (datos && !tiene_('banco.admon')) {
+    datos = JSON.parse(JSON.stringify(datos));   // copia: el objeto puede venir de la caché
+    datos.meta = null; datos.metaSinCuenta = 0; datos.explicadas = []; datos.corregidas = []; datos.agregadas = []; datos.avisos = [];
+    (datos.cuentas || []).forEach(function (c) { c.meta = null; c.avisos = []; });
+  }
+  var E = Recorte.de(acceso_());
+  if (E) datos = Recorte.bancos(E, datos);
+  return { meses: lista, datos: datos };
 }
 
 function apiBancosDetalle(mes, cuenta, producto) {
   exigirAcceso_();
   if (!/^\d{4}-\d{2}$/.test(String(mes))) throw new Error('Mes inválido');
+  cuenta = String(cuenta).slice(0, 60); producto = String(producto || '').slice(0, 40);
+  var E = Recorte.de(acceso_());
+  if (E) {
+    var d = Artefactos.json('BANCOS_' + mes + '.json'), c = d && (d.cuentas || []).filter(function (x) { return String(x.id) === cuenta; })[0];
+    if (!c || !Recorte.es(E, c.rs)) throw new Error('No tienes permiso para ver esa cuenta.');
+  }
   return IngresosBanco.detalle(String(mes), String(cuenta), String(producto || ''));
 }

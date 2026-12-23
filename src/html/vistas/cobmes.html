@@ -1,0 +1,25 @@
+<!--
+  Cobranza · Cobranza del mes: el «Análisis de Cobranza» de CI llevado al sistema (port fiel: mismas fórmulas y
+  filtros que el libro mensual). Lo que se debía cobrar (cartera de Cobranza) contra lo cobrado (COMER).
+  Un mes a la vez; la empresa se elige una vez y vale para todas las pestañas.
+-->
+<section class="vista tablero cob cm" data-vista="cobmes" hidden>
+  <header class="cob-cabeza">
+    <p class="cob-cargando" id="cm-ceja">Cargando…</p>
+    <div class="cob-switch" role="radiogroup" aria-label="Mes">
+      <span class="cob-switch-etiqueta">Mes</span>
+      <div class="segmentado" id="cm-mes"></div>
+    </div>
+    <div class="cob-switch" role="radiogroup" aria-label="Empresa">
+      <span class="cob-switch-etiqueta">Empresa</span>
+      <div class="segmentado" id="cm-empresa"></div>
+    </div>
+  </header>
+
+  <div id="cm-cuerpo" hidden>
+    <div class="pestanas-grupo">
+      <div class="pestanas-carpeta" id="cm-pestanas" role="tablist" aria-label="Partes del análisis"></div>
+      <div class="carpeta" id="cm-panel" role="tabpanel"></div>
+    </div>
+  </div>
+</section>

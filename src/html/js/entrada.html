@@ -76,7 +76,7 @@ const Entrada = (function () {
 
   function salir() {
     const t = Servidor.token();
-    Servidor.guardarToken('');
+    Servidor.guardarToken(''); Servidor.recordar('');
     if (t && !window.VistaPrevia) Servidor.llamar('apiSalir', t).catch(() => {});
     mostrar('Cerraste tu sesión.');
   }

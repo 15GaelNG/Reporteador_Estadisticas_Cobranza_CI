@@ -1,0 +1,199 @@
+<script>
+// Usuarios y permisos (solo admin; servidor/Admin.js). Personas, roles (matriz rol x permiso), historial y accesos.
+// La pantalla solo arma lo que se guarda: el servidor valida todo contra el catálogo y anota cada cambio.
+const VistaUsuarios = (function () {
+  const $ = (id) => document.getElementById(id);
+  const { esc } = Formato;
+  let D = null, tab = 'personas', editando = null, cargando = null;
+
+  const aviso = (id, t) => { const p = $(id); p.textContent = t || ''; p.hidden = !t; };
+  const nombrePermiso = (k) => { const p = D && D.catalogo.find((x) => x.id === k); return p ? p.nombre : k; };
+  const rolesDe = () => Array.from(new Set(D.roles.map((r) => r.rol))).sort();
+
+  function cargar(forzar) {
+    if (!cargando || forzar) cargando = Servidor.llamar('apiAdminDatos').then((d) => { D = d; return d; }).catch((e) => { cargando = null; throw e; });
+    return cargando;
+  }
+
+  function pintar() {
+    document.querySelectorAll('[data-usu-tab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.usuTab === tab)));
+    const cuerpo = $('usu-cuerpo');
+    if (!D) {
+      cargar().then(pintar).catch((e) => { cuerpo.innerHTML = '<div class="vacio">' + esc(e.message) + '</div>'; });
+      return;
+    }
+    cuerpo.innerHTML = tab === 'personas' ? personas() : tab === 'roles' ? roles() : bitacora(tab === 'historial' ? D.historial : D.accesos, tab);
+    enlazar();
+    UI.iconos();
+  }
+
+  // ---------- Quién puede entrar (Sesion.js › modo) ----------
+  const MODOS = {
+    lista: ['Solo la lista', 'Solo entran las personas de esta tabla, cada una con su rol. Quien no está, no entra.'],
+    abierto: ['Abierta', 'Entra cualquier cuenta que Google deje pasar (las de la empresa). Quien no está en la tabla entra como «invitado» y solo ve «Desde el banco»; quien está conserva su rol, y quien está inactivo no entra.'],
+  };
+  function modoEntrada() {
+    const m = MODOS[D.modo] ? D.modo : 'lista';
+    return '<article class="tarjeta"><div class="grupo" style="justify-content:space-between">' +
+      '<h3 class="tarjeta-titulo"><i data-lucide="door-open" class="ico"></i> Quién puede entrar</h3>' +
+      '<span class="segmentado" role="radiogroup" aria-label="Quién puede entrar">' +
+      Object.keys(MODOS).map((k) => '<button role="radio" data-modo="' + k + '" aria-checked="' + (k === m) + '">' + MODOS[k][0] + '</button>').join('') + '</span></div>' +
+      '<p class="chico suave">' + esc(MODOS[m][1]) + '</p></article>';
+  }
+  async function cambiarModo(m) {
+    if (m === D.modo || !MODOS[m]) return;
+    if (!confirm('¿Cambiar la entrada a «' + MODOS[m][0] + '»?\n\n' + MODOS[m][1])) return;
+    try { await Servidor.llamar('apiAdminModoEntrada', m); UI.avisar('Listo: la entrada quedó en «' + MODOS[m][0] + '».', 'bien'); await cargar(true); pintar(); }
+    catch (x) { UI.avisar(x.message, 'error'); }
+  }
+
+  // ---------- Personas ----------
+  function personas() {
+    const filas = D.usuarios.slice().sort((a, b) => (a.nota || a.correo).localeCompare(b.nota || b.correo)).map((u) => {
+      const exc = D.excepciones.filter((x) => x.correo === u.correo).length;
+      return '<tr><td><button class="cob-lote" data-usu="' + esc(u.correo) + '">' + esc(u.nota || u.correo) + '</button><div class="chico suave">' + esc(u.correo) + '</div></td>' +
+        '<td>' + esc(u.rol || '—') + '</td><td>' + esc(u.rol === 'admin' ? 'Todas' : (u.empresas === '*' ? 'Todas' : u.empresas || 'Ninguna')) + '</td>' +
+        '<td>' + (exc ? exc : '—') + '</td><td>' + (u.tieneClave ? 'Sí' : 'No') + '</td>' +
+        '<td>' + (u.activo ? '<span class="etiqueta etiqueta--bien">Activo</span>' : '<span class="etiqueta etiqueta--error">Inactivo</span>') + '</td></tr>';
+    }).join('');
+    return modoEntrada() + '<article class="tarjeta"><div class="grupo" style="justify-content:space-between"><h3 class="tarjeta-titulo"><i data-lucide="users" class="ico"></i> Personas (' + D.usuarios.length + ')</h3>' +
+      '<button class="boton" id="usu-nuevo"><i data-lucide="user-plus" class="ico"></i> Agregar persona</button></div>' +
+      '<div class="tabla-scroll"><table class="tabla-reporte"><thead><tr><th>Persona</th><th>Rol</th><th>Empresas</th><th>Excepciones</th><th>Contraseña</th><th>Estado</th></tr></thead><tbody>' + filas + '</tbody></table></div></article>';
+  }
+
+  function abrirPersona(correo) {
+    const u = D.usuarios.find((x) => x.correo === correo) || { correo: '', nota: '', rol: rolesDe()[0] || 'admin', empresas: '*', activo: true };
+    editando = correo ? u.correo : null;
+    $('usu-titulo').textContent = correo ? (u.nota || u.correo) : 'Agregar persona';
+    $('usu-correo').value = u.correo; $('usu-correo').disabled = !!correo;
+    $('usu-nota').value = u.nota;
+    UI.opciones($('usu-rol'), ['admin'].concat(rolesDe()).map((r) => ({ valor: r, texto: r })), u.rol);
+    const todas = u.empresas === '*' || u.rol === 'admin', lista = String(u.empresas || '').toUpperCase().split(/[\s,;]+/).filter(Boolean);
+    $('usu-todas').checked = todas;
+    $('usu-empresas').innerHTML = D.empresas.map((e) => '<label class="usu-casilla"><input type="checkbox" data-emp="' + esc(e) + '"' + (lista.includes(e) ? ' checked' : '') + '> ' + esc(e) + '</label>').join('');
+    $('usu-activo').checked = u.activo !== false;
+    $('usu-excepciones').innerHTML = '';
+    D.excepciones.filter((x) => x.correo === u.correo).forEach((x) => filaExcepcion(x.permiso, /^s/i.test(x.valor), x.nota));
+    $('usu-acciones').hidden = !correo; $('usu-exc-campo').hidden = !correo;
+    aviso('usu-error', ''); aviso('usu-nota-clave', '');
+    ajustarRol();
+    $('usu-dialogo').showModal();
+    UI.iconos();
+  }
+  function ajustarRol() {
+    const admin = $('usu-rol').value === 'admin';
+    $('usu-empresas-campo').hidden = admin;
+    $('usu-empresas').querySelectorAll('input').forEach((i) => { i.disabled = $('usu-todas').checked; });
+  }
+  function filaExcepcion(permiso, si, nota) {
+    const opciones = D.catalogo.filter((p) => p.id !== 'usuarios.admin').map((p) => '<option value="' + esc(p.id) + '"' + (p.id === permiso ? ' selected' : '') + '>' + esc(p.nombre) + '</option>').join('');
+    const d = document.createElement('div');
+    d.className = 'grupo usu-exc';
+    d.innerHTML = '<select class="usu-exc-permiso">' + opciones + '</select>' +
+      '<select class="usu-exc-valor"><option value="sí"' + (si ? ' selected' : '') + '>Dar</option><option value="no"' + (si ? '' : ' selected') + '>Quitar</option></select>' +
+      '<input class="usu-exc-nota" maxlength="120" placeholder="Nota" value="' + esc(nota || '') + '">' +
+      '<button type="button" class="boton boton--fantasma boton--icono" title="Quitar"><i data-lucide="x" class="ico"></i></button>';
+    d.querySelector('button').onclick = () => d.remove();
+    $('usu-excepciones').appendChild(d);
+    UI.iconos();
+  }
+
+  async function guardarPersona(e) {
+    e.preventDefault();
+    const correo = editando || $('usu-correo').value.trim().toLowerCase();
+    const empresas = $('usu-todas').checked ? '*' : Array.from($('usu-empresas').querySelectorAll('input:checked')).map((i) => i.dataset.emp).join(', ');
+    const u = { correo, nota: $('usu-nota').value, rol: $('usu-rol').value, empresas, activo: $('usu-activo').checked, nuevo: !editando };
+    $('usu-guardar').disabled = true;
+    try {
+      await Servidor.llamar('apiAdminGuardarUsuario', u);
+      if (editando) {
+        const lista = Array.from($('usu-excepciones').querySelectorAll('.usu-exc')).map((d) => ({
+          permiso: d.querySelector('.usu-exc-permiso').value, valor: d.querySelector('.usu-exc-valor').value, nota: d.querySelector('.usu-exc-nota').value }));
+        const antes = D.excepciones.filter((x) => x.correo === correo).map((x) => x.permiso + x.valor + x.nota).join('|');
+        if (lista.map((x) => x.permiso + x.valor + x.nota).join('|') !== antes) await Servidor.llamar('apiAdminGuardarExcepciones', correo, lista);
+      }
+      $('usu-dialogo').close();
+      UI.avisar('Listo: se guardó ' + (u.nota || correo) + '.', 'bien');
+      await cargar(true); pintar();
+    } catch (x) { aviso('usu-error', x.message); } finally { $('usu-guardar').disabled = false; }
+  }
+
+  async function reiniciar() {
+    if (!confirm('¿Reiniciar la contraseña de ' + editando + '? Se le cierran sus sesiones.')) return;
+    try {
+      const r = await Servidor.llamar('apiAdminReiniciarClave', editando);
+      aviso('usu-nota-clave', 'Contraseña temporal: ' + r.clave + '. Pásasela por un medio seguro: no se vuelve a mostrar. Que la cambie en «Mi contraseña».');
+      cargar(true);
+    } catch (x) { aviso('usu-error', x.message); }
+  }
+  async function cerrarSesiones() {
+    try { await Servidor.llamar('apiAdminCerrarSesiones', editando); aviso('usu-nota-clave', 'Listo: sus sesiones abiertas se cerraron.'); } catch (x) { aviso('usu-error', x.message); }
+  }
+
+  // ---------- Roles ----------
+  function roles() {
+    const R = rolesDe(), tiene = (r, k) => D.roles.some((x) => x.rol === r && x.permiso === k);
+    const usan = (r) => D.usuarios.filter((u) => u.rol === r).length;
+    const cab = '<tr><th>Permiso</th><th>admin</th>' + R.map((r) => '<th>' + esc(r) + '<div class="chico suave">' + usan(r) + ' persona(s)</div></th>').join('') + '</tr>';
+    const filas = D.catalogo.map((p) => '<tr><td>' + esc(p.nombre) + '<div class="chico suave">' + esc(p.id) + '</div></td><td><input type="checkbox" checked disabled></td>' +
+      R.map((r) => '<td><input type="checkbox" data-rol="' + esc(r) + '" data-permiso="' + esc(p.id) + '"' + (tiene(r, p.id) ? ' checked' : '') + (p.id === 'usuarios.admin' ? ' disabled' : '') + '></td>').join('') + '</tr>').join('');
+    const pie = '<tr><td></td><td></td>' + R.map((r) => '<td><div class="pila"><button class="boton" data-guardar-rol="' + esc(r) + '">Guardar</button>' +
+      (usan(r) ? '' : '<button class="boton boton--fantasma" data-borrar-rol="' + esc(r) + '">Borrar</button>') + '</div></td>').join('') + '</tr>';
+    return '<article class="tarjeta"><div class="grupo" style="justify-content:space-between"><h3 class="tarjeta-titulo"><i data-lucide="shield-check" class="ico"></i> Roles</h3>' +
+      '<span class="grupo"><input id="usu-rol-nuevo" maxlength="30" placeholder="nombre del rol nuevo"><button class="boton boton--secundario" id="usu-rol-crear"><i data-lucide="plus" class="ico"></i> Crear rol</button></span></div>' +
+      '<p class="chico suave">Marca lo que puede cada rol y presiona Guardar en su columna. «Administrar usuarios» solo lo tiene admin.</p>' +
+      '<div class="tabla-scroll"><table class="tabla-reporte usu-matriz"><thead>' + cab + '</thead><tbody>' + filas + '</tbody><tfoot>' + pie + '</tfoot></table></div></article>';
+  }
+  async function guardarRol(rol, boton) {
+    const permisos = Array.from(document.querySelectorAll('input[data-rol="' + CSS.escape(rol) + '"]:checked:not(:disabled)')).map((i) => i.dataset.permiso);
+    if (!permisos.length) { UI.avisar('Marca al menos un permiso (para quitar el rol usa Borrar).', 'error'); return; }
+    if (boton) boton.disabled = true;
+    try { await Servidor.llamar('apiAdminGuardarRol', rol, permisos, ''); UI.avisar('Listo: se guardó el rol ' + rol + '.', 'bien'); await cargar(true); pintar(); }
+    catch (x) { UI.avisar(x.message, 'error'); if (boton) boton.disabled = false; }
+  }
+
+  // ---------- Historial y accesos ----------
+  function bitacora(filas, cual) {
+    if (!filas.length) return '<div class="vacio">Todavía no hay registros.</div>';
+    const cols = cual === 'historial' ? [['fecha', 'Fecha'], ['quien', 'Quién'], ['que', 'Qué'], ['antes', 'Antes'], ['despues', 'Después']]
+      : [['fecha', 'Fecha'], ['correo', 'Correo'], ['google', 'Cuenta de Google'], ['metodo', 'Cómo'], ['resultado', 'Resultado'], ['detalle', 'Detalle']];
+    return '<article class="tarjeta"><div class="tabla-scroll"><table class="tabla-reporte usu-bitacora"><thead><tr>' + cols.map((c) => '<th>' + c[1] + '</th>').join('') + '</tr></thead><tbody>' +
+      filas.map((f) => '<tr>' + cols.map((c) => '<td>' + esc(String(f[c[0]] == null ? '' : f[c[0]])) + '</td>').join('') + '</tr>').join('') + '</tbody></table></div></article>';
+  }
+
+  function enlazar() {
+    const c = $('usu-cuerpo');
+    c.querySelectorAll('[data-usu]').forEach((b) => { b.onclick = () => abrirPersona(b.dataset.usu); });
+    if ($('usu-nuevo')) $('usu-nuevo').onclick = () => abrirPersona('');
+    c.querySelectorAll('[data-modo]').forEach((b) => { b.onclick = () => cambiarModo(b.dataset.modo); });
+    c.querySelectorAll('[data-guardar-rol]').forEach((b) => { b.onclick = () => guardarRol(b.dataset.guardarRol, b); });
+    c.querySelectorAll('[data-borrar-rol]').forEach((b) => {
+      b.onclick = async () => {
+        if (!confirm('¿Borrar el rol ' + b.dataset.borrarRol + '?')) return;
+        try { await Servidor.llamar('apiAdminBorrarRol', b.dataset.borrarRol); await cargar(true); pintar(); } catch (x) { UI.avisar(x.message, 'error'); }
+      };
+    });
+    if ($('usu-rol-crear')) $('usu-rol-crear').onclick = () => {
+      const r = $('usu-rol-nuevo').value.trim().toLowerCase();
+      if (!r) return;
+      if (rolesDe().includes(r) || r === 'admin') { UI.avisar('Ese rol ya existe.', 'error'); return; }
+      D.roles.push({ rol: r, permiso: '', nota: '' });
+      pintar();
+      UI.avisar('Marca sus permisos y presiona Guardar en su columna.');
+    };
+  }
+
+  function iniciar() {
+    document.querySelectorAll('[data-usu-tab]').forEach((b) => b.addEventListener('click', () => { tab = b.dataset.usuTab; if (tab === 'historial' || tab === 'accesos') cargar(true).then(pintar, pintar); pintar(); }));
+    $('usu-form').addEventListener('submit', guardarPersona);
+    $('usu-cancelar').addEventListener('click', () => $('usu-dialogo').close());
+    $('usu-rol').addEventListener('change', ajustarRol);
+    $('usu-todas').addEventListener('change', ajustarRol);
+    $('usu-exc-agregar').addEventListener('click', () => filaExcepcion('', false, ''));
+    $('usu-reiniciar').addEventListener('click', reiniciar);
+    $('usu-cerrar').addEventListener('click', cerrarSesiones);
+  }
+
+  return { iniciar, pintar: () => pintar() };
+})();
+</script>

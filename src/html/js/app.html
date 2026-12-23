@@ -4,12 +4,12 @@
 // son globales: todas las vistas los respetan.
 const App = (function () {
   const $ = (id) => document.getElementById(id);
-  const VISTAS = { resumen: VistaResumen, producto: VistaProducto, cortes: VistaCortes, carga: VistaCarga, terrenos: VistaTerrenos, sinid: VistaSinId, bancos: VistaBancos, macro: VistaMacro, macrocomer: VistaMacroComer };
-  const TITULOS = { resumen: 'Tablero', producto: 'Por producto', cortes: 'Cortes y fotos', carga: 'Carga de archivos', terrenos: 'Cumplimiento', sinid: 'Pagos sin identificar', bancos: 'Desde el banco', macro: 'Macro ERP', macrocomer: 'Macro COMER' };
+  const VISTAS = { resumen: VistaResumen, producto: VistaProducto, cortes: VistaCortes, carga: VistaCarga, cobmes: VistaCobMes, terrenos: VistaTerrenos, sinid: VistaSinId, bancos: VistaBancos, macro: VistaMacro, macrocomer: VistaMacroComer, usuarios: VistaUsuarios };
+  const TITULOS = { resumen: 'Tablero', producto: 'Por producto', cortes: 'Cortes y fotos', carga: 'Carga de archivos', cobmes: 'Cobranza del mes', terrenos: 'Cumplimiento', sinid: 'Pagos sin identificar', bancos: 'Desde el banco', macro: 'Macro ERP', macrocomer: 'Macro COMER', usuarios: 'Usuarios y permisos' };
   // sección del cajón a la que pertenece cada vista (Ingresos por omisión)
-  const SECCION = { terrenos: 'Cobranza', sinid: 'Cobranza', macro: 'Herramientas', macrocomer: 'Herramientas' };
+  const SECCION = { cobmes: 'Cobranza', terrenos: 'Cobranza', sinid: 'Cobranza', macro: 'Herramientas', macrocomer: 'Herramientas', usuarios: 'Administración' };
   // vistas que no dependen de un corte de Ingresos (no esperan ni muestran el periodo)
-  const SIN_CORTE = { cortes: true, carga: true, terrenos: true, sinid: true, macro: true, macrocomer: true };
+  const SIN_CORTE = { cortes: true, carga: true, cobmes: true, terrenos: true, sinid: true, macro: true, macrocomer: true, usuarios: true };
   const movil = () => matchMedia('(max-width: 900px)').matches;
 
   function etiquetaCorte(c) {
@@ -31,7 +31,13 @@ const App = (function () {
 
   function pintar() {
     const est = Estado.leer();
-    if (!permitida(est, est.vista)) { Estado.cambiar({ vista: est.inicio.vistas[0] }); return; }
+    if (!permitida(est, est.vista)) {
+      if (est.inicio.vistas.length) { Estado.cambiar({ vista: est.inicio.vistas[0] }); return; }
+      document.querySelectorAll('.vista').forEach((v) => { v.hidden = true; });
+      $('sup-titulo').textContent = 'Sin módulos';
+      $('sup-sub').textContent = 'Tu usuario todavía no tiene permisos. Pide acceso a Control Interno.';
+      return;
+    }
     document.querySelectorAll('.vista').forEach((v) => { v.hidden = v.dataset.vista !== est.vista; });
     $('app').dataset.vista = est.vista;
     document.querySelectorAll('.lateral-item[data-ir-vista]').forEach((b) => { if (b.dataset.irVista === est.vista) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
@@ -137,7 +143,12 @@ const App = (function () {
       $('sup-sub').textContent = 'Cargando…';
       CargaGlobal.mostrar('Preparando los meses disponibles');
       const inicio = await Servidor.llamar('apiInicio');
+      Servidor.recordar(inicio.usuario ? inicio.usuario.correo : '');
       ajustarMenu(inicio.vistas);
+      // el invitado no está en la lista: no tiene contraseña que cambiar. Con la entrada abierta, salir no sirve (vuelve a entrar solo)
+      $('btn-clave').hidden = !!(inicio.usuario && inicio.usuario.rol === 'invitado');
+      $('btn-salir').hidden = inicio.modo === 'abierto';
+      $('cor-foto').hidden = !(inicio.permisos || []).includes('cortes.foto');
       Estado.cambiar({ inicio });
       $('menu-usuario').textContent = inicio.usuario ? (inicio.usuario.nombre || inicio.usuario.correo) : '';
       $('menu-usuario').title = inicio.usuario ? inicio.usuario.correo : '';
@@ -150,7 +161,8 @@ const App = (function () {
       }
       const primero = inicio.cortes.find((c) => c.id === url.corteId) || inicio.cortes.find((c) => c.tipo === 'vivo') || inicio.cortes[0];
       if (!primero) { CargaGlobal.ocultar(); if (!SIN_CORTE[Estado.leer().vista]) Estado.cambiar({ vista: 'carga' }); $('sup-sub').textContent = 'Sin datos todavía: falta correr la carga'; return; }
-      await abrirCorte(primero.id);
+      const p = inicio.permisos || [];
+      if (p.includes('banco.ver') || p.includes('tablero.ver')) await abrirCorte(primero.id); else { $('sup-sub').textContent = ''; CargaGlobal.ocultar(); }
       if (Estado.leer().vista !== 'bancos') CargaGlobal.ocultar();   // «Desde el banco» la quita cuando ya tiene sus datos
     } catch (e) {
       CargaGlobal.ocultar();

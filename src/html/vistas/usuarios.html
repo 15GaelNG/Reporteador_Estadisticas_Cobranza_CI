@@ -1,0 +1,45 @@
+<section class="vista pila" data-vista="usuarios" hidden>
+  <div class="encabezado-vista">
+    <div>
+      <p>Quién entra, con qué <b>rol</b> y de qué <b>empresas</b>. Lo que guardes aquí aplica al momento y queda en el historial. El rol <b>admin</b> es fijo: siempre tiene todo.</p>
+    </div>
+  </div>
+  <div class="pestanas" role="tablist" id="usu-pestanas">
+    <button class="pestana" role="tab" data-usu-tab="personas" aria-selected="true">Personas</button>
+    <button class="pestana" role="tab" data-usu-tab="roles" aria-selected="false">Roles</button>
+    <button class="pestana" role="tab" data-usu-tab="historial" aria-selected="false">Historial</button>
+    <button class="pestana" role="tab" data-usu-tab="accesos" aria-selected="false">Accesos</button>
+  </div>
+  <div id="usu-cuerpo"><div class="hueso" style="height:240px"></div></div>
+</section>
+
+<!-- Editar o dar de alta a una persona -->
+<dialog class="entrada-dialogo usu-dialogo" id="usu-dialogo" aria-labelledby="usu-titulo">
+  <form method="dialog" class="pila" id="usu-form" novalidate>
+    <h3 id="usu-titulo">Persona</h3>
+    <div class="campo"><label for="usu-correo">Correo</label><input type="email" id="usu-correo" maxlength="120" placeholder="nombre@ciudadmaderas.com"></div>
+    <div class="campo"><label for="usu-nota">Nombre</label><input id="usu-nota" maxlength="80"></div>
+    <div class="campo"><label for="usu-rol">Rol</label><select id="usu-rol"></select></div>
+    <div class="campo" id="usu-empresas-campo">
+      <label>Empresas</label>
+      <label class="usu-casilla"><input type="checkbox" id="usu-todas"> Todas</label>
+      <div class="usu-casillas" id="usu-empresas"></div>
+    </div>
+    <label class="usu-casilla"><input type="checkbox" id="usu-activo" checked> Activo (puede entrar)</label>
+    <div class="campo" id="usu-exc-campo">
+      <label>Excepciones (solo para esta persona)</label>
+      <div id="usu-excepciones" class="pila"></div>
+      <button type="button" class="boton boton--secundario" id="usu-exc-agregar"><i data-lucide="plus" class="ico"></i> Agregar excepción</button>
+    </div>
+    <div class="grupo" id="usu-acciones">
+      <button type="button" class="boton boton--secundario" id="usu-reiniciar"><i data-lucide="key-round" class="ico"></i> Reiniciar contraseña</button>
+      <button type="button" class="boton boton--secundario" id="usu-cerrar"><i data-lucide="log-out" class="ico"></i> Cerrar sus sesiones</button>
+    </div>
+    <p class="entrada-nota" id="usu-nota-clave" hidden></p>
+    <p class="entrada-error" id="usu-error" role="alert" hidden></p>
+    <div class="grupo entrada-dialogo-botones">
+      <button type="button" class="boton boton--secundario" id="usu-cancelar">Cerrar</button>
+      <button type="submit" class="boton" id="usu-guardar">Guardar</button>
+    </div>
+  </form>
+</dialog>

@@ -10,16 +10,16 @@
        dominio) leer localStorage truena y la app no arranca. Entonces se usa uno en memoria que dura lo que dura la página. -->
   <script>(function () { try { window.localStorage.getItem("rep-prueba"); } catch (e) { var m = {}; Object.defineProperty(window, "localStorage", { configurable: true, value: { getItem: function (k) { return Object.prototype.hasOwnProperty.call(m, k) ? m[k] : null; }, setItem: function (k, v) { m[k] = String(v); }, removeItem: function (k) { delete m[k]; }, clear: function () { m = {}; }, key: function (i) { return Object.keys(m)[i] || null; }, get length() { return Object.keys(m).length; } } }); } })();</script>
   <script>try { var t = localStorage.getItem("rep-tema"); document.documentElement.setAttribute("data-theme", t ? t : (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")); } catch (e) {}</script>
-  <?!= include('html/estilos/tokens'); ?>
-  <?!= include('html/estilos/base'); ?>
-  <?!= include('html/estilos/componentes'); ?>
-  <?!= include('html/estilos/utilidades'); ?>
-  <?!= include('html/estilos/vistas'); ?>
-  <?!= include('html/estilos/tablero'); ?>
-  <?!= include('html/estilos/entrada'); ?>
+  <?!= include_('html/estilos/tokens'); ?>
+  <?!= include_('html/estilos/base'); ?>
+  <?!= include_('html/estilos/componentes'); ?>
+  <?!= include_('html/estilos/utilidades'); ?>
+  <?!= include_('html/estilos/vistas'); ?>
+  <?!= include_('html/estilos/tablero'); ?>
+  <?!= include_('html/estilos/entrada'); ?>
 </head>
 <body>
-  <!-- Cargando: tapa la pantalla desde que abre hasta que «Desde el banco» tiene sus datos (CargaGlobal en js/app.html) -->
+  <!-- Cargando: tapa la pantalla desde que abre hasta que la primera vista tiene sus datos (CargaGlobal en js/app.html) -->
   <div class="carga-global" id="carga-global" role="status" aria-live="polite">
     <div class="carga-global-caja"><span class="carga-global-giro"></span><b>Cargando información…</b><small id="carga-global-nota">Entrando con tu cuenta de Google</small></div>
   </div>
@@ -47,6 +47,7 @@
         </section>
         <section class="lateral-seccion" aria-labelledby="sec-cobranza">
           <h2 class="lateral-grupo" id="sec-cobranza"><i data-lucide="hand-coins" class="ico"></i><span>Cobranza</span></h2>
+          <button class="lateral-item" data-ir-vista="cobmes" title="Cobranza ideal contra lo cobrado, por empresa (Análisis de Cobranza)"><i data-lucide="scale" class="ico"></i><span>Cobranza del mes</span></button>
           <button class="lateral-item" data-ir-vista="terrenos" title="Cumplimiento de pago de los terrenos con 50% o más pagado"><i data-lucide="calendar-check" class="ico"></i><span>Cumplimiento</span></button>
           <button class="lateral-item" data-ir-vista="sinid" title="Pagos sin identificar y a quién aplicarlos"><i data-lucide="file-search" class="ico"></i><span>Sin identificar</span></button>
         </section>
@@ -55,11 +56,15 @@
           <button class="lateral-item" data-ir-vista="macro" title="Excel crudo del ERP → Hoja1 y tabla dinámica (la macro, sin VBA)"><i data-lucide="wand-2" class="ico"></i><span>Macro ERP</span></button>
           <button class="lateral-item" data-ir-vista="macrocomer" title="COMER crudo → Editado con Obs CI 1 y Obs CI 2 (paso 1 de la macro, sin VBA)"><i data-lucide="list-checks" class="ico"></i><span>Macro COMER</span></button>
         </section>
+        <section class="lateral-seccion" aria-labelledby="sec-admin">
+          <h2 class="lateral-grupo" id="sec-admin"><i data-lucide="shield" class="ico"></i><span>Administración</span></h2>
+          <button class="lateral-item" data-ir-vista="usuarios" title="Quién entra, con qué rol y de qué empresas"><i data-lucide="users-round" class="ico"></i><span>Usuarios y permisos</span></button>
+        </section>
       </nav>
       <div class="lateral-pie">
         <button class="lateral-item" role="switch" id="btn-tema" aria-checked="false" title="Tema oscuro"><i data-lucide="moon" class="ico"></i><span>Tema oscuro</span><span class="interruptor" aria-hidden="true"></span></button>
         <button class="lateral-item" id="btn-clave" title="Crear o cambiar tu contraseña"><i data-lucide="key-round" class="ico"></i><span>Mi contraseña</span></button>
-        <button class="lateral-item" id="btn-salir" title="Cerrar sesión" hidden><i data-lucide="log-out" class="ico"></i><span>Cerrar sesión</span></button>
+        <button class="lateral-item" id="btn-salir" title="Cerrar sesión"><i data-lucide="log-out" class="ico"></i><span>Cerrar sesión</span></button>
         <button class="lateral-item" id="btn-recoger" aria-controls="lateral" title="Ocultar el menú"><i data-lucide="panel-left-close" class="ico"></i><span>Ocultar menú</span></button>
         <p class="lateral-usuario" id="menu-usuario"></p>
       </div>
@@ -80,15 +85,17 @@
       </header>
 
       <main class="contenido" id="contenido">
-      <?!= include('html/vistas/resumen'); ?>
-      <?!= include('html/vistas/producto'); ?>
-      <?!= include('html/vistas/cortes'); ?>
-      <?!= include('html/vistas/carga'); ?>
-      <?!= include('html/vistas/terrenos'); ?>
-      <?!= include('html/vistas/sinid'); ?>
-      <?!= include('html/vistas/bancos'); ?>
-      <?!= include('html/vistas/macro'); ?>
-      <?!= include('html/vistas/macro-comer'); ?>
+      <?!= include_('html/vistas/resumen'); ?>
+      <?!= include_('html/vistas/producto'); ?>
+      <?!= include_('html/vistas/cortes'); ?>
+      <?!= include_('html/vistas/carga'); ?>
+      <?!= include_('html/vistas/cobmes'); ?>
+      <?!= include_('html/vistas/terrenos'); ?>
+      <?!= include_('html/vistas/sinid'); ?>
+      <?!= include_('html/vistas/bancos'); ?>
+      <?!= include_('html/vistas/macro'); ?>
+      <?!= include_('html/vistas/macro-comer'); ?>
+      <?!= include_('html/vistas/usuarios'); ?>
       </main>
     </div>
   </div>
@@ -101,31 +108,33 @@
     <div class="cajon-cuerpo" id="cajon-cuerpo"></div>
   </aside>
   <div class="cajon-fondo" id="cajon-fondo"></div>
-  <?!= include('html/vistas/entrada'); ?>
+  <?!= include_('html/vistas/entrada'); ?>
   <div class="avisos-flotantes" id="avisos" role="status" aria-live="polite"></div>
 
-  <?!= include('html/js/nucleo'); ?>
-  <?!= include('html/js/formato'); ?>
+  <?!= include_('html/js/nucleo'); ?>
+  <?!= include_('html/js/formato'); ?>
   <script>window.__ARRANQUE__ = <?!= arranque ?>;</script>
-  <?!= include('html/js/servidor'); ?>
-  <?!= include('html/js/estado'); ?>
-  <?!= include('html/js/componentes'); ?>
-  <?!= include('html/js/tabla-cifras'); ?>
-  <?!= include('html/js/tabla'); ?>
-  <?!= include('html/js/vista-resumen'); ?>
-  <?!= include('html/js/vista-producto'); ?>
-  <?!= include('html/js/vista-cortes'); ?>
-  <?!= include('html/js/vista-carga'); ?>
-  <?!= include('html/js/cobranza-datos'); ?>
-  <?!= include('html/js/conceptos'); ?>
-  <?!= include('html/js/vista-terrenos'); ?>
-  <?!= include('html/js/vista-sinid'); ?>
-  <?!= include('html/js/glosario-bancos'); ?>
-  <?!= include('html/js/vista-bancos'); ?>
-  <?!= include('html/js/vista-macro'); ?>
-  <?!= include('html/js/vista-macro-comer'); ?>
-  <?!= include('html/js/detalle'); ?>
-  <?!= include('html/js/entrada'); ?>
-  <?!= include('html/js/app'); ?>
+  <?!= include_('html/js/servidor'); ?>
+  <?!= include_('html/js/estado'); ?>
+  <?!= include_('html/js/componentes'); ?>
+  <?!= include_('html/js/tabla-cifras'); ?>
+  <?!= include_('html/js/tabla'); ?>
+  <?!= include_('html/js/vista-resumen'); ?>
+  <?!= include_('html/js/vista-producto'); ?>
+  <?!= include_('html/js/vista-cortes'); ?>
+  <?!= include_('html/js/vista-carga'); ?>
+  <?!= include_('html/js/cobranza-datos'); ?>
+  <?!= include_('html/js/conceptos'); ?>
+  <?!= include_('html/js/vista-cobmes'); ?>
+  <?!= include_('html/js/vista-terrenos'); ?>
+  <?!= include_('html/js/vista-sinid'); ?>
+  <?!= include_('html/js/glosario-bancos'); ?>
+  <?!= include_('html/js/vista-bancos'); ?>
+  <?!= include_('html/js/vista-macro'); ?>
+  <?!= include_('html/js/vista-macro-comer'); ?>
+  <?!= include_('html/js/vista-usuarios'); ?>
+  <?!= include_('html/js/detalle'); ?>
+  <?!= include_('html/js/entrada'); ?>
+  <?!= include_('html/js/app'); ?>
 </body>
 </html>

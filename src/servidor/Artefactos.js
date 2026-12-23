@@ -33,8 +33,14 @@ var Cache = (function () {
     try { CacheService.getScriptCache().putAll(mapa, segundos || 21600); } catch (e) { /* demasiado grande: se sirve sin guardar */ }
   }
 
+  /** Llaves largas (llevan texto que manda la pantalla) se resumen: CacheService no admite más de 250 caracteres. */
+  function llaveSegura(k) {
+    k = String(k);
+    return k.length <= 180 ? k : 'h:' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, k, Utilities.Charset.UTF_8));
+  }
   /** JSON con caché: armar() solo corre si no estaba. */
   function recordar(llave, armar, segundos) {
+    llave = llaveSegura(llave);
     var txt = leer(llave);
     if (txt) return JSON.parse(txt);
     var valor = armar();
@@ -42,7 +48,10 @@ var Cache = (function () {
     return valor;
   }
 
-  return { recordar: recordar };
+  /** Borra una entrada (basta con su contador de trozos). */
+  function olvidar(llave) { try { CacheService.getScriptCache().remove(llaveSegura(llave) + ':n'); } catch (e) { /* vence sola */ } }
+
+  return { recordar: recordar, olvidar: olvidar };
 })();
 
 var Artefactos = (function () {
