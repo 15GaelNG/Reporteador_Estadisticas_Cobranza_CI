@@ -16,9 +16,9 @@ var Sesion = (function () {
   var INACTIVIDAD_MIN = 60 * 24 * 365, DURACION_H = 24 * 365, RENOVAR_MIN = 5, CACHE_MAX_SEG = 21600;
   var MAX_FALLOS = 5, SEG_BLOQUEO = 15 * 60, ITERACIONES = 3000, MINIMO = 8;
   var PREFIJO_COPIA = 'sesion_copia_';
-  // ABIERTO (por ahora, pedido del usuario 22-dic-2026): cualquier cuenta @ciudadmaderas.com entra sin estar en USUARIOS,
-  // con el rol «banco» (solo «Desde el banco»). Quien sí está en la lista conserva su rol. false = como antes.
-  var ABIERTO = true, DOMINIO = /^[^@\s]+@ciudadmaderas\.com$/i;
+  // ABIERTO (por ahora, pedido del usuario 22-dic-2026): no se revisa la lista USUARIOS ni el dominio del correo. Quién
+  // entra lo decide solo Google (la web app está publicada para el dominio); todos con el rol «banco». false = como antes.
+  var ABIERTO = true, SIN_CORREO = 'cuenta-de-la-empresa';
 
   var cache = function () { return CacheService.getScriptCache(); };
   var props = function () { return PropertiesService.getScriptProperties(); };
@@ -31,12 +31,11 @@ var Sesion = (function () {
   function olvidarLista() { try { cache().remove('usuarios:' + Math.floor(Date.now() / 6e5)); } catch (e) { /* vence sola */ } }
   /** La fila de ese correo, o una de admin si la lista está vacía en pruebas; null si no tiene acceso. */
   function usuario(correo) {
+    if (ABIERTO) { var a = limpio(correo) || SIN_CORREO; return { correo: a, rol: 'banco', nota: a === SIN_CORREO ? 'Cuenta de la empresa' : '', clave: '' }; }
     var L = lista(), c = limpio(correo);
     if (!c) return null;
     if (!L.length) return Config.nombreEntorno() ? { correo: c, rol: 'admin', nota: '', clave: '' } : null;
-    var u = L.filter(function (x) { return limpio(x.correo) === c; })[0] || null;
-    if (u) return u;
-    return ABIERTO && DOMINIO.test(c) ? { correo: c, rol: 'banco', nota: '', clave: '' } : null;
+    return L.filter(function (x) { return limpio(x.correo) === c; })[0] || null;
   }
   function publico(u) { return { correo: limpio(u.correo), nombre: String(u.nota || '').trim() || limpio(u.correo), rol: String(u.rol || 'consulta').toLowerCase() }; }
 
@@ -142,7 +141,7 @@ var Sesion = (function () {
   }
   function conGoogle() {
     var correo = Session.getActiveUser().getEmail();
-    if (!correo) throw new Error('No se pudo leer tu cuenta de Google. Entra con tu correo y contraseña.');
+    if (!correo && !ABIERTO) throw new Error('No se pudo leer tu cuenta de Google. Entra con tu correo y contraseña.');
     var u = usuario(correo);
     if (!u) throw new Error('Tu cuenta (' + limpio(correo) + ') no tiene acceso al Reporteador. Pídelo a Control Interno.');
     return nueva(u, 'google');
