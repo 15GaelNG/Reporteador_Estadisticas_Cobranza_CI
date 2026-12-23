@@ -24,6 +24,9 @@ const VistaBancos = (function () {
   const suma = (L, f) => L.reduce((s, x) => s + Math.round((f(x) || 0) * 100), 0) / 100;
   const monto = (p) => p.monto;
   const nombreP = (k) => Producto.info(k).nombre;
+  // los que no son de ningún producto, con nombre de persona (no en mayúsculas)
+  const SUELTOS = { PREDIALES: 'Prediales', DESLINDES: 'Deslindes', 'GASTOS ADMON': 'Gastos de administración' };
+  const nombreC = (k) => SUELTOS[k] || nombreP(k);
   const bonito = (t) => { const s = t.trim(); return s === s.toUpperCase() ? (s.charAt(0) + s.slice(1).toLowerCase()).replace(/\b(ti|stp|mps)\b/gi, (x) => x.toUpperCase()) : s; };
   function agrupar(partes, llave) {
     const g = new Map();
@@ -74,7 +77,7 @@ const VistaBancos = (function () {
     const d = { D, rs, producto, prods, partes: producto === 'TODOS' ? deRs : deRs.filter((p) => p.cliente && p.producto === producto) };
     $('sup-sub').textContent = 'Actualizado ' + Formato.hace(D.generado);
     $('sup-sub').title = 'Calculado ' + Formato.fechaHora(D.generado) + ' · libros de Administración del ' + D.copiaLibros;
-    pestanas(d); kpis(d); tabla(d);
+    pestanas(d); kpis(d); tabla(d); clientes(d); pendientes(d, est);
     UI.iconos();
     requestAnimationFrame(VistaResumen.aire);
   }
@@ -205,6 +208,92 @@ const VistaBancos = (function () {
     el.innerHTML = TablaCruce.html(filas, cols.map(columna), { titulo: 'Tipo de pago', explica: G.TARJETAS.titulo, formato: m, total: 'Total pagos de clientes', producto: d.producto, pctFila: '% del total' });
     el.querySelectorAll('[data-tc-upgrade]').forEach((b) => { b.onclick = () => { verUpgrade = !verUpgrade; tabla(d); requestAnimationFrame(VistaResumen.aire); }; });
     $('b-conceptos-sub').querySelectorAll('[data-eje]').forEach((x) => { x.onclick = () => { eje = x.dataset.eje; tabla(d); requestAnimationFrame(VistaResumen.aire); }; });
+  }
+
+  const encabezado = (cols) => '<thead><tr>' + cols.map((c, i) => '<th' + (i ? ' class="num"' : '') + '>' + (c[1] ? Ayuda.html(c[0], c[1]) : esc(c[0])) + '</th>').join('') + '</tr></thead>';
+  const renglon = (k, nombre, celdas, pie) => '<tr' + (k ? ' data-producto="' + esc(k) + '"' : '') + (pie ? ' class="fila-subtotal"' : '') + '><td><span class="tc-nombre">' +
+    (k ? '<span class="punto"></span>' : '') + nombre + '</span></td>' + celdas.map((v) => '<td class="num">' + v + '</td>').join('') + '</tr>';
+  const tablaHtml = (cols, filas, pie) => '<div class="tabla-envoltura"><table class="tabla-reporte tc">' + encabezado(cols) + '<tbody>' + filas.join('') + '</tbody>' + (pie ? '<tfoot>' + pie + '</tfoot>' : '') + '</table></div>';
+  const nota = (t) => '<p class="t-panel-sub">' + t + '</p>';
+
+  /** ¿Cuántos clientes pagaron? Personas y lotes por producto, tal como los contó el cálculo (no se suman entre productos). */
+  function clientes(d) {
+    const C = d.D.clientes && d.D.clientes[d.rs], A = G.TARJETAS, todos = d.producto === 'TODOS';
+    $('b-clientes-panel').hidden = !C;
+    if (!C) return;
+    $('b-clientes-titulo').textContent = todos ? '¿Cuántos clientes pagaron?' : '¿Cuántos clientes pagaron ' + nombreP(d.producto) + '?';
+    $('b-clientes-sub').innerHTML = Ayuda.html('Personas distintas que depositaron en el mes', A.clientes) + (todos ? '. En «Todos» cada persona cuenta una sola vez, aunque pague varios productos.' : '.');
+    const orden = d.prods.filter((k) => C[k]).concat(Object.keys(C).filter((k) => k !== 'TODOS' && !d.prods.includes(k)));
+    const lista = todos ? orden : [d.producto].filter((k) => C[k]);
+    if (!lista.length) { $('b-clientes').innerHTML = nota(d.producto === 'POR CLASIFICAR' ? 'De lo que no se sabe el producto tampoco se sabe el cliente.' : 'Este mes no hay lotes de ' + esc(nombreP(d.producto)) + ' para contar.'); return; }
+    const cobrado = (k) => suma(d.partes.filter((p) => p.producto === k), monto);
+    const personas = (x) => (x.aprox ? '≈ ' : '') + Formato.numero(x.clientes);
+    const promedio = (v, n) => (n ? Formato.moneda(v / n) : '—');
+    const deRs = (o) => suma(Object.keys(o || {}).filter((rs) => d.rs === 'TODAS' || rs === d.rs), (rs) => (typeof o[rs] === 'number' ? o[rs] : 0));
+    const sl = d.D.sinLote || {}, sinLoteDe = (k) => deRs(Object.fromEntries(Object.entries(sl).map(([rs, ps]) => [rs, ps[k] || 0])));
+    // agua: el renglón con sus partes abajo (clientes Maderas, desarrollos adherentes, sin nombre, factibilidad y sin lote)
+    const sub = (nombre, explica, celdas) => '<tr class="tc-sub" data-producto="OOAM"><td><span class="tc-nombre">' + Ayuda.html(nombre, explica) + '</span></td>' + celdas.map((v) => '<td class="num">' + v + '</td>').join('') + '</tr>';
+    const partesAgua = (x) => {
+      const g = x.grupos || {}, fila = (k, nombre, explica) => (g[k] && g[k].lotes ? sub(nombre, explica, [Formato.numero(g[k].clientes), Formato.numero(g[k].lotes), m(g[k].monto), promedio(g[k].monto, g[k].clientes)]) : '');
+      const fac = deRs(d.D.factibilidad), sinL = sinLoteDe('OOAM'), solo = (nombre, explica, v) => (cero(v) ? '' : sub(nombre, explica, ['—', '—', m(v), '—']));
+      return fila('maderas', 'Clientes Maderas', A.aguaMaderas) + fila('adherentes', 'Desarrollos adherentes', A.aguaAdherentes) + fila('sinNombre', 'Sin nombre', A.aguaSinNombre) +
+        solo('Factibilidad (desarrolladoras)', A.factibilidad, fac) + solo('Sin lote', 'Llegaron sin lote: no se sabe de quién son y no se cuentan.', sinL);
+    };
+    const filas = lista.map((k) => { const x = C[k], v = cobrado(k); return renglon(k, esc(nombreC(k)), [personas(x), Formato.numero(x.lotes), m(v), promedio(v, x.clientes)]) + (k === 'OOAM' && x.grupos ? partesAgua(x) : ''); });
+    const total = suma(lista, cobrado);
+    const pie = todos && C.TODOS ? renglon('', Ayuda.html('Todos, sin repetir', A.sinRepetir), [personas(C.TODOS), Formato.numero(C.TODOS.lotes), m(total), promedio(total, C.TODOS.clientes)], true) : '';
+    // lotes sin dueño encontrado (cuentan como un cliente cada uno) y dinero sin lote (no se cuenta): se dice cuánto es
+    const conPartes = (k) => k === 'OOAM' && C[k].grupos;
+    const sinNom = lista.filter((k) => !conPartes(k)).map((k) => [k, C[k]]).filter(([, x]) => x.sinNombre);
+    const sinLote = suma(lista.filter((k) => !conPartes(k)), sinLoteDe);
+    const notas = (sinNom.length ? nota('Sin nombre (contados por lote): ' + sinNom.map(([k, x]) => esc(nombreC(k)) + ' ' + Formato.numero(x.sinNombre) + (x.sinNombre === 1 ? ' lote' : ' lotes') + (cero(x.montoSinNombre || 0) ? '' : ', ' + m(x.montoSinNombre))).join(' · ') + '. ' +
+        (lista.some((k) => C[k].aprox) ? '≈ ' + esc(A.clientesAprox) : '')) : '') +
+      (cero(sinLote) ? '' : nota('Además, ' + m(sinLote) + ' llegaron sin lote: no se sabe de quién son y no se cuentan.'));
+    $('b-clientes').innerHTML = tablaHtml([['Producto'], ['Clientes', A.clientes], ['Lotes o contratos', A.lotes], ['Cobrado', A.cobrado], ['Promedio por cliente', A.promedio]], filas, pie) + notas;
+  }
+
+  /** Pagos pendientes de aplicar: lo que llegó sin aplicar en el mes (los «Encontrados» y «No especificado» del ERP), por el
+   * producto que proponemos, y cuánto ya se aplicó después o sigue pendiente a la fecha de corte de cada sistema. */
+  function pendientes(d, est) {
+    const P = d.D.pendientes, A = G.TARJETAS;
+    $('b-pendientes-panel').hidden = !P;
+    if (!P) return;
+    // Living Maderas cuenta en Lotes (como arriba); sin producto es «por clasificar»
+    const prod = (k) => (k === 'LIVING MADERAS' ? 'LOTES' : k === 'SIN PRODUCTO' ? 'POR CLASIFICAR' : k);
+    const ESTADOS = ['ya', 'siguen', 'cancelado', 'sinDato'], nuevo = () => ({ n: 0, monto: 0, reub: 0, conf: { alta: 0, media: 0, baja: 0 }, ya: [0, 0], siguen: [0, 0], cancelado: [0, 0], sinDato: [0, 0] });
+    const t = new Map(), c = (x) => Math.round((Number(x) || 0) * 100);
+    Object.entries(P.porRs).forEach(([rs, ps]) => {
+      if (d.rs !== 'TODAS' && rs !== d.rs) return;
+      Object.entries(ps).forEach(([k0, g]) => {
+        const k = prod(k0);
+        if (d.producto !== 'TODOS' && k !== d.producto) return;
+        const x = t.get(k) || nuevo();
+        x.n += g.n; x.monto += c(g.monto); x.reub += c(g.reubicacion[1]);
+        ESTADOS.forEach((e) => { const v = g[e] || [0, 0]; x[e][0] += v[0]; x[e][1] += c(v[1]); });
+        Object.keys(x.conf).forEach((q) => { x.conf[q] += c((g.confianza[q] || [0, 0])[1]); });
+        t.set(k, x);
+      });
+    });
+    $('b-pendientes-sub').innerHTML = Ayuda.html('Entraron al banco y al cierre del mes no estaban aplicados a ningún cliente', A.pendientes) + '.';
+    const puedeVer = !est.inicio || !est.inicio.vistas || est.inicio.vistas.includes('sinid');
+    const boton = puedeVer ? '<p><button class="boton boton--secundario" id="b-pend-ver"><i data-lucide="search" class="ico"></i>Ver cada pago en «Sin identificar»</button></p>' : '';
+    if (!t.size) { $('b-pendientes').innerHTML = nota(d.producto === 'TODOS' ? 'Este mes no hay pagos pendientes de aplicar.' : 'No hay pagos pendientes de aplicar de ' + esc(nombreP(d.producto)) + '.'); return; }
+    const L = [...t].sort((a, b) => b[1].monto - a[1].monto), p = (v) => m(v / 100);
+    const tot = nuevo(); L.forEach(([, x]) => { tot.n += x.n; tot.monto += x.monto; tot.reub += x.reub; ESTADOS.forEach((e) => { tot[e][0] += x[e][0]; tot[e][1] += x[e][1]; }); Object.keys(tot.conf).forEach((q) => { tot.conf[q] += x.conf[q]; }); });
+    // cada estado: monto y, abajo, cuántos pagos; las columnas que este mes no traen nada no salen
+    const cuantos = (n) => '<br><span class="t-panel-sub">' + Formato.numero(n) + (n === 1 ? ' pago' : ' pagos') + '</span>';
+    const celda = (v) => (v[0] ? p(v[1]) + cuantos(v[0]) : '—');
+    const hay = (e) => tot[e][0] > 0;
+    const cols = [['Producto propuesto'], ['Llegaron sin aplicar', A.pendLlegaron], ['Ya se aplicaron', A.pendYa], ['Siguen pendientes', A.pendSiguen]]
+      .concat(hay('cancelado') ? [['Cancelados', A.pendCancelado]] : [], hay('sinDato') ? [['Sin dato', A.pendSinDato]] : []);
+    const fila = (k, nombre, x, pie) => renglon(k, nombre, [p(x.monto) + cuantos(x.n), celda(x.ya), celda(x.siguen)].concat(hay('cancelado') ? [celda(x.cancelado)] : [], hay('sinDato') ? [celda(x.sinDato)] : []), pie);
+    const conf = ['alta', 'media', 'baja'].map((q) => q + ' ' + p(tot.conf[q]));
+    const corte = P.cortes && P.cortes.length ? nota('Estado a la fecha de corte de cada sistema: ' + P.cortes.map(esc).join(' · ') + '.') :
+      nota('Ya aplicados según la marca de Neodata de cuando se armaron las propuestas.');
+    $('b-pendientes').innerHTML = tablaHtml(cols, L.map(([k, x]) => fila(k, esc(nombreP(k)), x)), L.length > 1 ? fila('', 'Total', tot, true) : '') + corte +
+      nota('Qué tan segura es la propuesta de producto: ' + conf.join(' · ') + '.') +
+      (tot.reub ? nota('Incluye ' + p(tot.reub) + ' de reubicaciones (dinero que pasa de un lote a otro), por confirmar con Administración.') : '') + boton;
+    const b = $('b-pend-ver'); if (b) b.onclick = () => Estado.cambiar({ vista: 'sinid' });
   }
 
   return { pintar };

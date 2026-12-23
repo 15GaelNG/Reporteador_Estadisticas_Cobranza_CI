@@ -135,6 +135,23 @@ const GlosarioBancos = (function () {
     sinExplicar: 'Lo que queda de la diferencia sin un motivo encontrado.',
     despues: 'Pagos que Administración pasó a otra empresa después de su cierre. Es un aviso: no suma ni resta.',
     titulo: 'Qué pagó el cliente: enganche, mensualidad, abono u otro.',
+    clientes: 'Personas distintas que depositaron en el mes. Juntamos sus lotes por el nombre del dueño y, si lo hay, por el RFC. Quien tiene varios lotes cuenta una vez.',
+    clientesAprox: 'De muchos de estos lotes no tenemos el nombre de quién paga: cada lote cuenta como un cliente.',
+    aguaMaderas: 'Agua de lotes de Ciudad Maderas: el cliente es el dueño del lote y cuenta una vez con su terreno.',
+    aguaAdherentes: 'Agua de desarrollos de terceros a los que OOAM les da el servicio. Cada toma cuenta como un cliente; no tenemos sus nombres.',
+    aguaSinNombre: 'Lotes de agua de los que no encontramos al dueño: cada uno cuenta como un cliente.',
+    factibilidad: 'La factibilidad de agua la pagan las desarrolladoras de los desarrollos adherentes: no son clientes y no se cuentan.',
+    lotes: 'Lotes o contratos distintos que recibieron un depósito en el mes. En mantenimiento son los contratos con pago en el COMER de GPH.',
+    cobrado: 'Lo que entró al banco de este producto en el mes, igual que arriba.',
+    promedio: 'Lo cobrado entre el número de clientes.',
+    sinRepetir: 'Cada persona una sola vez, aunque haya pagado varios productos.',
+    pendientes: 'Depósitos que entraron al banco y que el ERP aún trae como «Encontrados» o «No especificado». El producto es el que proponemos.',
+    pendPagos: 'Cuántos depósitos.',
+    pendLlegaron: 'Todo lo que entró en el mes y al cierre no estaba aplicado a ningún cliente.',
+    pendYa: 'De lo que llegó sin aplicar, lo que ya se aplicó después: en Neodata o, si es de Memorial, en su sistema.',
+    pendSiguen: 'Lo que a la fecha de corte sigue sin aplicarse a ningún cliente.',
+    pendCancelado: 'Ventas de Memorial que se cancelaron: ya no se van a aplicar.',
+    pendSinDato: 'El sistema del agua (OOAM) no dice cómo se aplicó cada pago: no sabemos si ya se aplicó.',
   };
   const concepto = (c, producto) => { const x = CONCEPTOS[String(c).trim()] || CONCEPTOS[c]; return x ? x[producto] || x['*'] : null; };
   return { concepto, MOTIVOS, VIA, RESPALDO, PARTES, TIPOS, NOMBRE_TIPO, EJES, TARJETAS, CONCEPTOS, ESQUEMAS, UPGRADE };
