@@ -143,7 +143,11 @@ const GlosarioBancos = (function () {
     factibilidad: 'La factibilidad de agua la pagan las desarrolladoras de los desarrollos adherentes: no son clientes y no se cuentan.',
     lotes: 'Lotes o contratos distintos que recibieron un depósito en el mes. En mantenimiento son los contratos con pago en el COMER de GPH.',
     cobrado: 'Lo que entró al banco de este producto en el mes, igual que arriba.',
-    promedio: 'Lo cobrado entre el número de clientes.',
+    promedio: 'Lo que pagaron los clientes que contamos, entre cuántos son. No entra lo que llegó sin lote ni la factibilidad que pagan las desarrolladoras: no tienen cliente.',
+    sinCliente: 'De lo que no se sabe el producto tampoco se sabe el cliente.',
+    porCliente: 'Personas y lotes no se reparten en capital e interés: esa división es solo del dinero.',
+    porPendiente: 'Los pagos sin aplicar no se reparten en capital e interés: esa división es solo del dinero ya aplicado.',
+    personas: 'Personas distintas y lotes o contratos con depósito en el mes, por producto. No son pesos.',
     sinRepetir: 'Cada persona una sola vez, aunque haya pagado varios productos.',
     pendientes: 'Depósitos que entraron al banco y que el ERP aún trae como «Encontrados» o «No especificado». El producto es el que proponemos.',
     pendPagos: 'Cuántos depósitos.',
@@ -152,6 +156,14 @@ const GlosarioBancos = (function () {
     pendSiguen: 'Lo que a la fecha de corte sigue sin aplicarse a ningún cliente.',
     pendCancelado: 'Ventas de Memorial que se cancelaron: ya no se van a aplicar.',
     pendSinDato: 'El sistema del agua (OOAM) no dice cómo se aplicó cada pago: no sabemos si ya se aplicó.',
+    cierre: 'Corte del mes: lo que el ERP de Contabilidad trae con pólizas de este mes. El dinero sin cliente se queda en las cuentas «Depósitos por identificar» hasta que se aplica.',
+    cierreLlegaron: 'Depósitos del mes que entraron al banco sin cliente: el ERP los trae como «Encontrados» o «No especificado». El producto es el que proponemos.',
+    cierreAplicado: 'Se aplicaron a un cliente con una póliza del mismo mes: la póliza que saca el depósito de «Depósitos por identificar».',
+    cierreAMano: 'No tienen esa póliza, pero hay una póliza de diario del mismo monto, posterior al depósito, que lo saca de «Depósitos por identificar». Es probable, no seguro.',
+    cierreSinDato: 'Su póliza no pasa por «Depósitos por identificar» (casi todo es agua, que se registra aparte) o no está en el ERP del mes.',
+    cierreQuedaron: 'Al cierre del mes seguían en «Depósitos por identificar». Es la cifra del corte: deja de moverse cuando Contabilidad cierra el mes.',
+    cierreDespues: 'De lo que quedó al cierre, lo que ya se aplicó después, según Neodata (o Memorial) a su fecha de corte.',
+    cierreSiguen: 'De lo que quedó al cierre, lo que a la fecha de corte de Neodata todavía no se aplica.',
   };
   const concepto = (c, producto) => { const x = CONCEPTOS[String(c).trim()] || CONCEPTOS[c]; return x ? x[producto] || x['*'] : null; };
   return { concepto, MOTIVOS, VIA, RESPALDO, PARTES, TIPOS, NOMBRE_TIPO, EJES, TARJETAS, CONCEPTOS, ESQUEMAS, UPGRADE };

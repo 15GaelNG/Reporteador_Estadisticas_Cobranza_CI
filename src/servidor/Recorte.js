@@ -89,7 +89,7 @@ var Recorte = (function () {
     if (d.clientes) { o.clientes = suyas(d.clientes); var ks = Object.keys(o.clientes); if (ks.length === 1) o.clientes.TODAS = o.clientes[ks[0]]; }
     if (d.sinLote) o.sinLote = suyas(d.sinLote);
     if (d.factibilidad) o.factibilidad = suyas(d.factibilidad);
-    if (d.pendientes) o.pendientes = { porRs: suyas(d.pendientes.porRs), estadoDe: d.pendientes.estadoDe, cortes: d.pendientes.cortes };
+    if (d.pendientes) o.pendientes = { porRs: suyas(d.pendientes.porRs), estadoDe: d.pendientes.estadoDe, cortes: d.pendientes.cortes, cierre: d.pendientes.cierre || null };
     return o;
   }
 

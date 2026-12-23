@@ -28,7 +28,8 @@ const COLS_FILA = ['fila', 'fecha', 'lote', 'concepto', 'producto', 'tipo', 'via
 const pesos = (c) => Math.round(c) / 100;
 /** Un resumen de pendientes con sus centavos pasados a pesos ([n, centavos] → [n, pesos]). */
 const enPesos = (g) => ({ n: g.n, monto: pesos(g.monto), ya: [g.ya[0], pesos(g.ya[1])], siguen: [g.siguen[0], pesos(g.siguen[1])], cancelado: [g.cancelado[0], pesos(g.cancelado[1])], sinDato: [g.sinDato[0], pesos(g.sinDato[1])],
-  confianza: Object.fromEntries(Object.entries(g.confianza).map(([k, x]) => [k, [x[0], pesos(x[1])]])), reubicacion: [g.reubicacion[0], pesos(g.reubicacion[1])] });
+  confianza: Object.fromEntries(Object.entries(g.confianza).map(([k, x]) => [k, [x[0], pesos(x[1])]])), reubicacion: [g.reubicacion[0], pesos(g.reubicacion[1])],
+  cierre: g.cierre ? Object.fromEntries(Object.entries(g.cierre).map(([k, x]) => [k, [x[0], pesos(x[1])]])) : undefined });
 
 function calcular(mes, opciones) {
   const N = nucleo(), B = N.Bancos, o = opciones || {};
@@ -153,9 +154,11 @@ function calcular(mes, opciones) {
   if (sinNombreAgua.length) avisos.push('Clientes: agua de desarrollos de Maderas sin dueño encontrado: ' + sinNombreAgua.map(([k, n]) => k.slice(5) + ' ' + n).join(', '));
   const pend = Pendientes.leer(CONF.bancos.propuestas, mes);
   if (!pend) avisos.push('No hay propuestas-unidas-' + mes + '.csv: el mes sale sin pagos pendientes de aplicar');
+  if (pend && !pend.cierre) avisos.push('No hay aplicados-erp-' + mes + '.csv (tools/bancos/aplicados-erp.cjs): los pendientes salen sin el corte del mes, solo con el estado de Neodata');
+  if (pend && pend.cierre && pend.cierre.sinErp) avisos.push('Pendientes: ' + pend.cierre.sinErp + ' pagos no están en aplicados-erp-' + mes + '.csv; cuentan como sin dato al cierre');
   if (pend && pend.sinCruce) avisos.push('Pendientes: ' + pend.sinCruce + ' pagos no están en aplicados-' + mes + '.csv; para ellos uso la marca ya_en_neodata');
   const pendientes = pend && { porRs: Object.fromEntries(Object.entries(pend.porRs).map(([rs, ps]) => [rs, Object.fromEntries(Object.entries(ps).map(([p, g]) => [p, enPesos(g)]))])),
-    estadoDe: pend.estadoDe, cortes: Object.entries(pend.cortes).sort((a, b) => b[1] - a[1]).map(([k]) => k) };
+    estadoDe: pend.estadoDe, cortes: Object.entries(pend.cortes).sort((a, b) => b[1] - a[1]).map(([k]) => k), cierre: pend.cierre ? { corte: pend.cierre.corte } : null };
   return {
     artefacto: { esquema: 1, mes, generado: new Date().toISOString(), copiaLibros: copia.dia, estados: Object.keys(est.rutas).sort(), comer: !!actual, comerAnterior: !!previo, reestructura: crm ? crm.dia : null,
       total: t((c) => c.ingreso), meta: metaTotal !== undefined && metaCtas !== null ? pesos(B.cent(metaTotal)) : metaCtas, metaSinCuenta, liga: liga.cuenta, reglas: tipos.resumen, colsParte: COLS_PARTE, cuentas, despues, explicadas, corregidas, agregadas, avisos,
@@ -254,8 +257,8 @@ if (require.main === module) {
   for (const [k, x] of Object.entries(A.reglas).sort()) console.log('  regla', k.padEnd(52), x.respaldo.padEnd(8), String(x.n).padStart(6), m(x.monto).padStart(16));
   for (const [p, x] of Object.entries((A.clientes || {}).TODAS || {})) console.log('  clientes', p.padEnd(14), String(x.clientes).padStart(7), 'personas', String(x.lotes).padStart(7), 'lotes', x.aprox ? '(aprox)' : '', x.sinNombre ? '· sin nombre ' + x.sinNombre + ' lotes ' + m(x.montoSinNombre) : '', x.grupos ? JSON.stringify(x.grupos) : '');
   if (Object.keys(A.factibilidad || {}).length) console.log('  factibilidad de adherentes', JSON.stringify(A.factibilidad));
-  if (A.pendientes) { const t = {}; Object.values(A.pendientes.porRs).forEach((ps) => Object.entries(ps).forEach(([p, g]) => { const x = (t[p] = t[p] || [0, 0, 0]); x[0] += g.n; x[1] += g.monto; x[2] += g.ya[1]; }));
-    for (const [p, x] of Object.entries(t)) console.log('  pendiente', p.padEnd(14), String(x[0]).padStart(6), 'pagos', m(x[1]).padStart(16), '· ya aplicados', m(x[2]).padStart(16)); }
+  if (A.pendientes) { const t = {}; Object.values(A.pendientes.porRs).forEach((ps) => Object.entries(ps).forEach(([p, g]) => { const x = (t[p] = t[p] || [0, 0, 0]); x[0] += g.n; x[1] += g.monto; x[2] += g.ya[1]; x[3] = (x[3] || 0) + (g.cierre ? g.cierre.quedaron[1] : 0); }));
+    for (const [p, x] of Object.entries(t)) console.log('  pendiente', p.padEnd(14), String(x[0]).padStart(6), 'pagos', m(x[1]).padStart(16), '· ya aplicados', m(x[2]).padStart(16), '· quedaron al cierre', m(x[3]).padStart(16)); }
   if (a.includes('--subir')) subir(mes, [f1, f2]).catch((e) => { console.error('FALLÓ la subida:', e.message || e); process.exit(1); });
 }
 module.exports = { calcular, empresaDe };

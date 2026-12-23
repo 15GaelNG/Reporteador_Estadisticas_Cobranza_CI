@@ -27,6 +27,10 @@ const VistaBancos = (function () {
   // los que no son de ningún producto, con nombre de persona (no en mayúsculas)
   const SUELTOS = { PREDIALES: 'Prediales', DESLINDES: 'Deslindes', 'GASTOS ADMON': 'Gastos de administración' };
   const nombreC = (k) => SUELTOS[k] || nombreP(k);
+  // orden fijo de columnas y pestañas (no por monto: así no se mueven al cambiar de mes o de empresa)
+  const ORDEN = ['LOTES', 'CASAS', 'MANTENIMIENTO', 'OOAM', 'MEMORIAL', 'SEGUROS'];
+  const pos = (k) => (k === 'POR CLASIFICAR' ? 99 : k === 'TRAMITES' ? 90 : ORDEN.includes(k) ? ORDEN.indexOf(k) : 50);
+  const ordenar = (ks) => ks.slice().sort((a, b) => pos(a) - pos(b));
   const bonito = (t) => { const s = t.trim(); return s === s.toUpperCase() ? (s.charAt(0) + s.slice(1).toLowerCase()).replace(/\b(ti|stp|mps)\b/gi, (x) => x.toUpperCase()) : s; };
   function agrupar(partes, llave) {
     const g = new Map();
@@ -72,12 +76,12 @@ const VistaBancos = (function () {
     if (!r || r.datos.mes !== mes) return sinMes(est, r);
     $('b-estado').hidden = true; $('b-cuerpo').hidden = false;
     const D = r.datos, rs = est.rs, deRs = preparar(D).filter((p) => rs === 'TODAS' || p.rs === rs);
-    const prods = agrupar(deRs.filter((p) => p.cliente), (p) => p.producto).map((x) => x.nombre);
+    const prods = ordenar(agrupar(deRs.filter((p) => p.cliente), (p) => p.producto).map((x) => x.nombre));
     const producto = prods.includes(est.producto) ? est.producto : 'TODOS';
     const d = { D, rs, producto, prods, partes: producto === 'TODOS' ? deRs : deRs.filter((p) => p.cliente && p.producto === producto) };
     $('sup-sub').textContent = 'Actualizado ' + Formato.hace(D.generado);
     $('sup-sub').title = 'Calculado ' + Formato.fechaHora(D.generado) + ' · libros de Administración del ' + D.copiaLibros;
-    pestanas(d); kpis(d); tabla(d); clientes(d); pendientes(d, est);
+    pestanas(d); kpis(d); tabla(d, est); clientes(d); pendientes(d, est);
     UI.iconos();
     requestAnimationFrame(VistaResumen.aire);
   }
@@ -89,8 +93,7 @@ const VistaBancos = (function () {
   }
 
   function pestanas(d) {
-    const orden = d.prods.filter((k) => k !== 'POR CLASIFICAR').concat(d.prods.filter((k) => k === 'POR CLASIFICAR'));
-    const items = [{ clave: 'TODOS', nombre: 'Todos', icono: 'layout-grid' }].concat(orden.map((k) => ({ clave: k, nombre: nombreP(k), producto: k })));
+    const items = [{ clave: 'TODOS', nombre: 'Todos', icono: 'layout-grid' }].concat(d.prods.map((k) => ({ clave: k, nombre: nombreP(k), producto: k })));
     Pestanas.pintar($('b-pestanas'), items, d.producto, (k) => Estado.cambiar({ producto: k }), { prefijo: 'b-tab-', panel: $('b-carpeta') });
   }
 
@@ -147,24 +150,10 @@ const VistaBancos = (function () {
     return v;
   }
 
-  function tabla(d) {
-    const el = $('b-conceptos'), todos = d.producto === 'TODOS', cli = d.partes.filter((p) => p.cliente);
-    $('b-conceptos-titulo').textContent = todos ? '¿Qué pagaron los clientes?' : '¿Qué se pagó en ' + nombreP(d.producto) + '?';
-    if (todos) {
-      $('b-conceptos-sub').textContent = 'Cada tipo de pago repartido por producto. Clic en un producto para ver solo el suyo.';
-      const filas = filasDe(cli, (p) => p.producto), columnas = [];
-      d.prods.forEach((k) => {
-        const puede = Conceptos.CON_PARTES.includes(k) && cli.some((p) => p.producto === k && (p.capital || p.interes || p.moratorio)), abierta = puede && abiertos.has(k);
-        columnas.push({ clave: k, nombre: CORTO[k] || nombreP(k), producto: k, attrs: 'data-tc-producto="' + esc(k) + '" title="Ver solo ' + esc(nombreP(k)) + '"', abrir: puede ? { attrs: 'data-tc-abrir="' + esc(k) + '"', abierta } : null });
-        if (!abierta) return;
-        filas.forEach((f) => { const v = desglose(f.partes.filter((p) => p.producto === k)); SUB.forEach((q) => { f.valores[k + '|' + q.clave] = v[q.clave]; }); });
-        SUB.forEach((q) => { const c = k + '|' + q.clave; if (filas.some((f) => !cero(f.valores[c]))) columnas.push({ clave: c, nombre: q.nombre, producto: k, parte: true, base: k, explica: G.PARTES[q.clave] }); });
-      });
-      el.innerHTML = TablaCruce.html(filas, columnas, { titulo: 'Tipo de pago', explica: G.TARJETAS.titulo, formato: m, total: 'Total pagos de clientes', pctFila: '% del total' });
-      el.querySelectorAll('[data-tc-producto]').forEach((b) => { b.onclick = () => Estado.cambiar({ producto: b.dataset.tcProducto }); });
-      el.querySelectorAll('[data-tc-abrir]').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); const k = b.dataset.tcAbrir, ya = abiertos.has(k); abiertos.clear(); if (!ya) abiertos.add(k); tabla(d); requestAnimationFrame(VistaResumen.aire); }; });
-      return;
-    }
+  function tabla(d, est) {
+    const el = $('b-conceptos'), cli = d.partes.filter((p) => p.cliente);
+    if (d.producto === 'TODOS') return matriz(d, est);
+    $('b-conceptos-titulo').textContent = '¿Qué se pagó en ' + nombreP(d.producto) + '?';
     // un producto: concepto × vía, × tipo (concepto de Administración; los más grandes) o × capital e interés
     const porMotivo = d.producto === 'POR CLASIFICAR';
     const textoDe = (p) => (porMotivo ? G.MOTIVOS[p.motivo] : G.concepto(p.concepto, d.producto)) || [porMotivo ? p.motivo || 'Sin motivo' : bonito(p.concepto), porMotivo ? '' : 'Así lo anotó Administración. Es un concepto que este reporte todavía no explica.'];
@@ -216,11 +205,11 @@ const VistaBancos = (function () {
   const tablaHtml = (cols, filas, pie) => '<div class="tabla-envoltura"><table class="tabla-reporte tc">' + encabezado(cols) + '<tbody>' + filas.join('') + '</tbody>' + (pie ? '<tfoot>' + pie + '</tfoot>' : '') + '</table></div>';
   const nota = (t) => '<p class="t-panel-sub">' + t + '</p>';
 
-  /** ¿Cuántos clientes pagaron? Personas y lotes por producto, tal como los contó el cálculo (no se suman entre productos). */
+  /** Una tarjeta por producto (pestaña de un producto): cuántos clientes pagaron ese producto. En «Todos» va en la matriz. */
   function clientes(d) {
     const C = d.D.clientes && d.D.clientes[d.rs], A = G.TARJETAS, todos = d.producto === 'TODOS';
-    $('b-clientes-panel').hidden = !C;
-    if (!C) return;
+    $('b-clientes-panel').hidden = !C || todos;
+    if (!C || todos) return;
     $('b-clientes-titulo').textContent = todos ? '¿Cuántos clientes pagaron?' : '¿Cuántos clientes pagaron ' + nombreP(d.producto) + '?';
     $('b-clientes-sub').innerHTML = Ayuda.html('Personas distintas que depositaron en el mes', A.clientes) + (todos ? '. En «Todos» cada persona cuenta una sola vez, aunque pague varios productos.' : '.');
     const orden = d.prods.filter((k) => C[k]).concat(Object.keys(C).filter((k) => k !== 'TODOS' && !d.prods.includes(k)));
@@ -239,7 +228,7 @@ const VistaBancos = (function () {
       return fila('maderas', 'Clientes Maderas', A.aguaMaderas) + fila('adherentes', 'Desarrollos adherentes', A.aguaAdherentes) + fila('sinNombre', 'Sin nombre', A.aguaSinNombre) +
         solo('Factibilidad (desarrolladoras)', A.factibilidad, fac) + solo('Sin lote', 'Llegaron sin lote: no se sabe de quién son y no se cuentan.', sinL);
     };
-    const filas = lista.map((k) => { const x = C[k], v = cobrado(k); return renglon(k, esc(nombreC(k)), [personas(x), Formato.numero(x.lotes), m(v), promedio(v, x.clientes)]) + (k === 'OOAM' && x.grupos ? partesAgua(x) : ''); });
+    const filas = lista.map((k) => { const x = C[k], v = cobrado(k); return renglon(k, esc(nombreC(k)), [personas(x), Formato.numero(x.lotes), m(v), promedio(v - sinLoteDe(k) - (k === 'OOAM' ? deRs(d.D.factibilidad) : 0), x.clientes)]) + (k === 'OOAM' && x.grupos ? partesAgua(x) : ''); });
     const total = suma(lista, cobrado);
     const pie = todos && C.TODOS ? renglon('', Ayuda.html('Todos, sin repetir', A.sinRepetir), [personas(C.TODOS), Formato.numero(C.TODOS.lotes), m(total), promedio(total, C.TODOS.clientes)], true) : '';
     // lotes sin dueño encontrado (cuentan como un cliente cada uno) y dinero sin lote (no se cuenta): se dice cuánto es
@@ -252,48 +241,167 @@ const VistaBancos = (function () {
     $('b-clientes').innerHTML = tablaHtml([['Producto'], ['Clientes', A.clientes], ['Lotes o contratos', A.lotes], ['Cobrado', A.cobrado], ['Promedio por cliente', A.promedio]], filas, pie) + notas;
   }
 
-  /** Pagos pendientes de aplicar: lo que llegó sin aplicar en el mes (los «Encontrados» y «No especificado» del ERP), por el
-   * producto que proponemos, y cuánto ya se aplicó después o sigue pendiente a la fecha de corte de cada sistema. */
-  function pendientes(d, est) {
-    const P = d.D.pendientes, A = G.TARJETAS;
-    $('b-pendientes-panel').hidden = !P;
-    if (!P) return;
-    // Living Maderas cuenta en Lotes (como arriba); sin producto es «por clasificar»
-    const prod = (k) => (k === 'LIVING MADERAS' ? 'LOTES' : k === 'SIN PRODUCTO' ? 'POR CLASIFICAR' : k);
-    const ESTADOS = ['ya', 'siguen', 'cancelado', 'sinDato'], nuevo = () => ({ n: 0, monto: 0, reub: 0, conf: { alta: 0, media: 0, baja: 0 }, ya: [0, 0], siguen: [0, 0], cancelado: [0, 0], sinDato: [0, 0] });
-    const t = new Map(), c = (x) => Math.round((Number(x) || 0) * 100);
-    Object.entries(P.porRs).forEach(([rs, ps]) => {
-      if (d.rs !== 'TODAS' && rs !== d.rs) return;
+  // ---------- Parte 2 en «Todos»: una sola tabla, mismas columnas, tres bloques ----------
+  const deRsSuma = (d, o) => suma(Object.keys(o || {}).filter((rs) => d.rs === 'TODAS' || rs === d.rs), (rs) => (typeof o[rs] === 'number' ? o[rs] : 0));
+  /** Dinero de un producto que llegó sin lote: no se sabe de quién es (no tiene cliente). */
+  const sinLoteRs = (d, k) => deRsSuma(d, Object.fromEntries(Object.entries(d.D.sinLote || {}).map(([rs, ps]) => [rs, ps[k] || 0])));
+  const sinLoteCol = (d, c) => (c.clave === 'TRAMITES' ? Object.keys(APARTE).reduce((s, q) => s + sinLoteRs(d, q), 0) : sinLoteRs(d, c.sub || c.clave));
+  const nPagos = (n) => Formato.numero(n) + (n === 1 ? ' pago' : ' pagos');
+  const nombreMes = (mes) => Formato.mes(mes).split(' ')[0];
+  const MES3 = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+  const dia = (f) => (f ? Number(f.slice(8, 10)) + '-' + MES3[Number(f.slice(5, 7)) - 1] : '');
+
+  /** «Todos»: qué pagaron (pesos por tipo de pago), cuántos clientes pagaron (personas y lotes) y qué quedó sin aplicar (pagos),
+   * con las mismas columnas de producto. Los trámites van en su columna para que el total cuadre con las tarjetas de arriba. */
+  function matriz(d, est) {
+    const el = $('b-conceptos'), A = G.TARJETAS, C = d.D.clientes && d.D.clientes[d.rs], P = d.D.pendientes;
+    const ps = d.partes.filter((p) => p.cliente || p.grupo === 'aparte'), colDe = (p) => (APARTE[p.producto] ? 'TRAMITES' : p.producto);
+    const filas = filasDe(ps, colDe), pend = P ? sumarPend(P, d.rs, 'TODOS', (rs, k) => k) : new Map();
+    const claves = ordenar(Array.from(new Set(agrupar(ps, colDe).map((x) => x.nombre).concat([...pend.keys()]))));
+    const columnas = [];
+    claves.forEach((k) => {
+      const tram = k === 'TRAMITES';
+      const puede = tram ? ps.some((p) => APARTE[p.producto]) : Conceptos.CON_PARTES.includes(k) && ps.some((p) => p.producto === k && (p.capital || p.interes || p.moratorio));
+      const abierta = puede && abiertos.has(k), abrir = puede ? { attrs: 'data-tc-abrir="' + esc(k) + '"', abierta, titulo: tram ? 'Ver predial, deslinde y gastos admon' : '' } : null;
+      columnas.push(tram ? { clave: k, nombre: 'Trámites', explica: A.tramites, abrir }
+        : { clave: k, nombre: CORTO[k] || nombreP(k), producto: k, attrs: 'data-tc-producto="' + esc(k) + '" title="Ver solo ' + esc(nombreP(k)) + '"', abrir });
+      if (!abierta) return;
+      if (tram) {
+        Object.keys(APARTE).forEach((q) => {
+          const c = k + '|' + q;
+          filas.forEach((f) => { f.valores[c] = suma(f.partes.filter((p) => p.producto === q), monto); });
+          if (filas.some((f) => !cero(f.valores[c]))) columnas.push({ clave: c, nombre: APARTE[q], parte: true, base: k, sub: q });
+        });
+        return;
+      }
+      filas.forEach((f) => { const v = desglose(f.partes.filter((p) => p.producto === k)); SUB.forEach((q) => { f.valores[k + '|' + q.clave] = v[q.clave]; }); });
+      SUB.forEach((q) => { const c = k + '|' + q.clave; if (filas.some((f) => !cero(f.valores[c]))) columnas.push({ clave: c, nombre: q.nombre, producto: k, parte: true, base: k, explica: G.PARTES[q.clave] }); });
+    });
+    const cobrado = (c) => suma(filas, (f) => f.valores[c] || 0);
+    const bls = [{ clave: 'pesos', titulo: '¿Qué pagaron?', explica: A.titulo, unidad: 'pesos, por tipo de pago', formato: (v) => m(v), pct: 'total', pie: 'Total pagos de clientes', pctFila: '% del total',
+      filas: filas.map((f) => ({ clave: f.clave, nombre: f.nombre, explica: f.explica, valores: f.valores })) }];
+    if (C) bls.push(bloquePersonas(d, C, columnas, cobrado));
+    if (P && pend.size) bls.push(bloquePendientes(d, P, pend));
+    const tp = P && pend.size ? totalPend(pend) : null;
+    // las tres cifras de arriba: cada una lleva a su bloque
+    const ejes = [['pesos', '¿Qué pagaron?', m(suma(ps, monto))], C && C.TODOS && ['personas', '¿Cuántos clientes?', Formato.numero(C.TODOS.clientes), 'sin repetir'],
+      tp && (tp.cierre ? ['pendientes', '¿Qué quedó sin aplicar al cierre?', m(tp.cierre.quedaron[1] / 100), nPagos(tp.cierre.quedaron[0])] : ['pendientes', '¿Qué sigue sin aplicar?', m(tp.siguen[1] / 100), nPagos(tp.siguen[0])])].filter(Boolean);
+    $('b-conceptos-titulo').textContent = 'Pagos de clientes por producto';
+    $('b-conceptos-sub').innerHTML = 'Qué pagaron, cuántos clientes pagaron y qué quedó sin aplicar, con las mismas columnas. Clic en un producto para ver solo el suyo.' +
+      '<span class="b-ejes">' + ejes.map((x) => '<button type="button" class="b-eje" data-ir-bloque="' + x[0] + '"><span>' + esc(x[1]) + '</span><b class="num">' + x[2] + '</b>' + (x[3] ? '<small>' + esc(x[3]) + '</small>' : '') + '</button>').join('') + '</span>';
+    el.innerHTML = TablaCruce.bloques(bls, columnas) + (C ? notasClientes(d, C, claves) : '') + (tp ? notasPend(d, P, tp, est) : '');
+    el.querySelectorAll('[data-tc-producto]').forEach((b) => { b.onclick = () => Estado.cambiar({ producto: b.dataset.tcProducto }); });
+    el.querySelectorAll('[data-tc-abrir]').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); const k = b.dataset.tcAbrir, ya = abiertos.has(k); abiertos.clear(); if (!ya) abiertos.add(k); tabla(d, est); UI.iconos(); requestAnimationFrame(VistaResumen.aire); }; });
+    $('b-conceptos-sub').querySelectorAll('[data-ir-bloque]').forEach((b) => { b.onclick = () => { const k = b.dataset.irBloque, t = k === 'pesos' ? el.querySelector('table') : el.querySelector('tbody[data-bloque="' + k + '"]'); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); }; });
+    enlazarPend(el);
+  }
+
+  /** Personas y lotes por producto. Las personas no se suman entre productos: el total es el que contó el cálculo («sin repetir»). */
+  function bloquePersonas(d, C, columnas, cobrado) {
+    const A = G.TARJETAS, fac = deRsSuma(d, d.D.factibilidad);
+    const de = (c) => C[c.sub || c.clave] || null;
+    // el promedio no lleva lo que no tiene cliente: lo que llegó sin lote y la factibilidad que pagan las desarrolladoras
+    const conPersona = (c) => cobrado(c.clave) - sinLoteCol(d, c) - (c.clave === 'OOAM' ? fac : 0);
+    const sinPersona = (c) => (c.clave === 'POR CLASIFICAR' ? A.sinCliente : c.parte && c.base !== 'TRAMITES' ? A.porCliente : '');
+    const cols = columnas.filter((c) => !sinPersona(c)), cuentan = cols.filter((c) => !c.parte), T = C.TODOS;
+    const valores = (f) => Object.fromEntries(cols.map((c) => { const x = de(c); return [c.clave, x ? f(x, c) : cero(cobrado(c.clave)) ? 0 : null]; }));
+    const aprox = (k) => { const x = C[k]; return x && x.aprox ? '≈ ' : ''; };
+    return { clave: 'personas', titulo: '¿Cuántos clientes pagaron?', explica: A.personas, unidad: 'personas y lotes · no son pesos', formato: (v) => Formato.numero(v), pct: false, noAplica: sinPersona,
+      filas: [
+        { clave: 'clientes', nombre: 'Clientes', explica: A.clientes, valores: valores((x) => x.clientes), total: T ? T.clientes : 0, totalNota: 'sin repetir', formato: (v, k) => (k ? aprox(k) : '') + Formato.numero(v) },
+        { clave: 'lotes', nombre: 'Lotes o contratos', explica: A.lotes, valores: valores((x) => x.lotes) },
+        { clave: 'promedio', nombre: 'Promedio por cliente', explica: A.promedio, formato: (v) => m(v), valores: valores((x, c) => (x.clientes ? conPersona(c) / x.clientes : 0)),
+          total: T && T.clientes ? suma(cuentan, conPersona) / T.clientes : 0 },
+      ] };
+  }
+
+  // pendientes: el producto propuesto, con las mismas columnas que arriba
+  const PROD_PEND = (k) => (k === 'LIVING MADERAS' ? 'LOTES' : k === 'SIN PRODUCTO' ? 'POR CLASIFICAR' : APARTE[k] ? 'TRAMITES' : k);
+  const CIERRE = ['aplicado', 'aMano', 'cancelado', 'sinDato', 'quedaron', 'despues', 'siguen'], NEO = ['ya', 'siguen', 'cancelado', 'sinDato'];
+  /** Pendientes sumados por columna (colDe(rs, producto)); cada estado es [pagos, centavos]. */
+  function sumarPend(P, rs, producto, colDe) {
+    const t = new Map(), c = (x) => Math.round((Number(x) || 0) * 100), par = () => [0, 0];
+    const mas = (a, b) => { if (b) { a[0] += b[0] || 0; a[1] += c(b[1]); } };
+    Object.entries(P.porRs || {}).forEach(([r, ps]) => {
+      if (rs !== 'TODAS' && r !== rs) return;
       Object.entries(ps).forEach(([k0, g]) => {
-        const k = prod(k0);
-        if (d.producto !== 'TODOS' && k !== d.producto) return;
-        const x = t.get(k) || nuevo();
-        x.n += g.n; x.monto += c(g.monto); x.reub += c(g.reubicacion[1]);
-        ESTADOS.forEach((e) => { const v = g[e] || [0, 0]; x[e][0] += v[0]; x[e][1] += c(v[1]); });
-        Object.keys(x.conf).forEach((q) => { x.conf[q] += c((g.confianza[q] || [0, 0])[1]); });
-        t.set(k, x);
+        const k = PROD_PEND(k0);
+        if (producto !== 'TODOS' && k !== producto) return;
+        const col = colDe(r, k);
+        if (!t.has(col)) t.set(col, Object.assign({ llegaron: par(), conf: { alta: 0, media: 0, baja: 0 }, reub: 0, cierre: P.cierre ? Object.fromEntries(CIERRE.map((q) => [q, par()])) : null }, Object.fromEntries(NEO.map((q) => [q, par()]))));
+        const x = t.get(col);
+        x.llegaron[0] += g.n; x.llegaron[1] += c(g.monto);
+        NEO.forEach((q) => mas(x[q], g[q]));
+        if (x.cierre && g.cierre) CIERRE.forEach((q) => mas(x.cierre[q], g.cierre[q]));
+        Object.keys(x.conf).forEach((q) => { x.conf[q] += c(((g.confianza || {})[q] || [0, 0])[1]); });
+        x.reub += c((g.reubicacion || [0, 0])[1]);
       });
     });
-    $('b-pendientes-sub').innerHTML = Ayuda.html('Entraron al banco y al cierre del mes no estaban aplicados a ningún cliente', A.pendientes) + '.';
-    const puedeVer = !est.inicio || !est.inicio.vistas || est.inicio.vistas.includes('sinid');
-    const boton = puedeVer ? '<p><button class="boton boton--secundario" id="b-pend-ver"><i data-lucide="search" class="ico"></i>Ver cada pago en «Sin identificar»</button></p>' : '';
-    if (!t.size) { $('b-pendientes').innerHTML = nota(d.producto === 'TODOS' ? 'Este mes no hay pagos pendientes de aplicar.' : 'No hay pagos pendientes de aplicar de ' + esc(nombreP(d.producto)) + '.'); return; }
-    const L = [...t].sort((a, b) => b[1].monto - a[1].monto), p = (v) => m(v / 100);
-    const tot = nuevo(); L.forEach(([, x]) => { tot.n += x.n; tot.monto += x.monto; tot.reub += x.reub; ESTADOS.forEach((e) => { tot[e][0] += x[e][0]; tot[e][1] += x[e][1]; }); Object.keys(tot.conf).forEach((q) => { tot.conf[q] += x.conf[q]; }); });
-    // cada estado: monto y, abajo, cuántos pagos; las columnas que este mes no traen nada no salen
-    const cuantos = (n) => '<br><span class="t-panel-sub">' + Formato.numero(n) + (n === 1 ? ' pago' : ' pagos') + '</span>';
-    const celda = (v) => (v[0] ? p(v[1]) + cuantos(v[0]) : '—');
-    const hay = (e) => tot[e][0] > 0;
-    const cols = [['Producto propuesto'], ['Llegaron sin aplicar', A.pendLlegaron], ['Ya se aplicaron', A.pendYa], ['Siguen pendientes', A.pendSiguen]]
-      .concat(hay('cancelado') ? [['Cancelados', A.pendCancelado]] : [], hay('sinDato') ? [['Sin dato', A.pendSinDato]] : []);
-    const fila = (k, nombre, x, pie) => renglon(k, nombre, [p(x.monto) + cuantos(x.n), celda(x.ya), celda(x.siguen)].concat(hay('cancelado') ? [celda(x.cancelado)] : [], hay('sinDato') ? [celda(x.sinDato)] : []), pie);
-    const conf = ['alta', 'media', 'baja'].map((q) => q + ' ' + p(tot.conf[q]));
-    const corte = P.cortes && P.cortes.length ? nota('Estado a la fecha de corte de cada sistema: ' + P.cortes.map(esc).join(' · ') + '.') :
-      nota('Ya aplicados según la marca de Neodata de cuando se armaron las propuestas.');
-    $('b-pendientes').innerHTML = tablaHtml(cols, L.map(([k, x]) => fila(k, esc(nombreP(k)), x)), L.length > 1 ? fila('', 'Total', tot, true) : '') + corte +
-      nota('Qué tan segura es la propuesta de producto: ' + conf.join(' · ') + '.') +
-      (tot.reub ? nota('Incluye ' + p(tot.reub) + ' de reubicaciones (dinero que pasa de un lote a otro), por confirmar con Administración.') : '') + boton;
-    const b = $('b-pend-ver'); if (b) b.onclick = () => Estado.cambiar({ vista: 'sinid' });
+    return t;
+  }
+  function totalPend(t) {
+    const L = [...t.values()], par = (f) => [L.reduce((s, x) => s + f(x)[0], 0), L.reduce((s, x) => s + f(x)[1], 0)];
+    const r = { llegaron: par((x) => x.llegaron), conf: {}, reub: L.reduce((s, x) => s + x.reub, 0), cierre: L.length && L[0].cierre ? Object.fromEntries(CIERRE.map((q) => [q, par((x) => x.cierre[q])])) : null };
+    NEO.forEach((q) => { r[q] = par((x) => x[q]); });
+    ['alta', 'media', 'baja'].forEach((q) => { r.conf[q] = L.reduce((s, x) => s + x.conf[q], 0); });
+    return r;
+  }
+  /** Se lee como una cuenta: llegaron − aplicados en el mes − a mano − cancelados − sin dato = quedaron al cierre; y de esos, qué pasó después. */
+  function bloquePendientes(d, P, t) {
+    const A = G.TARJETAS, mes = nombreMes(d.D.mes), cie = (q) => (x) => x.cierre[q];
+    const fila = (clave, nombre, explica, de, extra) => Object.assign({ clave, nombre, explica, valores: Object.fromEntries([...t].map(([k, x]) => { const v = de(x); return [k, { v: v[1] / 100, n: v[0] }]; })) }, extra || {});
+    const filas = P.cierre ? [
+      fila('llegaron', 'Llegaron sin aplicar', A.cierreLlegaron, (x) => x.llegaron),
+      fila('aplicado', 'Aplicados en ' + mes, A.cierreAplicado, cie('aplicado'), { parte: true }),
+      fila('aMano', 'Quizá aplicados a mano', A.cierreAMano, cie('aMano'), { parte: true, siHay: true }),
+      fila('cancelado', 'Cancelados', A.pendCancelado, cie('cancelado'), { parte: true, siHay: true }),
+      fila('sinDato', 'Sin dato', A.cierreSinDato, cie('sinDato'), { parte: true, siHay: true }),
+      fila('quedaron', 'Quedaron al cierre', A.cierreQuedaron, cie('quedaron'), { destaca: true }),
+      fila('despues', 'Aplicados después', A.cierreDespues, cie('despues'), { parte: true, siHay: true }),
+      fila('siguen', 'Siguen sin aplicar hoy', A.cierreSiguen, cie('siguen'), { parte: true }),
+    ] : [
+      fila('llegaron', 'Llegaron sin aplicar', A.pendLlegaron, (x) => x.llegaron),
+      fila('ya', 'Ya se aplicaron', A.pendYa, (x) => x.ya, { parte: true }),
+      fila('cancelado', 'Cancelados', A.pendCancelado, (x) => x.cancelado, { parte: true, siHay: true }),
+      fila('sinDato', 'Sin dato', A.pendSinDato, (x) => x.sinDato, { parte: true, siHay: true }),
+      fila('siguen', 'Siguen pendientes', A.pendSiguen, (x) => x.siguen, { destaca: true }),
+    ];
+    return { clave: 'pendientes', titulo: P.cierre ? '¿Qué quedó sin aplicar?' : '¿Qué sigue sin aplicar?', explica: P.cierre ? A.cierre : A.pendientes, unidad: 'pesos y pagos · % de lo que llegó',
+      formato: (v) => m(v), sec: nPagos, pct: 'base', base: 'llegaron', noAplica: (c) => (c.parte && c.base !== 'TRAMITES' ? A.porPendiente : ''), filas };
+  }
+  function notasClientes(d, C, claves) {
+    const fac = deRsSuma(d, d.D.factibilidad);
+    const sinNom = claves.filter((k) => k !== 'OOAM' && C[k] && C[k].sinNombre).map((k) => (k === 'TRAMITES' ? 'Trámites' : nombreP(k)) + ' ' + Formato.numero(C[k].sinNombre) + (C[k].sinNombre === 1 ? ' lote' : ' lotes') + (cero(C[k].montoSinNombre || 0) ? '' : ', ' + m(C[k].montoSinNombre)));
+    const g = (C.OOAM && C.OOAM.grupos) || {}, cuenta = (k, t) => (g[k] && g[k].clientes ? Formato.numero(g[k].clientes) + ' ' + t : '');
+    const agua = [cuenta('maderas', 'clientes Maderas'), cuenta('adherentes', 'de desarrollos adherentes (cada toma cuenta como un cliente)'), cuenta('sinNombre', 'sin nombre')].filter(Boolean);
+    const sinL = suma(claves.filter((k) => k !== 'POR CLASIFICAR'), (k) => sinLoteCol(d, { clave: k }));
+    return (sinNom.length ? nota('Clientes sin nombre (cada lote cuenta como un cliente): ' + esc(sinNom.join(' · ')) + '.') : '') +
+      (agua.length ? nota('Agua: ' + esc(agua.join(' · ')) + '.' + (cero(fac) ? '' : ' La factibilidad que pagan las desarrolladoras (' + m(fac) + ') no tiene clientes.')) : '') +
+      (cero(sinL) ? '' : nota('Además, ' + m(sinL) + ' llegaron sin lote: no se sabe de quién son, no se cuentan y no entran en el promedio.'));
+  }
+  function notasPend(d, P, tp, est) {
+    const p = (v) => m(v / 100), mes = nombreMes(d.D.mes), hoy = (P.cortes || []).join(' · ');
+    const corte = P.cierre ? 'Pendientes: corte de ' + mes + ' con el ERP de Contabilidad (pólizas con fecha de ' + mes + (P.cierre.corte ? ', bajado el ' + dia(P.cierre.corte) : '') + ').' + (hoy ? ' «Hoy» es la fecha de corte de cada sistema: ' + hoy + '.' : '')
+      : hoy ? 'Pendientes: estado a la fecha de corte de cada sistema: ' + hoy + '.' : 'Pendientes: ya aplicados según la marca de Neodata de cuando se armaron las propuestas.';
+    const conf = ['alta', 'media', 'baja'].map((q) => q + ' ' + p(tp.conf[q])).join(' · ');
+    const puedeVer = !est || !est.inicio || !est.inicio.vistas || est.inicio.vistas.includes('sinid');
+    return nota(esc(corte)) + nota('Qué tan segura es la propuesta de producto: ' + conf + '.') +
+      (tp.reub ? nota('Incluye ' + p(tp.reub) + ' de reubicaciones (dinero que pasa de un lote a otro), por confirmar con Administración.') : '') +
+      (puedeVer ? '<p><button class="boton boton--secundario" data-pend-ver><i data-lucide="search" class="ico"></i>Ver cada pago en «Sin identificar»</button></p>' : '');
+  }
+  const enlazarPend = (el) => el.querySelectorAll('[data-pend-ver]').forEach((b) => { b.onclick = () => Estado.cambiar({ vista: 'sinid' }); });
+
+  /** Pestaña de un producto: sus pagos que llegaron sin aplicar, por empresa (en «Todos» van en la matriz). */
+  function pendientes(d, est) {
+    const P = d.D.pendientes, A = G.TARJETAS, panel = $('b-pendientes-panel');
+    panel.hidden = !P || d.producto === 'TODOS';
+    if (panel.hidden) return;
+    const t = sumarPend(P, d.rs, d.producto, (rs) => rs);
+    $('b-pendientes-sub').innerHTML = Ayuda.html('Entraron al banco en el mes sin cliente', P.cierre ? A.cierreLlegaron : A.pendientes) + '. Por empresa.';
+    if (!t.size) { $('b-pendientes').innerHTML = nota('No hay pagos pendientes de aplicar de ' + esc(nombreP(d.producto)) + '.'); return; }
+    const columnas = [...t.keys()].sort().map((rs) => ({ clave: rs, nombre: rs }));
+    $('b-pendientes').innerHTML = TablaCruce.bloques([bloquePendientes(d, P, t)], columnas, { producto: d.producto }) + notasPend(d, P, totalPend(t), est);
+    enlazarPend($('b-pendientes'));
   }
 
   return { pintar };

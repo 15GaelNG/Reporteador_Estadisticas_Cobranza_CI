@@ -98,6 +98,44 @@ test('pendientes: el estado al día (aplicados-AAAA-MM.csv) manda sobre la marca
   assert.strictEqual(P.resumir(prop).estadoDe, 'ya_en_neodata');
 });
 
+test('clientes: los trámites cuentan juntos sin repetir (una persona con predial y deslinde es una)', () => {
+  const F = fuentes({ 'AAAXXX-BBBH-1': dueño('ANA UNO'), 'AAAXXX-BBBH-2': dueño('ANA UNO'), 'AAAXXX-BBBH-3': dueño('BETO DOS') });
+  const r = C.contar([fila('E1', 'PREDIALES', 'AAAXXX-BBBH-1', 10), fila('E1', 'DESLINDES', 'AAAXXX-BBBH-2', 20), fila('E1', 'GASTOS ADMON', 'AAAXXX-BBBH-3', 5)], null, F);
+  assert.deepStrictEqual([r.clientes.E1.TRAMITES.clientes, r.clientes.E1.TRAMITES.lotes], [2, 3]);
+  assert.strictEqual(r.clientes.E1.PREDIALES.clientes, 1);
+  assert.strictEqual(r.clientes.TODAS.TODOS.clientes, 2, 'TRAMITES no cuenta dos veces en el total');
+});
+
+test('aplicados-erp: la IC entra a 2150 y la DC con el mismo folio la saca; si el folio cambia, misma Ref y monto; sin DC, una D posible', () => {
+  const E = require('../tools/bancos/aplicados-erp.cjs');
+  const L = (tipo, num, cuenta, cargo, abono, det, fecha) => ({ tipo, num, cuenta, cargo, abono, det, desc: '', fecha: fecha || '2026-01-05' });
+  const filas = [
+    L('IC', '1', '1120-9', 1000, 0, 'Ref: 111 Depósito 501 a la cuenta'), L('IC', '1', '2150-0001', 0, 1000, 'Ref: 111 Depósito 501 a la cuenta'),
+    L('DC', '7', '2150-0001', 1000, 0, 'Ref: 111 Depósito 501 aplicado al cliente X'),
+    L('IC', '2', '2150-0005', 0, 500, 'Ref: 222 Depósito 502 a la cuenta'), L('DC', '8', '2150-0005', 500, 0, 'Ref: 222 Depósito 900 aplicado al cliente Y'),
+    L('IC', '3', '2150-0001', 0, 300, 'Ref: 333 Depósito 503 a la cuenta'), L('D', '4', '2150-0001', 300, 0, 'Reclasificación', '2026-01-09'),
+    L('IC', '5', '2150-0001', 0, 70, 'Ref: 555 Depósito 505 a la cuenta'),
+    L('IC', '6', '1120-9', 40, 0, 'Ref: 666 Depósito 506'), L('IC', '6', '4100-1', 0, 40, 'Ref: 666 Depósito 506'),
+  ];
+  const r = E.estados(filas, [{ poliza: '1', monto: 1000 }, { poliza: '2', monto: 500 }, { poliza: '3', monto: 300, fecha_banco: '2026-01-04' }, { poliza: '5', monto: 70 }, { poliza: '6', monto: 40 }, { poliza: '99', monto: 1 }]);
+  assert.deepStrictEqual(r.map((x) => x.estado), ['aplicado', 'aplicado', 'posible', 'sigue', 'sin 2150', 'no está']);
+  assert.deepStrictEqual([r[0].aplica, r[1].aplica, r[2].aplica, r[0].cuenta], ['DC 7', 'DC 8', 'D 4', '2150-0001']);
+});
+
+test('pendientes: corte del mes (aplicados-erp) — aplicados en el mes, a mano, cancelados, sin dato y lo que quedó; de eso, qué pasó después', () => {
+  const prop = P.csv('empresa,poliza,monto,producto,confianza,ya_en_neodata\nE1,1,10,LOTES,alta,no\nE1,2,20,LOTES,alta,no\nE1,3,5,LOTES,alta,no\nE1,4,7,MEMORIAL,alta,no\nE1,5,2,OOAM,baja,no\nE1,6,1,LOTES,baja,no\nE1,7,3,LOTES,baja,no\n');
+  const apl = P.csv('empresa,poliza,monto,estado,fuente\nE1,1,10,aplicado,S\nE1,2,20,aplicado,S\nE1,3,5,pendiente,S\nE1,4,7,cancelado,S\nE1,5,2,sin dato,S\nE1,6,1,pendiente,S\nE1,7,3,pendiente,S\n');
+  const erp = P.csv('empresa,poliza,monto,estado,cuenta,poliza_aplica,fecha_aplica,corte\nE1,1,10,aplicado,2150,DC 1,,2026-02-03\nE1,2,20,sigue,2150,,,2026-02-03\nE1,3,5,sigue,2150,,,2026-02-03\nE1,4,7,posible,2150,D 1,,2026-02-03\nE1,5,2,sin 2150,,,,2026-02-03\nE1,6,1,posible,2150,D 2,,2026-02-03\n');
+  const r = P.resumir(prop, apl, erp), L = r.porRs.E1.LOTES.cierre, M = r.porRs.E1.MEMORIAL.cierre;
+  assert.deepStrictEqual([L.aplicado, L.quedaron, L.despues, L.siguen, L.aMano, L.sinDato], [[1, 1000], [2, 2500], [1, 2000], [1, 500], [1, 100], [1, 300]], 'el 7 no está en el ERP: sin dato');
+  assert.deepStrictEqual(M.cancelado, [1, 700], 'si Neodata lo canceló, cuenta como cancelado aunque el ERP tenga una D');
+  assert.deepStrictEqual(r.porRs.E1.OOAM.cierre.sinDato, [1, 200]);
+  assert.deepStrictEqual(r.cierre, { corte: '2026-02-03', sinErp: 1 });
+  assert.strictEqual(P.resumir(prop, apl).cierre, null, 'sin archivo del ERP no hay corte del mes');
+  const suma = Object.values(L).slice(0, 5).reduce((a, x) => a + x[1], 0);
+  assert.strictEqual(suma, r.porRs.E1.LOTES.monto, 'aplicado + a mano + cancelado + sin dato + quedaron = lo que llegó');
+});
+
 test('recorte: clientes y pendientes solo de sus empresas; «todas» solo si es una', () => {
   const ctx = {};
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'src', 'servidor', 'Recorte.js'), 'utf8') + ';this.Recorte = Recorte;', ctx);

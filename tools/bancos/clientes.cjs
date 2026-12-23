@@ -28,6 +28,8 @@ const { claveLote } = require('./tipos.cjs');
 const PRODUCTOS = ['LOTES', 'CASAS', 'MANTENIMIENTO', 'OOAM', 'MEMORIAL', 'SEGUROS', 'PREDIALES', 'DESLINDES', 'GASTOS ADMON'];
 /** Más de esta parte de los lotes sin persona encontrada: el conteo de clientes sale «aprox» (≈). */
 const APROX = 0.05;
+/** Trámites sueltos (no son de ningún producto): además de cada uno, juntos en TRAMITES, contados sin repetir. */
+const TRAMITES = ['PREDIALES', 'DESLINDES', 'GASTOS ADMON'];
 
 const texto = (v) => (v == null ? '' : String(v).trim());
 const nombre = (v) => texto(v).toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Z0-9Ñ ]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -171,7 +173,7 @@ function contar(filas, gph, F) {
   }
   // cada combinación por separado: las personas no se suman entre productos ni entre empresas
   const grupos = {};
-  for (const u of usos) for (const rs of [u.rs, 'TODAS']) for (const p of [u.producto, 'TODOS']) {
+  for (const u of usos) for (const rs of [u.rs, 'TODAS']) for (const p of [u.producto, 'TODOS'].concat(TRAMITES.includes(u.producto) ? ['TRAMITES'] : [])) {
     const g = ((grupos[rs] = grupos[rs] || {})[p] = grupos[rs][p] || { personas: new Set(), lotes: new Set(), sin: new Set(), montoSin: 0, sub: {} });
     const k = u.producto + '|' + u.lote;
     g.personas.add(raiz(u.id)); g.lotes.add(k); if (!u.ok) { g.sin.add(k); g.montoSin += u.monto; }
@@ -186,4 +188,4 @@ function contar(filas, gph, F) {
   return { clientes, sinLote, factibilidad, diag };
 }
 
-module.exports = { fuentes, contar, PRODUCTOS, nombre, rfc10, base, buscaMemorial, llavesMemorial, lineas, campo };
+module.exports = { fuentes, contar, PRODUCTOS, TRAMITES, nombre, rfc10, base, buscaMemorial, llavesMemorial, lineas, campo };

@@ -4,6 +4,9 @@
  * (tools/encontrados/unir-propuestas.py), el mismo archivo de «Sin identificar».
  * Si ya se aplicaron después, lo dice aplicados-AAAA-MM.csv (estado al día: aplicado, pendiente, cancelado o sin dato, y de
  * qué fuente y corte sale), cruzado por empresa + póliza + monto. Si no hay ese archivo, se usa la marca `ya_en_neodata`.
+ * Corte del mes (lo que quedó al cierre): si existe aplicados-erp-AAAA-MM.csv (tools/bancos/aplicados-erp.cjs, del ERP crudo),
+ * cada pago lleva además `cierre`: se aplicó en el mes, posible a mano (póliza D), cancelado, sin dato o quedó sin aplicar al
+ * cierre; y de lo que quedó, si a la fecha de corte de Neodata ya se aplicó (después) o sigue.
  * Solo sumas y conteos por empresa × producto propuesto: nada de pólizas, lotes ni clientes.
  */
 const fs = require('fs');
@@ -32,6 +35,9 @@ const estado = (v) => { const x = String(v || '').trim().toLowerCase(); return /
 /** estado de aplicados-AAAA-MM.csv → el grupo donde cuenta */
 const DE_APLICADOS = { aplicado: 'ya', pendiente: 'siguen', cancelado: 'cancelado', 'sin dato': 'sinDato' };
 const CONFIANZA = ['alta', 'media', 'baja'];
+/** estado de aplicados-erp-AAAA-MM.csv → grupo del corte del mes */
+const DE_ERP = { aplicado: 'aplicado', posible: 'aMano', sigue: 'quedaron', 'sin 2150': 'sinDato', 'no está': 'sinDato' };
+const CIERRE = ['aplicado', 'aMano', 'cancelado', 'sinDato', 'quedaron', 'despues', 'siguen'];
 const llave = (r) => [String(r.empresa || '').trim(), String(r.poliza || '').trim(), cent(r.monto)].join('|');
 
 /**
@@ -42,12 +48,24 @@ const llave = (r) => [String(r.empresa || '').trim(), String(r.poliza || '').tri
 function leer(dir, mes) {
   const f = dir && path.join(dir, 'propuestas-unidas-' + mes + '.csv');
   if (!f || !fs.existsSync(f)) return null;
-  const a = path.join(dir, 'aplicados-' + mes + '.csv');
-  return resumir(csv(fs.readFileSync(f, 'utf8')), fs.existsSync(a) ? csv(fs.readFileSync(a, 'utf8')) : null);
+  const a = path.join(dir, 'aplicados-' + mes + '.csv'), e = path.join(dir, 'aplicados-erp-' + mes + '.csv');
+  const leerSi = (x) => (fs.existsSync(x) ? csv(fs.readFileSync(x, 'utf8')) : null);
+  return resumir(csv(fs.readFileSync(f, 'utf8')), leerSi(a), leerSi(e));
 }
-function resumir(renglones, aplicados) {
+function resumir(renglones, aplicados, erp) {
   const porRs = {}, par = () => [0, 0], mas = (x, m) => { x[0]++; x[1] += m; };
   const al = aplicados && new Map(aplicados.map((r) => [llave(r), r])), cortes = {};
+  const ae = erp && new Map(erp.map((r) => [llave(r), r])), cortesErp = {};
+  let sinErp = 0;
+  // corte del mes: lo que dice el ERP; si Neodata (o Memorial) lo canceló, cancelado; de lo que quedó, si ya se aplicó después
+  const cierre = (r, g) => {
+    const x = ae.get(llave(r));
+    if (!x) { sinErp++; return null; }
+    if (x.corte) cortesErp[x.corte] = (cortesErp[x.corte] || 0) + 1;
+    if (g === 'cancelado') return ['cancelado'];
+    const k = DE_ERP[String(x.estado || '').trim().toLowerCase()] || 'sinDato';
+    return k === 'quedaron' ? ['quedaron', g === 'ya' ? 'despues' : 'siguen'] : [k];
+  };
   let sinCruce = 0;
   const grupo = (r) => {
     const x = al && al.get(llave(r)), g = x && DE_APLICADOS[String(x.estado || '').trim().toLowerCase()];
@@ -58,13 +76,17 @@ function resumir(renglones, aplicados) {
   };
   for (const r of renglones) {
     const rs = String(r.empresa || '').trim() || '?', p = String(r.producto || '').trim().toUpperCase() || 'POR CLASIFICAR', m = cent(r.monto);
-    const g = ((porRs[rs] = porRs[rs] || {})[p] = porRs[rs][p] || { n: 0, monto: 0, ya: par(), siguen: par(), cancelado: par(), sinDato: par(), confianza: Object.fromEntries(CONFIANZA.map((k) => [k, par()])), reubicacion: par() });
+    const g = ((porRs[rs] = porRs[rs] || {})[p] = porRs[rs][p] || Object.assign({ n: 0, monto: 0, ya: par(), siguen: par(), cancelado: par(), sinDato: par(), confianza: Object.fromEntries(CONFIANZA.map((k) => [k, par()])), reubicacion: par() },
+      ae ? { cierre: Object.fromEntries(CIERRE.map((k) => [k, par()])) } : {}));
     g.n++; g.monto += m;
-    mas(g[grupo(r)], m);
+    const neo = grupo(r);
+    mas(g[neo], m);
+    if (ae) { const c = cierre(r, neo); (c || ['sinDato']).forEach((k) => mas(g.cierre[k], m)); }
     const k = String(r.confianza || '').trim().toLowerCase(); if (g.confianza[k]) mas(g.confianza[k], m);
     if (/^reubicaci/i.test(String(r.traspaso || '').trim())) mas(g.reubicacion, m);
   }
-  return { porRs, estadoDe: al ? 'aplicados' : 'ya_en_neodata', cortes, sinCruce };
+  const corteErp = Object.keys(cortesErp).sort().pop() || null;
+  return { porRs, estadoDe: al ? 'aplicados' : 'ya_en_neodata', cortes, sinCruce, cierre: ae ? { corte: corteErp, sinErp } : null };
 }
 
-module.exports = { leer, resumir, csv, estado };
+module.exports = { leer, resumir, csv, estado, CIERRE };
