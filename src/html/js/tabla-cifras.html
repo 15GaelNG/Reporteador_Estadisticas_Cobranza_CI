@@ -131,7 +131,8 @@ const TablaCifras = (function () {
  *                 pie? (renglón de totales), pctFila? (% de cada columna sobre el total),
  *                 filas: [{ clave, nombre, explica?, valores: { [columna]: número | { v, n } | null }, total? (dado: no se suma),
  *                           totalNota?, formato?, parte? (sangría; no entra al total del bloque), destaca?, siHay? (oculta si es cero) }] }]
- *     o: { producto? }. El primer bloque va en el encabezado de la tabla; los demás repiten los nombres de las columnas.
+ *     esquina?: texto de la primera celda del renglón de columnas (p. ej. «Tipo de pago»).
+ *     o: { producto? }. Cada bloque abre con su título a todo lo ancho y, abajo, los nombres de las columnas (el primero en el encabezado).
  *     Celdas: cero → «—» · null → «n/d» (no se calculó para este recorte) · noAplica → «·» con su motivo al pasar el mouse.
  */
 const TablaCruce = (function () {
@@ -171,8 +172,12 @@ const TablaCruce = (function () {
     const norm = (x) => (x === null ? null : x === undefined ? { v: 0, n: 0 } : typeof x === 'number' ? { v: x, n: 0 } : { v: Number(x.v) || 0, n: Number(x.n) || 0 });
     const mas = (a, b) => (b ? { v: a.v + b.v, n: a.n + b.n } : a);
     const nada = (x) => Math.abs(x.v) < 0.005 && !x.n;
-    const titulo = (B) => '<span class="tx-bloque-titulo"><b>' + Ayuda.html(B.titulo, B.explica) + '</b>' + (B.unidad ? '<span class="tx-bloque-unidad">' + esc(B.unidad) + '</span>' : '') + '</span>';
-    let h = '<div class="tabla-envoltura"><table class="tabla-reporte tx tx-bloques"' + (o.producto ? ' data-producto="' + esc(o.producto) + '"' : '') + '><thead><tr><th class="tx-esquina">' + titulo(bls[0]) + '</th>' +
+    // el título del bloque en su propio renglón, a todo lo ancho: así el título y su unidad no se parten ni se enciman
+    const ancho = columnas.length + 3;
+    const titulo = (B, celda) => '<tr class="tx-bloque-tit"><' + celda + ' colspan="' + ancho + '"><span class="tx-bloque-titulo"><b>' + Ayuda.html(B.titulo, B.explica) + '</b>' +
+      (B.unidad ? '<span class="tx-bloque-unidad">' + esc(B.unidad) + '</span>' : '') + '</span></' + celda + '></tr>';
+    const esquina = (B) => (B.esquina ? esc(B.esquina) : '');
+    let h = '<div class="tabla-envoltura"><table class="tabla-reporte tx tx-bloques"' + (o.producto ? ' data-producto="' + esc(o.producto) + '"' : '') + '><thead>' + titulo(bls[0], 'th') + '<tr><th class="tx-esquina">' + esquina(bls[0]) + '</th>' +
       columnas.map(th).join('') + '<th class="num tx-total">Total</th><th class="num tx-pct">' + (bls[0].pct ? '%' : '') + '</th></tr></thead>';
     bls.forEach((B, i) => {
       const val = (f, c) => norm(f.valores ? f.valores[c.clave] : undefined);
@@ -193,7 +198,7 @@ const TablaCruce = (function () {
         return '<td class="' + cls(c) + '">' + cifra(x, f, c.clave) + '</td>';
       };
       h += '<tbody class="tx-bloque" data-bloque="' + esc(B.clave) + '">';
-      if (i) h += '<tr class="tx-bloque-cab"><td>' + titulo(B) + '</td>' + columnas.map((c) => '<td class="' + cls(c) + ' tx-bloque-col" aria-hidden="true">' + (c.producto && !c.parte ? '<span class="punto" data-producto="' + esc(c.producto) + '"></span>' : '') + esc(c.nombre) + '</td>').join('') +
+      if (i) h += titulo(B, 'td') + '<tr class="tx-bloque-cab"><td>' + esquina(B) + '</td>' + columnas.map((c) => '<td class="' + cls(c) + ' tx-bloque-col" aria-hidden="true">' + (c.producto && !c.parte ? '<span class="punto" data-producto="' + esc(c.producto) + '"></span>' : '') + esc(c.nombre) + '</td>').join('') +
         '<td class="num tx-total tx-bloque-col" aria-hidden="true">Total</td><td class="num tx-pct tx-bloque-col" aria-hidden="true">' + (B.pct ? '%' : '') + '</td></tr>';
       B.filas.filter((f) => !f.siHay || !nada(totFila(f))).forEach((f) => {
         const t = totFila(f);

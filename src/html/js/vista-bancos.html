@@ -278,7 +278,7 @@ const VistaBancos = (function () {
       SUB.forEach((q) => { const c = k + '|' + q.clave; if (filas.some((f) => !cero(f.valores[c]))) columnas.push({ clave: c, nombre: q.nombre, producto: k, parte: true, base: k, explica: G.PARTES[q.clave] }); });
     });
     const cobrado = (c) => suma(filas, (f) => f.valores[c] || 0);
-    const bls = [{ clave: 'pesos', titulo: '¿Qué pagaron?', explica: A.titulo, unidad: 'pesos, por tipo de pago', formato: (v) => m(v), pct: 'total', pie: 'Total pagos de clientes', pctFila: '% del total',
+    const bls = [{ clave: 'pesos', titulo: '¿Qué pagaron?', explica: A.titulo, unidad: 'pesos, por tipo de pago', esquina: 'Tipo de pago', formato: (v) => m(v), pct: 'total', pie: 'Total pagos de clientes', pctFila: '% del total',
       filas: filas.map((f) => ({ clave: f.clave, nombre: f.nombre, explica: f.explica, valores: f.valores })) }];
     if (C) bls.push(bloquePersonas(d, C, columnas, cobrado));
     if (P && pend.size) bls.push(bloquePendientes(d, P, pend));
@@ -289,7 +289,7 @@ const VistaBancos = (function () {
     $('b-conceptos-titulo').textContent = 'Pagos de clientes por producto';
     $('b-conceptos-sub').innerHTML = 'Qué pagaron, cuántos clientes pagaron y qué quedó sin aplicar, con las mismas columnas. Clic en un producto para ver solo el suyo.' +
       '<span class="b-ejes">' + ejes.map((x) => '<button type="button" class="b-eje" data-ir-bloque="' + x[0] + '"><span>' + esc(x[1]) + '</span><b class="num">' + x[2] + '</b>' + (x[3] ? '<small>' + esc(x[3]) + '</small>' : '') + '</button>').join('') + '</span>';
-    el.innerHTML = TablaCruce.bloques(bls, columnas) + (C ? notasClientes(d, C, claves) : '') + (tp ? notasPend(d, P, tp, est) : '');
+    el.innerHTML = TablaCruce.bloques(bls, columnas) + '<div class="b-notas">' + (C ? notasClientes(d, C, claves) : '') + (tp ? notasPend(d, P, tp, est) : '') + '</div>';
     el.querySelectorAll('[data-tc-producto]').forEach((b) => { b.onclick = () => Estado.cambiar({ producto: b.dataset.tcProducto }); });
     el.querySelectorAll('[data-tc-abrir]').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); const k = b.dataset.tcAbrir, ya = abiertos.has(k); abiertos.clear(); if (!ya) abiertos.add(k); tabla(d, est); UI.iconos(); requestAnimationFrame(VistaResumen.aire); }; });
     $('b-conceptos-sub').querySelectorAll('[data-ir-bloque]').forEach((b) => { b.onclick = () => { const k = b.dataset.irBloque, t = k === 'pesos' ? el.querySelector('table') : el.querySelector('tbody[data-bloque="' + k + '"]'); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); }; });
@@ -306,7 +306,7 @@ const VistaBancos = (function () {
     const cols = columnas.filter((c) => !sinPersona(c)), cuentan = cols.filter((c) => !c.parte), T = C.TODOS;
     const valores = (f) => Object.fromEntries(cols.map((c) => { const x = de(c); return [c.clave, x ? f(x, c) : cero(cobrado(c.clave)) ? 0 : null]; }));
     const aprox = (k) => { const x = C[k]; return x && x.aprox ? '≈ ' : ''; };
-    return { clave: 'personas', titulo: '¿Cuántos clientes pagaron?', explica: A.personas, unidad: 'personas y lotes · no son pesos', formato: (v) => Formato.numero(v), pct: false, noAplica: sinPersona,
+    return { clave: 'personas', titulo: '¿Cuántos clientes pagaron?', explica: A.personas, unidad: 'personas y lotes, no son pesos', formato: (v) => Formato.numero(v), pct: false, noAplica: sinPersona,
       filas: [
         { clave: 'clientes', nombre: 'Clientes', explica: A.clientes, valores: valores((x) => x.clientes), total: T ? T.clientes : 0, totalNota: 'sin repetir', formato: (v, k) => (k ? aprox(k) : '') + Formato.numero(v) },
         { clave: 'lotes', nombre: 'Lotes o contratos', explica: A.lotes, valores: valores((x) => x.lotes) },
@@ -366,7 +366,7 @@ const VistaBancos = (function () {
       fila('sinDato', 'Sin dato', A.pendSinDato, (x) => x.sinDato, { parte: true, siHay: true }),
       fila('siguen', 'Siguen pendientes', A.pendSiguen, (x) => x.siguen, { destaca: true }),
     ];
-    return { clave: 'pendientes', titulo: P.cierre ? '¿Qué quedó sin aplicar?' : '¿Qué sigue sin aplicar?', explica: P.cierre ? A.cierre : A.pendientes, unidad: 'pesos y pagos · % de lo que llegó',
+    return { clave: 'pendientes', titulo: P.cierre ? '¿Qué quedó sin aplicar?' : '¿Qué sigue sin aplicar?', explica: P.cierre ? A.cierre : A.pendientes, unidad: 'pesos y número de pagos · el % es sobre lo que llegó',
       formato: (v) => m(v), sec: nPagos, pct: 'base', base: 'llegaron', noAplica: (c) => (c.parte && c.base !== 'TRAMITES' ? A.porPendiente : ''), filas };
   }
   function notasClientes(d, C, claves) {
@@ -400,7 +400,7 @@ const VistaBancos = (function () {
     $('b-pendientes-sub').innerHTML = Ayuda.html('Entraron al banco en el mes sin cliente', P.cierre ? A.cierreLlegaron : A.pendientes) + '. Por empresa.';
     if (!t.size) { $('b-pendientes').innerHTML = nota('No hay pagos pendientes de aplicar de ' + esc(nombreP(d.producto)) + '.'); return; }
     const columnas = [...t.keys()].sort().map((rs) => ({ clave: rs, nombre: rs }));
-    $('b-pendientes').innerHTML = TablaCruce.bloques([bloquePendientes(d, P, t)], columnas, { producto: d.producto }) + notasPend(d, P, totalPend(t), est);
+    $('b-pendientes').innerHTML = TablaCruce.bloques([bloquePendientes(d, P, t)], columnas, { producto: d.producto }) + '<div class="b-notas">' + notasPend(d, P, totalPend(t), est) + '</div>';
     enlazarPend($('b-pendientes'));
   }
 
