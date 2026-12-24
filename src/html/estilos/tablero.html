@@ -21,7 +21,7 @@
   .t-eje { display: inline-flex; vertical-align: middle; margin-left: 8px; }
   .t-eje button { min-height: 26px; }
   /* el aire de los renglones lo calcula VistaResumen.aire() con el espacio libre de la pantalla (2–12 px) */
-  :is([data-vista="resumen"], [data-vista="bancos"]) .tabla-reporte.tx td, :is([data-vista="resumen"], [data-vista="bancos"]) .tabla-reporte.tx th { padding-top: var(--tx-aire, 4px); padding-bottom: var(--tx-aire, 4px); }
+  [data-vista="resumen"] .tabla-reporte.tx td, [data-vista="resumen"] .tabla-reporte.tx th { padding-top: var(--tx-aire, 4px); padding-bottom: var(--tx-aire, 4px); }
   .tablero { display: flex; flex-direction: column; gap: var(--esp-5); padding-bottom: var(--esp-8); }
   .tablero b { font-weight: 700; }
 

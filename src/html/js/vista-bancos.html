@@ -83,7 +83,6 @@ const VistaBancos = (function () {
     $('sup-sub').title = 'Calculado ' + Formato.fechaHora(D.generado) + ' · libros de Administración del ' + D.copiaLibros;
     pestanas(d); kpis(d); tabla(d, est); clientes(d); pendientes(d, est);
     UI.iconos();
-    requestAnimationFrame(VistaResumen.aire);
   }
   function aviso(html) { $('b-cuerpo').hidden = true; $('b-estado').hidden = false; $('b-estado').innerHTML = html; }
   function sinMes(est, r) {
@@ -195,8 +194,8 @@ const VistaBancos = (function () {
     $('b-conceptos-sub').innerHTML = textoEje(eje)[1] +
       (ejes.length > 1 ? ' <span class="segmentado t-eje" role="radiogroup" aria-label="Columnas">' + ejes.map((k) => '<button role="radio" data-eje="' + k + '" aria-checked="' + (eje === k) + '" title="' + esc(textoEje(k)[1]) + '">' + textoEje(k)[0] + '</button>').join('') + '</span>' : '');
     el.innerHTML = TablaCruce.html(filas, cols.map(columna), { titulo: 'Tipo de pago', explica: G.TARJETAS.titulo, formato: m, total: 'Total pagos de clientes', producto: d.producto, pctFila: '% del total' });
-    el.querySelectorAll('[data-tc-upgrade]').forEach((b) => { b.onclick = () => { verUpgrade = !verUpgrade; tabla(d); requestAnimationFrame(VistaResumen.aire); }; });
-    $('b-conceptos-sub').querySelectorAll('[data-eje]').forEach((x) => { x.onclick = () => { eje = x.dataset.eje; tabla(d); requestAnimationFrame(VistaResumen.aire); }; });
+    el.querySelectorAll('[data-tc-upgrade]').forEach((b) => { b.onclick = () => { verUpgrade = !verUpgrade; tabla(d); }; });
+    $('b-conceptos-sub').querySelectorAll('[data-eje]').forEach((x) => { x.onclick = () => { eje = x.dataset.eje; tabla(d); }; });
   }
 
   const encabezado = (cols) => '<thead><tr>' + cols.map((c, i) => '<th' + (i ? ' class="num"' : '') + '>' + (c[1] ? Ayuda.html(c[0], c[1]) : esc(c[0])) + '</th>').join('') + '</tr></thead>';
@@ -291,7 +290,7 @@ const VistaBancos = (function () {
       '<span class="b-ejes">' + ejes.map((x) => '<button type="button" class="b-eje" data-ir-bloque="' + x[0] + '"><span>' + esc(x[1]) + '</span><b class="num">' + x[2] + '</b>' + (x[3] ? '<small>' + esc(x[3]) + '</small>' : '') + '</button>').join('') + '</span>';
     el.innerHTML = TablaCruce.bloques(bls, columnas) + '<div class="b-notas">' + (C ? notasClientes(d, C, claves) : '') + (tp ? notasPend(d, P, tp, est) : '') + '</div>';
     el.querySelectorAll('[data-tc-producto]').forEach((b) => { b.onclick = () => Estado.cambiar({ producto: b.dataset.tcProducto }); });
-    el.querySelectorAll('[data-tc-abrir]').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); const k = b.dataset.tcAbrir, ya = abiertos.has(k); abiertos.clear(); if (!ya) abiertos.add(k); tabla(d, est); UI.iconos(); requestAnimationFrame(VistaResumen.aire); }; });
+    el.querySelectorAll('[data-tc-abrir]').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); const k = b.dataset.tcAbrir, ya = abiertos.has(k); abiertos.clear(); if (!ya) abiertos.add(k); tabla(d, est); UI.iconos(); }; });
     $('b-conceptos-sub').querySelectorAll('[data-ir-bloque]').forEach((b) => { b.onclick = () => { const k = b.dataset.irBloque, t = k === 'pesos' ? el.querySelector('table') : el.querySelector('tbody[data-bloque="' + k + '"]'); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); }; });
     enlazarPend(el);
   }
