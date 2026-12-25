@@ -259,6 +259,17 @@
   .cm-nota { margin: 0; font-size: var(--texto-xs); color: var(--estado-aviso); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; gap: 6px; align-items: center; }
   .cm-nota .ico, .cm-vacio .ico { width: 15px; height: 15px; flex-shrink: 0; }
   .cm-vacio { margin: 0; color: var(--color-texto-suave); font-size: var(--texto-s); display: flex; gap: 8px; align-items: center; }
+  /* estado de la cartera del mes: real, reconstruida por CI o estimada aquí (≈, ámbar) */
+  .cm-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .cm .cm-kpis .t-kpi-nota { white-space: normal; overflow: visible; }
+  .cm-kpis .cm-rango { font-weight: 600; }
+  .cm .cm-nota { white-space: normal; align-items: flex-start; }
+  .cm-estado { margin: 0; display: flex; gap: 10px; align-items: baseline; font-size: var(--texto-s); color: var(--color-texto-suave); line-height: 1.45; }
+  .cm-estado .etiqueta { flex-shrink: 0; }
+  .cm-estado--est { padding: 10px 14px; border-radius: var(--radio-l); background: var(--estado-aviso-suave); color: var(--color-texto); }
+  .cm-tabla td.cm-aprox, .cm-aprox .tabla-reporte td.num { color: var(--estado-aviso); }
+  .t-kpi.cm-aprox:not(.t-kpi--neto) .t-kpi-valor { color: var(--estado-aviso); }
+  .cm-tabla tr.cm-actual td { background: var(--color-acento-suave); }
   #sid-cuerpo { display: flex; flex-direction: column; gap: var(--esp-4); }
   .sid .cob-busca input { width: 230px; }
   /* tabla tipo hoja: el renglón del ERP y la propuesta al final */

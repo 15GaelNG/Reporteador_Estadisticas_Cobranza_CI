@@ -41,3 +41,5 @@ tools/job/.candado
 # Ambientes: ids del ambiente (pruebas) y su proyecto de Apps Script
 src/servidor/Entorno.js
 .clasp.prod.json
+# Lógica del reporte de cobranza de CI: lleva cifras reales de cartera
+docs/logica-reporte-cobranza.md
