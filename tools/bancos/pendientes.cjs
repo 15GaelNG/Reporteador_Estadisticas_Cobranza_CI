@@ -7,6 +7,9 @@
  * Corte del mes (lo que quedó al cierre): si existe aplicados-erp-AAAA-MM.csv (tools/bancos/aplicados-erp.cjs, del ERP crudo),
  * cada pago lleva además `cierre`: se aplicó en el mes, posible a mano (póliza D), cancelado, sin dato o quedó sin aplicar al
  * cierre; y de lo que quedó, si a la fecha de corte de Neodata ya se aplicó (después) o sigue.
+ * Faltantes de la lista (pendientes-erp-AAAA-MM.csv, del mismo aplicados-erp.cjs): depósitos que la Macro dio por aplicados
+ * porque su folio ya estaba en el COMER, pero que al cierre seguían en 2150 y Neodata aplicó después del mes (o nunca). Se suman
+ * como llegaron sin aplicar y quedaron al cierre. Los de cuentas en dólares no se suman (como en la Macro): van aparte en `extra.usd`.
  * Solo sumas y conteos por empresa × producto propuesto: nada de pólizas, lotes ni clientes.
  */
 const fs = require('fs');
@@ -48,11 +51,11 @@ const llave = (r) => [String(r.empresa || '').trim(), String(r.poliza || '').tri
 function leer(dir, mes) {
   const f = dir && path.join(dir, 'propuestas-unidas-' + mes + '.csv');
   if (!f || !fs.existsSync(f)) return null;
-  const a = path.join(dir, 'aplicados-' + mes + '.csv'), e = path.join(dir, 'aplicados-erp-' + mes + '.csv');
+  const a = path.join(dir, 'aplicados-' + mes + '.csv'), e = path.join(dir, 'aplicados-erp-' + mes + '.csv'), x = path.join(dir, 'pendientes-erp-' + mes + '.csv');
   const leerSi = (x) => (fs.existsSync(x) ? csv(fs.readFileSync(x, 'utf8')) : null);
-  return resumir(csv(fs.readFileSync(f, 'utf8')), leerSi(a), leerSi(e));
+  return resumir(csv(fs.readFileSync(f, 'utf8')), leerSi(a), leerSi(e), leerSi(x));
 }
-function resumir(renglones, aplicados, erp) {
+function resumir(renglones, aplicados, erp, faltantes) {
   const porRs = {}, par = () => [0, 0], mas = (x, m) => { x[0]++; x[1] += m; };
   const al = aplicados && new Map(aplicados.map((r) => [llave(r), r])), cortes = {};
   const ae = erp && new Map(erp.map((r) => [llave(r), r])), cortesErp = {};
@@ -74,10 +77,11 @@ function resumir(renglones, aplicados, erp) {
     if (al) sinCruce++;
     return estado(r.ya_en_neodata);
   };
+  const celda = (rs, p) => ((porRs[rs] = porRs[rs] || {})[p] = porRs[rs][p] || Object.assign({ n: 0, monto: 0, ya: par(), siguen: par(), cancelado: par(), sinDato: par(), confianza: Object.fromEntries(CONFIANZA.map((k) => [k, par()])), reubicacion: par() },
+    ae ? { cierre: Object.fromEntries(CIERRE.map((k) => [k, par()])) } : {}));
   for (const r of renglones) {
     const rs = String(r.empresa || '').trim() || '?', p = String(r.producto || '').trim().toUpperCase() || 'POR CLASIFICAR', m = cent(r.monto);
-    const g = ((porRs[rs] = porRs[rs] || {})[p] = porRs[rs][p] || Object.assign({ n: 0, monto: 0, ya: par(), siguen: par(), cancelado: par(), sinDato: par(), confianza: Object.fromEntries(CONFIANZA.map((k) => [k, par()])), reubicacion: par() },
-      ae ? { cierre: Object.fromEntries(CIERRE.map((k) => [k, par()])) } : {}));
+    const g = celda(rs, p);
     g.n++; g.monto += m;
     const neo = grupo(r);
     mas(g[neo], m);
@@ -85,8 +89,22 @@ function resumir(renglones, aplicados, erp) {
     const k = String(r.confianza || '').trim().toLowerCase(); if (g.confianza[k]) mas(g.confianza[k], m);
     if (/^reubicaci/i.test(String(r.traspaso || '').trim())) mas(g.reubicacion, m);
   }
+  // faltantes de la lista: al cierre seguían en 2150; Neodata los aplicó después (o nunca). Los de dólares, aparte.
+  const extra = faltantes ? { n: 0, monto: 0, usd: par() } : null;
+  for (const r of faltantes || []) {
+    const m = cent(r.monto);
+    if (String(r.moneda || '').trim().toUpperCase() === 'USD') { mas(extra.usd, m); continue; }
+    const rs = String(r.empresa || '').trim() || '?', p = String(r.producto || '').trim().toUpperCase() || 'POR CLASIFICAR', g = celda(rs, p);
+    const ya = String(r.neodata || '').trim().toLowerCase() === 'aplicado';
+    g.n++; g.monto += m; extra.n++; extra.monto += m;
+    mas(g[ya ? 'ya' : 'siguen'], m);
+    if (ae) { mas(g.cierre.quedaron, m); mas(g.cierre[ya ? 'despues' : 'siguen'], m); }
+    mas(g.confianza[ya ? 'alta' : 'media'], m);
+    const k = String(r.fuente || '').trim();
+    if (k && al) cortes[k] = (cortes[k] || 0) + 1;
+  }
   const corteErp = Object.keys(cortesErp).sort().pop() || null;
-  return { porRs, estadoDe: al ? 'aplicados' : 'ya_en_neodata', cortes, sinCruce, cierre: ae ? { corte: corteErp, sinErp } : null };
+  return { porRs, estadoDe: al ? 'aplicados' : 'ya_en_neodata', cortes, sinCruce, cierre: ae ? { corte: corteErp, sinErp } : null, extra };
 }
 
 module.exports = { leer, resumir, csv, estado, CIERRE };

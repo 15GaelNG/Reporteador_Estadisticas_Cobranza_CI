@@ -384,7 +384,10 @@ const VistaBancos = (function () {
       : hoy ? 'Pendientes: estado a la fecha de corte de cada sistema: ' + hoy + '.' : 'Pendientes: ya aplicados según la marca de Neodata de cuando se armaron las propuestas.';
     const conf = ['alta', 'media', 'baja'].map((q) => q + ' ' + p(tp.conf[q])).join(' · ');
     const puedeVer = !est || !est.inicio || !est.inicio.vistas || est.inicio.vistas.includes('sinid');
-    return nota(esc(corte)) + nota('Qué tan segura es la propuesta de producto: ' + conf + '.') +
+    const X = P.extra, grupo = d.rs && d.rs !== 'TODAS' ? ' (en todo el grupo)' : '';
+    const extra = X && X.n ? 'Incluye ' + X.n + ' depósitos (' + m(X.monto) + grupo + ') que la Macro dio por aplicados porque su folio ya estaba en el COMER: al cierre seguían en «por identificar» (cuenta 2150) y Neodata los aplicó después.' +
+      (X.usd && X.usd[0] ? ' Aparte, ' + X.usd[0] + ' depósitos en cuentas de dólares (' + m(X.usd[1]) + ') también seguían al cierre; no se suman, como en la Macro.' : '') : '';
+    return nota(esc(corte)) + (extra ? nota(esc(extra)) : '') + nota('Qué tan segura es la propuesta de producto: ' + conf + '.') +
       (tp.reub ? nota('Incluye ' + p(tp.reub) + ' de reubicaciones (dinero que pasa de un lote a otro), por confirmar con Administración.') : '') +
       (puedeVer ? '<p><button class="boton boton--secundario" data-pend-ver><i data-lucide="search" class="ico"></i>Ver cada pago en «Sin identificar»</button></p>' : '');
   }

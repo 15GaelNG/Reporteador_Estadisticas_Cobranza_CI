@@ -157,8 +157,12 @@ function calcular(mes, opciones) {
   if (pend && !pend.cierre) avisos.push('No hay aplicados-erp-' + mes + '.csv (tools/bancos/aplicados-erp.cjs): los pendientes salen sin el corte del mes, solo con el estado de Neodata');
   if (pend && pend.cierre && pend.cierre.sinErp) avisos.push('Pendientes: ' + pend.cierre.sinErp + ' pagos no están en aplicados-erp-' + mes + '.csv; cuentan como sin dato al cierre');
   if (pend && pend.sinCruce) avisos.push('Pendientes: ' + pend.sinCruce + ' pagos no están en aplicados-' + mes + '.csv; para ellos uso la marca ya_en_neodata');
+  const conComas = (c) => (c / 100).toLocaleString('en-US', { minimumFractionDigits: 2 });
+  if (pend && pend.extra && pend.extra.n) avisos.push('Pendientes: ' + pend.extra.n + ' depósitos ($' + conComas(pend.extra.monto) + ') que la Macro dio por aplicados (su folio ya estaba en el COMER) seguían en 2150 al cierre y Neodata los aplicó después: se suman a los que quedaron al cierre');
+  if (pend && pend.extra && pend.extra.usd[0]) avisos.push('Pendientes: ' + pend.extra.usd[0] + ' depósitos en cuentas de dólares ($' + conComas(pend.extra.usd[1]) + ') seguían en 2150 al cierre; no se suman, como en la Macro');
   const pendientes = pend && { porRs: Object.fromEntries(Object.entries(pend.porRs).map(([rs, ps]) => [rs, Object.fromEntries(Object.entries(ps).map(([p, g]) => [p, enPesos(g)]))])),
-    estadoDe: pend.estadoDe, cortes: Object.entries(pend.cortes).sort((a, b) => b[1] - a[1]).map(([k]) => k), cierre: pend.cierre ? { corte: pend.cierre.corte } : null };
+    estadoDe: pend.estadoDe, cortes: Object.entries(pend.cortes).sort((a, b) => b[1] - a[1]).map(([k]) => k), cierre: pend.cierre ? { corte: pend.cierre.corte } : null,
+    extra: pend.extra ? { n: pend.extra.n, monto: pesos(pend.extra.monto), usd: [pend.extra.usd[0], pesos(pend.extra.usd[1])] } : null };
   return {
     artefacto: { esquema: 1, mes, generado: new Date().toISOString(), copiaLibros: copia.dia, estados: Object.keys(est.rutas).sort(), comer: !!actual, comerAnterior: !!previo, reestructura: crm ? crm.dia : null,
       total: t((c) => c.ingreso), meta: metaTotal !== undefined && metaCtas !== null ? pesos(B.cent(metaTotal)) : metaCtas, metaSinCuenta, liga: liga.cuenta, reglas: tipos.resumen, colsParte: COLS_PARTE, cuentas, despues, explicadas, corregidas, agregadas, avisos,
