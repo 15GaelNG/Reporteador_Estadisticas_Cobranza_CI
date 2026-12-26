@@ -10,6 +10,8 @@
  * Faltantes de la lista (pendientes-erp-AAAA-MM.csv, del mismo aplicados-erp.cjs): depósitos que la Macro dio por aplicados
  * porque su folio ya estaba en el COMER, pero que al cierre seguían en 2150 y Neodata aplicó después del mes (o nunca). Se suman
  * como llegaron sin aplicar y quedaron al cierre. Los de cuentas en dólares no se suman (como en la Macro): van aparte en `extra.usd`.
+ * Aparte va el dinero que Contabilidad registró «por identificar» con pólizas I (por-identificar-erp-AAAA-MM.csv): por empresa y
+ * subcuenta de 2150, lo que seguía al cierre y qué dicen hoy de él los libros de Administración. No se suma a los pendientes.
  * Solo sumas y conteos por empresa × producto propuesto: nada de pólizas, lotes ni clientes.
  */
 const fs = require('fs');
@@ -51,11 +53,11 @@ const llave = (r) => [String(r.empresa || '').trim(), String(r.poliza || '').tri
 function leer(dir, mes) {
   const f = dir && path.join(dir, 'propuestas-unidas-' + mes + '.csv');
   if (!f || !fs.existsSync(f)) return null;
-  const a = path.join(dir, 'aplicados-' + mes + '.csv'), e = path.join(dir, 'aplicados-erp-' + mes + '.csv'), x = path.join(dir, 'pendientes-erp-' + mes + '.csv');
+  const a = path.join(dir, 'aplicados-' + mes + '.csv'), e = path.join(dir, 'aplicados-erp-' + mes + '.csv'), x = path.join(dir, 'pendientes-erp-' + mes + '.csv'), pi = path.join(dir, 'por-identificar-erp-' + mes + '.csv');
   const leerSi = (x) => (fs.existsSync(x) ? csv(fs.readFileSync(x, 'utf8')) : null);
-  return resumir(csv(fs.readFileSync(f, 'utf8')), leerSi(a), leerSi(e), leerSi(x));
+  return resumir(csv(fs.readFileSync(f, 'utf8')), leerSi(a), leerSi(e), leerSi(x), leerSi(pi));
 }
-function resumir(renglones, aplicados, erp, faltantes) {
+function resumir(renglones, aplicados, erp, faltantes, porIdent) {
   const porRs = {}, par = () => [0, 0], mas = (x, m) => { x[0]++; x[1] += m; };
   const al = aplicados && new Map(aplicados.map((r) => [llave(r), r])), cortes = {};
   const ae = erp && new Map(erp.map((r) => [llave(r), r])), cortesErp = {};
@@ -104,7 +106,26 @@ function resumir(renglones, aplicados, erp, faltantes) {
     if (k && al) cortes[k] = (cortes[k] || 0) + 1;
   }
   const corteErp = Object.keys(cortesErp).sort().pop() || null;
-  return { porRs, estadoDe: al ? 'aplicados' : 'ya_en_neodata', cortes, sinCruce, cierre: ae ? { corte: corteErp, sinErp } : null, extra };
+  return { porRs, estadoDe: al ? 'aplicados' : 'ya_en_neodata', cortes, sinCruce, cierre: ae ? { corte: corteErp, sinErp } : null, extra, porIdentificar: porIdentificar(porIdent) };
+}
+/** Dinero «por identificar» de las pólizas I: { porRs: { EMP: { subcuenta: { n, monto, sigue, libro: { lote, ic, sinDato, noCaso } } } }, usd, libros, corte }. */
+const LIBRO = { lote: 'lote', ic: 'ic', 'sin dato': 'sinDato', 'no casó': 'noCaso' };
+function porIdentificar(filas) {
+  if (!filas) return null;
+  const porRs = {}, usd = [0, 0], par = () => [0, 0], mas = (x, m) => { x[0]++; x[1] += m; };
+  let libros = '', corte = '';
+  for (const r of filas) {
+    const m = cent(r.monto);
+    if (String(r.moneda || '').trim().toUpperCase() === 'USD') { mas(usd, m); continue; }
+    const rs = String(r.empresa || '').trim() || '?', sub = String(r.subcuenta || '').trim();
+    const g = ((porRs[rs] = porRs[rs] || {})[sub] = porRs[rs][sub] || { n: 0, monto: 0, sigue: par(), libro: Object.fromEntries(Object.values(LIBRO).map((k) => [k, par()])) });
+    g.n++; g.monto += m;
+    if (String(r.cierre || '').trim() !== 'sigue') continue;
+    mas(g.sigue, m);
+    const k = LIBRO[String(r.libro || '').trim()]; if (k) mas(g.libro[k], m);
+    if (r.libros > libros) libros = String(r.libros); if (r.corte > corte) corte = String(r.corte);
+  }
+  return { porRs, usd, libros: libros || null, corte: corte || null };
 }
 
 module.exports = { leer, resumir, csv, estado, CIERRE };

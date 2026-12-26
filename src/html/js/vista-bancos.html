@@ -387,9 +387,29 @@ const VistaBancos = (function () {
     const X = P.extra, grupo = d.rs && d.rs !== 'TODAS' ? ' (en todo el grupo)' : '';
     const extra = X && X.n ? 'Incluye ' + X.n + ' depósitos (' + m(X.monto) + grupo + ') que la Macro dio por aplicados porque su folio ya estaba en el COMER: al cierre seguían en «por identificar» (cuenta 2150) y Neodata los aplicó después.' +
       (X.usd && X.usd[0] ? ' Aparte, ' + X.usd[0] + ' depósitos en cuentas de dólares (' + m(X.usd[1]) + ') también seguían al cierre; no se suman, como en la Macro.' : '') : '';
-    return nota(esc(corte)) + (extra ? nota(esc(extra)) : '') + nota('Qué tan segura es la propuesta de producto: ' + conf + '.') +
+    return nota(esc(corte)) + (extra ? nota(esc(extra)) : '') + notaPorIdentificar(d, P) + nota('Qué tan segura es la propuesta de producto: ' + conf + '.') +
       (tp.reub ? nota('Incluye ' + p(tp.reub) + ' de reubicaciones (dinero que pasa de un lote a otro), por confirmar con Administración.') : '') +
       (puedeVer ? '<p><button class="boton boton--secundario" data-pend-ver><i data-lucide="search" class="ico"></i>Ver cada pago en «Sin identificar»</button></p>' : '');
+  }
+  /** Lo que Contabilidad registró «por identificar» (pólizas I, 2150): va aparte, no se suma a los pendientes. Solo en «Todos». */
+  function notaPorIdentificar(d, P) {
+    const I = P.porIdentificar;
+    if (!I || d.producto !== 'TODOS') return '';
+    const c = (v) => Math.round((Number(v) || 0) * 100), t = {};
+    Object.entries(I.porRs || {}).forEach(([r, ss]) => {
+      if (d.rs !== 'TODAS' && r !== d.rs) return;
+      Object.entries(ss).forEach(([k, g]) => {
+        const x = (t[k] = t[k] || { sigue: 0, lote: 0, ic: 0, sinDato: 0, noCaso: 0 });
+        x.sigue += c(g.sigue[1]); Object.keys(g.libro || {}).forEach((q) => { x[q] += c(g.libro[q][1]); });
+      });
+    });
+    const p = (v) => m(v / 100), G0 = t['2150-0001'];
+    if (!G0 || !G0.sigue) return '';
+    const mes = nombreMes(d.D.mes), partes = [['ya tienen lote o concepto', G0.lote], ['ya tienen una póliza IC de después del cierre', G0.ic], ['siguen sin dato', G0.sinDato], ['no se encontraron en los libros', G0.noCaso]].filter((x) => x[1]);
+    const otros = [['el agua', '2150-0002'], ['la cobertura de seguros', '2150-0003'], ['casas', '2150-0004']].filter(([, k]) => t[k] && t[k].sigue).map(([n, k]) => n + ' (' + p(t[k].sigue) + ')');
+    return nota(esc('Aparte (no se suma arriba): al cierre de ' + mes + ' quedaban ' + p(G0.sigue) + ' en depósitos que Contabilidad registró «por identificar» (pólizas I, cuenta 2150-0001): entraron al banco y no se sabía de quién eran.' +
+      (I.libros && partes.length ? ' En los libros de Administración (copia del ' + dia(I.libros) + '): ' + partes.map((x) => p(x[1]) + ' ' + x[0]).join(', ') + '.' : '') +
+      (otros.length ? ' También entran así ' + (otros.length > 1 ? otros.slice(0, -1).join(', ') + ' y ' + otros[otros.length - 1] : otros[0]) + ', pero esos ya traen lote o folio: no son dinero sin dueño.' : '')));
   }
   const enlazarPend = (el) => el.querySelectorAll('[data-pend-ver]').forEach((b) => { b.onclick = () => Estado.cambiar({ vista: 'sinid' }); });
 

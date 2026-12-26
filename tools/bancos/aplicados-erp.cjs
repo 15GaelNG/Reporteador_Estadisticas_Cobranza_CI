@@ -15,6 +15,12 @@
  * en esos días). Con la fecha de aplicación de Neodata (`dl neo payments`, config.json › bancos.neoPagos) se decide: aplicado
  * después del último día del mes, o nunca, = quedó pendiente al cierre. Van en pendientes-erp-AAAA-MM.csv: empresa, poliza,
  * monto, moneda, cuenta, fecha_banco, producto, neodata (aplicado | pendiente), fecha_aplicacion, fuente, corte.
+ *
+ * Y el dinero que Contabilidad registró «por identificar» con pólizas I (abono a 2150, casi siempre el último día del mes): si al
+ * cierre seguía ahí (sin una póliza D del mes que lo revierta) y, con los libros de Administración (config.json › bancos.libros),
+ * qué saben hoy de él: lote o concepto, una póliza IC de otro mes, nada, o no se encontró el renglón (mismo monto, misma empresa,
+ * sin IC del mes). Van en por-identificar-erp-AAAA-MM.csv: empresa, poliza, subcuenta, monto, moneda, fecha_poliza, cierre
+ * (sigue | revertido), libro (lote | ic | sin dato | no casó), corte, libros.
  *   node tools/bancos/aplicados-erp.cjs 2026-11 [--erp <carpeta>]     (sin --erp: config.json › bancos.erpCrudo[mes])
  */
 const fs = require('fs');
@@ -63,7 +69,7 @@ function estados(filas, pend) {
  * que no están en ella: IC que abonan a 2150 cuya póliza + monto (centavos) no está en `lista`. De esos solo regresan los que
  * `estados` deja en «sigue». Banco 1160 (cuentas de EUA) = dólares.
  * lista: [{ poliza, monto, fecha_banco }] → { lista: estados de la lista (mismo orden), fuera: [{ poliza, monto, cuenta, fecha,
- * folios: [N sin ceros], usd, proyecto, desc }] }
+ * folios: [N sin ceros], usd, proyecto, desc }], usadasD: Set de pólizas D que ocupó algún estado }
  */
 function fueraDeLista(filas, lista) {
   const pol = new Map();
@@ -79,7 +85,44 @@ function fueraDeLista(filas, lista) {
   const enLista = new Set(lista.map((p) => String(p.poliza).trim() + '|' + p.monto));
   const cand = [...pol.values()].filter((o) => !enLista.has(o.poliza + '|' + o.monto)), n = lista.length;
   const est = estados(filas, lista.concat(cand.map((o) => ({ poliza: o.poliza, monto: o.monto, fecha_banco: o.fecha }))));
-  return { lista: est.slice(0, n), fuera: cand.filter((o, j) => est[n + j].estado === 'sigue').map((o) => Object.assign(o, { folios: [...o.folios] })) };
+  const usadasD = new Set(), t = est.flatMap((e) => String(e.aplica || '').split(' ').filter(Boolean));
+  for (let j = 0; j + 1 < t.length; j += 2) if (t[j] === 'D') usadasD.add(t[j + 1]);
+  return { lista: est.slice(0, n), fuera: cand.filter((o, j) => est[n + j].estado === 'sigue').map((o) => Object.assign(o, { folios: [...o.folios] })), usadasD };
+}
+
+/**
+ * Líneas de pólizas I que abonan a 2150 («depósitos por identificar») y si al cierre seguían ahí: una póliza D del mes que cargue
+ * la misma subcuenta por el mismo monto, con fecha de la I o después, la revierte (se identificó). usadasD: pólizas D que ya ocupó
+ * la lista. → [{ poliza, sub, monto, fecha, cierre: 'sigue' | 'revertido', usd }]
+ */
+function porIdentificar(filas, usadasD) {
+  const sub = (c) => String(c).slice(0, 9), libres = new Map();
+  for (const f of filas) if (f.tipo === 'D' && es2150(f) && f.cargo > 0 && !(usadasD && usadasD.has(f.num))) { const k = sub(f.cuenta) + '|' + f.cargo; if (!libres.has(k)) libres.set(k, []); libres.get(k).push(f); }
+  const usd = new Set(filas.filter((f) => f.tipo === 'I' && /^1160/.test(f.cuenta) && f.cargo > 0).map((f) => f.num));
+  return filas.filter((f) => f.tipo === 'I' && es2150(f) && f.abono > 0).map((f) => {
+    const c = libres.get(sub(f.cuenta) + '|' + f.abono) || [], j = c.findIndex((d) => d.fecha >= f.fecha), d = j >= 0 ? c.splice(j, 1)[0] : null;
+    return { poliza: f.num, sub: sub(f.cuenta), monto: f.abono, fecha: f.fecha, cierre: d ? 'revertido' : 'sigue', usd: usd.has(f.num) };
+  });
+}
+
+/**
+ * Qué dicen hoy los libros de Administración de cada depósito que seguía por identificar. Se busca un renglón de ingreso de la misma
+ * empresa y el mismo monto que no tenga una póliza IC del mes (si la tuviera, ese depósito ya estaba registrado); uno por uno.
+ * lineas: [{ emp, monto }]; renglones: { EMP: [{ a, ic, lote, concepto }] }; icMes: { EMP: Set de números de IC del mes }.
+ * → mismo orden: 'ic' (póliza IC de otro mes) | 'lote' (lote o concepto, sin IC) | 'sin dato' | 'no casó'
+ */
+function estadoLibros(lineas, renglones, icMes) {
+  const libres = new Map();
+  for (const [emp, rs] of Object.entries(renglones)) for (const r of rs) {
+    const ic = String(r.ic || '').replace(/\D/g, '');
+    if (!(r.a > 0) || (ic && icMes[emp] && icMes[emp].has(ic))) continue;
+    const k = emp + '|' + r.a; if (!libres.has(k)) libres.set(k, []); libres.get(k).push(r);
+  }
+  return lineas.map((o) => {
+    const r = (libres.get(o.emp + '|' + o.monto) || []).shift();
+    if (!r) return 'no casó';
+    return String(r.ic || '').replace(/\D/g, '') ? 'ic' : String(r.lote || '').trim() || String(r.concepto || '').trim() ? 'lote' : 'sin dato';
+  });
 }
 
 /**
@@ -124,6 +167,7 @@ const COLS = ['empresa', 'poliza', 'monto', 'estado', 'cuenta', 'poliza_aplica',
 /** «2026-12-23» → «23-dic», como las fuentes de aplicados-AAAA-MM.csv. */
 const diaCorto = (d) => (d ? Number(d.slice(8, 10)) + '-' + ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'][Number(d.slice(5, 7)) - 1] : '?');
 const COLS_EXTRA = ['empresa', 'poliza', 'monto', 'moneda', 'cuenta', 'fecha_banco', 'producto', 'neodata', 'fecha_aplicacion', 'fuente', 'corte'];
+const COLS_PI = ['empresa', 'poliza', 'subcuenta', 'monto', 'moneda', 'fecha_poliza', 'cierre', 'libro', 'corte', 'libros'];
 
 if (require.main === module) {
   const a = process.argv.slice(2), mes = a[0];
@@ -137,7 +181,7 @@ if (require.main === module) {
   const { lectorLocal } = require('../job/fuentes.cjs');
   const N = nucleo(), cent = (x) => Math.round((Number(x) || 0) * 100);
   const fecha = (v) => (Number.isFinite(v) ? new Date(Math.round((v - 25569) * 864e5)).toISOString().slice(0, 10) : String(v || '').slice(0, 10));
-  const pend = csv(fs.readFileSync(fp, 'utf8')), rutas = archivos(dir), salida = [], cuenta = {}, fuera = [];
+  const pend = csv(fs.readFileSync(fp, 'utf8')), rutas = archivos(dir), salida = [], cuenta = {}, fuera = [], porIdent = [], icMes = {};
   const centMonto = (v) => cent(String(v).replace(/[$,\s]/g, ''));
   for (const emp of [...new Set(pend.map((r) => String(r.empresa).trim()).concat(Object.keys(rutas)))].sort()) {
     const mios = pend.filter((r) => String(r.empresa).trim() === emp);
@@ -153,6 +197,9 @@ if (require.main === module) {
       } finally { L.cerrar(); }
       const r = fueraDeLista(filas, mios.map((x) => ({ poliza: x.poliza, monto: centMonto(x.monto), fecha_banco: String(x.fecha_banco || '').slice(0, 10) })));
       est = r.lista;
+      const corteE = fs.statSync(rutas[emp]).mtime.toISOString().slice(0, 10);
+      porIdentificar(filas, r.usadasD).forEach((o) => porIdent.push(Object.assign(o, { emp, corte: corteE })));
+      icMes[emp] = new Set(filas.filter((x) => x.tipo === 'IC').map((x) => String(x.num).replace(/\D/g, '')));
       r.fuera.forEach((o) => fuera.push(Object.assign(o, { emp, corte: fs.statSync(rutas[emp]).mtime.toISOString().slice(0, 10) })));
     }
     const corte = rutas[emp] ? fs.statSync(rutas[emp]).mtime.toISOString().slice(0, 10) : '';
@@ -163,6 +210,25 @@ if (require.main === module) {
   fs.writeFileSync(f, '\uFEFF' + [COLS].concat(salida).map((r) => r.map(q).join(',')).join('\n') + '\n');
   for (const [k, [n, c]] of Object.entries(cuenta).sort()) console.log('  ', k.padEnd(22), String(n).padStart(6), (c / 100).toFixed(2).padStart(16));
   console.log('Listo:', f, '·', salida.length, 'pagos');
+
+  // lo que Contabilidad registró «por identificar» con pólizas I: si al cierre seguía y qué saben hoy los libros de Administración
+  let copiaL = null; const renglones = {};
+  if (CONF.libros && fs.existsSync(CONF.libros)) {
+    const F = require('./fuentes.cjs'); copiaL = F.copiaLibros(CONF.libros);
+    for (const x of copiaL.libros) {
+      let l = null; try { l = F.libro(N, x.archivo, mes); } catch (e) { console.log('  libro sin leer (' + x.razon + '): ' + e.message.slice(0, 80)); }
+      if (l) (renglones[x.razon] = renglones[x.razon] || []).push(...l.renglones.filter((r) => N.Bancos.esReal(r)));
+    }
+  } else console.log('Sin config.json › bancos.libros: el dinero por identificar sale sin lo que dicen los libros de Administración');
+  const siguen = porIdent.filter((o) => o.cierre === 'sigue'), enLibro = copiaL ? estadoLibros(siguen, renglones, icMes) : siguen.map(() => '');
+  siguen.forEach((o, j) => { o.libro = enLibro[j]; });
+  const fpi = path.join(destino, 'por-identificar-erp-' + mes + '.csv'), rpi = {};
+  fs.writeFileSync(fpi, '\uFEFF' + [COLS_PI].concat(porIdent.map((o) => [o.emp, o.poliza, o.sub, (o.monto / 100).toFixed(2), o.usd ? 'USD' : 'MXN', o.fecha, o.cierre, o.libro || '', o.corte, copiaL ? copiaL.dia : '']))
+    .map((r) => r.map(q).join(',')).join('\n') + '\n');
+  porIdent.forEach((o) => { const k = o.sub + ' · ' + o.cierre + (o.libro ? ' · ' + o.libro : ''), x = (rpi[k] = rpi[k] || [0, 0]); x[0]++; x[1] += o.monto; });
+  console.log('Pólizas I «por identificar» (' + porIdent.length + ' líneas):');
+  for (const [k, [n, c]] of Object.entries(rpi).sort()) console.log('  ', k.padEnd(40), String(n).padStart(6), (c / 100).toFixed(2).padStart(16));
+  console.log('Listo:', fpi);
 
   // los que faltan en la lista: con la fecha de aplicación de Neodata se decide si al cierre seguían pendientes
   if (!CONF.neoPagos || !fs.existsSync(CONF.neoPagos)) { console.log('Sin config.json › bancos.neoPagos (carpeta de dl neo payments): no busco los depósitos que faltan en la lista'); process.exit(0); }
@@ -187,4 +253,4 @@ if (require.main === module) {
   console.log('Listo:', fe, '·', extra.length, 'pagos');
 }
 
-module.exports = { estados, archivos, fueraDeLista, aplicacionesNeo, COLS_EXTRA };
+module.exports = { estados, archivos, fueraDeLista, porIdentificar, estadoLibros, aplicacionesNeo, COLS_EXTRA, COLS_PI };
