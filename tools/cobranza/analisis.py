@@ -5,6 +5,9 @@ De dónde sale la cartera (cobranza ideal, cartera vencida, mensualidad por día
   ci          libro _PROB de CI: CI reconstruyó la cartera porque no hubo descargas (lo que dicen sus tablas)
   estimado    no hay libro ni descargas: la cartera se reconstruye aquí hacia atrás (reconstruir.py) desde una foto
               posterior, con el estatus de una foto cercana al corte; lleva el rango de error medido por validar.py
+  neodata     como estimado, pero los lotes con estado de cuenta de Neodata salen de rebobinarlo (neodata.py: cada documento
+              con lo abonado antes del corte); el resto, hacia atrás. Config: analisis.estimados[mes].neodata = fecha de la foto
+              (la de neodata.py); lleva el error medido contra las fotos reales (neo/validacion.json)
 Lo cobrado (mes corriente, vencido, adelantado y CD + TI) se calcula siempre con los pagos del mes (cartera.cobrado):
 es exacto. Donde el libro de CI dice otra cosa, se avisa en las notas del mes (no se corrige: port fiel).
 Los meses que CI publicó solo en totales (config analisis.publicados) van únicamente al anual.
@@ -24,6 +27,7 @@ import polars as pl  # noqa: E402
 import cartera as C  # noqa: E402
 import empaque  # noqa: E402
 import libros as L  # noqa: E402
+import neodata as ND  # noqa: E402
 import reconstruir as R  # noqa: E402
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
@@ -102,6 +106,19 @@ def estimado(cache, idx, pagos, mes, e, rango, n_pruebas):
     # la foto que se reproduce es la del cierre (último día del mes anterior, al terminar el día); la del día 1 es el mismo instante
     rec = R.reconstruir(R.foto_de(cache, base), pagos, corte, R.instante(idx, base), dt.date.fromisoformat(idx[base]['fecha']),
                         R.foto_de(cache, est), dt.date.fromisoformat(idx[est]['fecha']), corte - dt.timedelta(days=1))
+    neo = None
+    if e.get('neodata'):
+        rec = ND.aplicar(rec, ND.de_cache(cache, e['neodata']))
+        x = R.contribucion(rec).filter(pl.col('emp').is_in(C.EMPRESAS))
+        con = x.filter('edo')
+        ind = json.load(open(os.path.join(cache, 'neo', 'indice.json'), encoding='utf-8')).get(e['neodata'], {})
+        vf = os.path.join(cache, 'neo', 'validacion.json')
+        val = json.load(open(vf, encoding='utf-8')) if os.path.exists(vf) else None
+        neo = {'fecha': e['neodata'], 'descarga': ind.get('descarga'), 'lotes': con.height,
+               'parteSinJur': float(con['venc_sj'].sum() / max(x['venc_sj'].sum(), 1)), 'parteIdeal': float(con['ideal'].sum() / max(x['ideal'].sum(), 1)),
+               'sinEdo': x.filter(~pl.col('edo') & (pl.col('venc_sj') > 0)).height,
+               'planNuevo': ind.get('planNuevo', 0), 'rango': val['rango'] if val else None, 'pruebas': val.get('pruebasCerca', 0) if val else 0,
+               'cerca': val.get('cerca') if val else None}
     p, fuente = pagos_del_mes(cache, mes)
     cob, cdti = C.cobrado(p)
     ideal, venc = C.ideal(rec), C.vencida(rec)
@@ -116,7 +133,7 @@ def estimado(cache, idx, pagos, mes, e, rango, n_pruebas):
         notas.append('Cobranza ideal: trae próximos documentos de más de ' + millones(GRANDE).replace('.0 M', ' M') + ' (' + ', '.join(partes) +
                      f'): casas o refinanciamientos con un solo documento. Así los cuenta la regla del libro; sin ellos la ideal sería '
                      f'{millones(total(ideal) - grandes["ideal"].sum())}.')
-    return {'mes': mes, 'empresas': C.EMPRESAS, 'estado': 'estimado',
+    return {'mes': mes, 'empresas': C.EMPRESAS, 'estado': 'neodata' if neo else 'estimado', 'neodata': neo,
             'ideal': ideal, 'vencida': venc, 'diaCorte': C.x_dia(rec), 'cobrado': cob, 'cdti': cdti,
             'fotos': {'cierre': cierre.isoformat(), 'dia1': corte.isoformat()},
             'estimado': {'base': fb.isoformat(), 'baseOrigen': idx[base]['origen'], 'estatus': fe.isoformat(), 'estatusOrigen': idx[est]['origen'],
@@ -151,7 +168,8 @@ def main():
         cob = sum(m['cobrado'][e]['corriente']['total'] for e in C.EMPRESAS)
         print(f"{m['mes']} {m['estado']:9s} ideal {total(m['ideal']) / 1e6:7.2f} M · vencida {total(m['vencida']) / 1e6:7.2f} M · "
               f"corriente {cob / 1e6:7.2f} M ({100 * cob / total(m['ideal']):.1f} %) · notas {len(m['notas'])}")
-    estados = {'real': 'descargas del cierre y del día 1', 'ci': 'cartera reconstruida por CI', 'estimado': 'cartera estimada aquí'}
+    estados = {'real': 'descargas del cierre y del día 1', 'ci': 'cartera reconstruida por CI', 'estimado': 'cartera estimada aquí',
+               'neodata': 'cartera rebobinada con los estados de cuenta de Neodata'}
     fuentes = ('Cartera: libros de Análisis de Cobranza de CI (' + ', '.join(f'{v}: ' + ', '.join(m['mes'] for m in lista if m['estado'] == k)
                                                                             for k, v in estados.items() if any(m['estado'] == k for m in lista)) +
                '). Lo cobrado: COMER (hoja Editado y anual de CI).')

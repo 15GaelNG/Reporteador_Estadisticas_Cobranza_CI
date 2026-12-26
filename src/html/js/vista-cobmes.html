@@ -2,7 +2,8 @@
 // Cobranza · Cobranza del mes: el «Análisis de Cobranza» de CI (port fiel del libro mensual; docs/cobranza-analisis-propuesta.md).
 // Las sumas por empresa las arma el proceso local (cartera de Cobranza + COMER) y llegan como COB_MES; aquí solo se muestran.
 // Donde el libro tiene una falla conocida se replica igual y se explica en la ayuda (no se corrige por cuenta propia).
-// Cada mes dice de dónde salió su cartera (m.estado): real, reconstruida por CI o estimada aquí (≈, con su rango de error).
+// Cada mes dice de dónde salió su cartera (m.estado): real, reconstruida por CI, estimada aquí (≈, con su rango de error) o
+// rebobinada con los estados de cuenta de Neodata (con el error medido contra las fotos reales).
 const VistaCobMes = (function () {
   const $ = (id) => document.getElementById(id);
   const { esc, moneda, pct, m: mill } = Formato;
@@ -38,6 +39,7 @@ const VistaCobMes = (function () {
     real: { nombre: 'Real', corto: 'Real', tono: 'bien', explica: 'Cartera de las descargas del cierre y del día 1 (libro de CI).' },
     ci: { nombre: 'Reconstruido por CI', corto: 'Recon. CI', tono: 'info', explica: 'No hubo descargas del cierre ni del día 1: CI reconstruyó la cartera (libro _PROB). Lo cobrado es exacto.' },
     estimado: { nombre: '≈ Estimado', corto: '≈ Estimado', tono: 'aviso', explica: 'No hubo descargas del cierre ni del día 1 ni libro de CI: la cartera se reconstruyó aquí. Lo cobrado es exacto.' },
+    neodata: { nombre: 'Estados de cuenta', corto: 'Edo. cuenta', tono: 'info', explica: 'No hubo descargas del cierre ni del día 1: la cartera se rebobinó con los estados de cuenta de Neodata (cada documento con lo abonado antes del corte). Lo cobrado es exacto.' },
     publicado: { nombre: 'Publicado por CI', corto: 'Publicado CI', tono: 'info', explica: 'Solo los totales que publicó CI (redondeados); falta su libro para el detalle por empresa.' },
   };
 
@@ -73,11 +75,25 @@ const VistaCobMes = (function () {
   function aviso(m) {
     if (m.estado === 'real') return '';
     if (m.estado === 'ci') return '<p class="cm-estado">' + chip('ci') + '<span>' + esc(ESTADOS.ci.explica) + '</span></p>';
+    if (m.estado === 'neodata') return avisoNeo(m);
     const x = m.estimado, r = x.rango;
     return '<p class="cm-estado cm-estado--est">' + chip('estimado') + '<span>No hubo descarga de la cartera del ' + esc(fechaCorta(m.fotos.cierre)) + ' ni del ' + esc(fechaCorta(m.fotos.dia1)) +
       '. La reconstruimos hacia atrás desde la del ' + esc(fechaCorta(x.base)) + ' (' + esc(x.baseOrigen) + '), quitando lo que pasó en medio con los pagos aplicados; el estatus es el del ' +
       esc(fechaCorta(x.estatus)) + ' (' + esc(x.estatusOrigen) + '). <b>Lo cobrado es exacto.</b> Probado contra ' + x.pruebas + ' meses con descarga real, la cobranza ideal salió entre ' +
       sgn(r.ideal[0]) + ' y ' + sgn(r.ideal[1]) + ' y la cartera vencida sin jurídico entre ' + sgn(r.sinJur[0]) + ' y ' + sgn(r.sinJur[1]) + '.</span></p>';
+  }
+
+  /** Mes rebobinado con los estados de cuenta de Neodata: cuánto salió de ahí, de dónde lo demás y el error medido. */
+  function avisoNeo(m) {
+    const n = m.neodata, x = m.estimado, r = n.rango, p0 = (v) => Math.round(v * 100) + ' %';
+    return '<p class="cm-estado">' + chip('neodata') + '<span>No hubo descarga de la cartera del ' + esc(fechaCorta(m.fotos.cierre)) + ' ni del ' + esc(fechaCorta(m.fotos.dia1)) +
+      '. La armamos con los estados de cuenta de Neodata' + (n.descarga ? ' (bajados el ' + esc(fechaCorta(n.descarga)) + ')' : '') + ': cada documento del plan con lo que se le había abonado antes del corte. ' +
+      'Así salió el ' + p0(n.parteSinJur) + ' de la cartera vencida sin jurídico y el ' + p0(n.parteIdeal) + ' de la cobranza ideal' +
+      (n.sinEdo ? '; ' + Formato.numero(n.sinEdo) + ' lotes con atraso que no tienen estado de cuenta en Neodata salen de la reconstrucción hacia atrás desde la foto del ' + esc(fechaCorta(x.base)) : '') +
+      '. El estatus es el del ' + esc(fechaCorta(x.estatus)) + ' (' + esc(x.estatusOrigen) + '). <b>Lo cobrado es exacto.</b>' +
+      (n.planNuevo ? ' ' + Formato.numero(n.planNuevo) + ' lotes con un plan creado después del corte (reestructuras) también salen hacia atrás.' : '') +
+      (r && n.pruebas ? ' Probado contra las ' + n.pruebas + ' fotos reales más cercanas (hasta ' + n.cerca + ' días antes de bajar los estados de cuenta), la cartera vencida sin jurídico salió entre ' + sgn(r.sinJur[0]) + ' y ' + sgn(r.sinJur[1]) + ' y la cobranza ideal entre ' + sgn(r.ideal[0]) + ' y ' + sgn(r.ideal[1]) + '.' : '') +
+      '</span></p>';
   }
 
   // ---------- Resumen: el nivel de cobranza, la lámina «Cobranza Ideal v.s. Real» y de qué se compone lo cobrado ----------

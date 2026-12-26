@@ -26,7 +26,8 @@
       "AAAA-MM": {
         "base": "<foto posterior en la caché, p. ej. api_AAAA-MM-DD>",
         "estatus": "<foto cercana después del corte, p. ej. ti_AAAA-MM-DD>",
-        "corte": "AAAA-MM-01"
+        "corte": "AAAA-MM-01",
+        "neodata": "<opcional: fecha de la foto rebobinada con neodata.py, el último día del mes anterior; los lotes con estado de cuenta salen de ahí>"
       }
     },
     "publicados": "<json opcional con los totales que CI publicó sin libro: {AAAA-MM: {ideal, vencida, corriente, cdti, nota}}>"
