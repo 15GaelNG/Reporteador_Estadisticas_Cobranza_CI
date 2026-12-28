@@ -21,7 +21,7 @@ import unicodedata
 import polars as pl
 
 EMPRESAS = ['CIB', 'FRO', 'IID', 'IPQ', 'MPS', 'PHC', 'VME']   # las del reporte; MULTI y GPH no entran (§3)
-NO_IDEAL = r'ENGANCHE|ENAGNCHE|ENGACHE|CONTADO|APARTADO'        # §3.2: variantes con errores de captura incluidas
+NO_IDEAL = r'ENGANCHE|ENAGNCHE|ENAGANCHE|ENGACHE|CONTADO|APARTADO'   # §3.2: variantes con errores de captura incluidas
 EST_MAPA = {'CASA 1': 'CASA', 'JURÍDICO CASA': 'JURÍDICO', 'JURIDICO CASA': 'JURÍDICO', 'JURIDICO': 'JURÍDICO'}  # §4.7
 EMP_MAPA = {'MUL': 'MULTI'}
 TIPOS = {'MES CORRIENTE': 'corriente', 'MES VENCIDO': 'vencido', 'MES ADELANTADO': 'adelantado'}

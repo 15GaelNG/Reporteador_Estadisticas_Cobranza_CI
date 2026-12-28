@@ -109,11 +109,11 @@ Esquema de compra (solo Lotes): UPGRADE sale del CRM y FLEX del proyecto del COM
 
 ## 7. Nivel de cobranza
 
-**Fórmulas, iguales al «Análisis de Cobranza» de CI.** Empresas: CIB, FRO, IID, IPQ, MPS, PHC y VME (MULTI y GPH no entran).
+**Fórmulas, iguales al «Análisis de Cobranza» de CI en sus libros más recientes** (junio a septiembre de 2026: todas las cifras salen al centavo). Empresas: CIB, FRO, IID, IPQ, MPS, PHC y VME (MULTI y GPH no entran).
 
 | Cifra | Regla |
 |---|---|
-| Cobranza ideal | Cartera del día 1 del mes: Σ plan de crédito de lotes en CASA o VENTA cuyo próximo concepto no es enganche, contado ni apartado |
+| Cobranza ideal | Cartera del día 1 del mes: Σ plan de crédito de lotes en CASA o VENTA cuyo próximo concepto no es enganche (con sus errores de captura), contado ni apartado. Abono y anticipo sí cuentan |
 | Cartera vencida | Cartera del cierre del mes anterior: Σ mensualidad total (vencidas + interés + moratorio) de lotes en CASA, VENTA o JURÍDICO con meses de adeudo ≥ 1 |
 | Vencida sin jurídico | Igual, solo CASA y VENTA |
 | Mes corriente / vencido / adelantado | COMER del mes, hoja Editado: Σ monto aplicado según Obs CI 1 |
@@ -122,6 +122,8 @@ Esquema de compra (solo Lotes): UPGRADE sale del CRM y FLEX del proyecto del COM
 | Total cobrado y % total | (Mes corriente + CD + TI + mes vencido) ÷ cobranza ideal |
 | % vencido recuperado | Mes vencido ÷ vencida sin jurídico |
 | Ideal + vencido | Cobranza ideal + lo cobrado de mes vencido (así lo calcula el libro, aunque su título diga «cartera vencida») |
+
+**Si los libros de CI no coinciden entre meses, manda el más reciente.** De enero a mayo CI filtró a mano el próximo concepto de su tabla (quitó los anticipos en unos meses y los dejó en otros, y dejó pasar un plan de enganche); en abril no actualizó su tabla de cartera vencida; en marzo y mayo su CD + TI no sigue ninguna regla. Eso no se copia. Mensualidad por día sale al centavo los nueve meses.
 
 **De dónde sale la cartera:**
 
@@ -148,6 +150,7 @@ y la pantalla dice el error.
 | 23-dic-2026 | La cifra principal de pendientes es lo que quedó al cierre del mes, no el estado a hoy. Los trámites van como columna propia. |
 | 25-dic-2026 | Noviembre se arma rebobinando los estados de cuenta de Neodata, no con un estimado. |
 | 28-dic-2026 | Un pago está aplicado solo cuando el COMER lo trae aplicado. El ERP ya no decide el corte de pendientes: se quitó «quizá aplicados a mano». |
+| 28-dic-2026 | Cobranza: cuando los libros de CI se contradicen entre meses, manda la lógica de los más recientes (junio a septiembre, al centavo). Las variaciones de enero a mayo no se copian. |
 | 28-dic-2026 | En «Cobranza del mes», el % de la fila Total divide los totales del grupo, igual que las tarjetas. Es lo que CI presenta en su lámina de enero a mayo (comprobado contra sus PDF de revisión); la celda «PROMEDIO» de su Excel (promedio simple de las empresas) no se presenta y queda solo como nota. |
 
 **Por decidir:**
