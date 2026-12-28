@@ -166,7 +166,6 @@ const GlosarioBancos = (function () {
   };
   // Cómo se decide el producto (src/core/Bancos.js: productoDe, partir y casaOLote), en el orden en que el sistema lo revisa.
   // Para alguien sin contexto: cada término se explica la primera vez; lo que Administración escribe va entre «». Sin cifras.
-  const LIGA_NEODATA = "El ERP y el COMER son dos reportes de Neodata. El ERP trae las pólizas de Contabilidad: cada movimiento de banco y la cuenta contable donde se registró. El COMER trae los pagos aplicados a cada contrato: qué documento se pagó, cuándo vencía y cuánto fue capital, interés y moratorio. El pago se busca así: la póliza que Administración anotó en su libro de bancos (columna «POLIZA IC») → esa misma póliza en el ERP, por el mismo monto → sus folios → esos folios en el COMER.";
   const PRODUCTO = {
     cuando: 'Cada depósito que llegó al banco se revisa con estas reglas, en este orden. Si dos reglas dan productos distintos, gana la de más arriba.',
     nunca: 'Si ninguna regla dice el producto, el depósito queda en «Por clasificar»: no se reparte ni se adivina.',
@@ -213,12 +212,9 @@ const GlosarioBancos = (function () {
         'Y tampoco se encontró su pago en el COMER: si se encuentra, el COMER dice si es lote o casa.',
       ],
     },
-    // lo que va al pie de la tarjeta: qué es cada cosa que nombran las reglas (libro: en todas)
-    libro: 'El libro de bancos es la hoja de Administración donde anota cada depósito de cada cuenta de banco, con su lote y su concepto.',
+    // lo que va al pie de la tarjeta, si hace falta
     nota: {
-      LOTES: LIGA_NEODATA + ' «Flex» y «Living» son planes de pago del lote, no productos.',
-      CASAS: LIGA_NEODATA,
-      'POR CLASIFICAR': LIGA_NEODATA,
+      LOTES: '«Flex» y «Living» son planes de pago del lote, no productos.',
       OOAM: 'OOAM es quien da el servicio de agua: tomas, consumo y factibilidad. Sus pagos están en su propio sistema, no en el COMER.',
       MEMORIAL: 'Memorial lleva sus ventas y sus pagos en su propio sistema.',
     },
