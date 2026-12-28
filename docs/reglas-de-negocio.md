@@ -148,7 +148,7 @@ y la pantalla dice el error.
 | 23-dic-2026 | La cifra principal de pendientes es lo que quedó al cierre del mes, no el estado a hoy. Los trámites van como columna propia. |
 | 25-dic-2026 | Noviembre se arma rebobinando los estados de cuenta de Neodata, no con un estimado. |
 | 28-dic-2026 | Un pago está aplicado solo cuando el COMER lo trae aplicado. El ERP ya no decide el corte de pendientes: se quitó «quizá aplicados a mano». |
-| 28-dic-2026 | En «Cobranza del mes», el % de la fila Total divide los totales del grupo, igual que las tarjetas. El promedio simple del libro de CI queda como nota. |
+| 28-dic-2026 | En «Cobranza del mes», el % de la fila Total divide los totales del grupo, igual que las tarjetas. Es lo que CI presenta en su lámina de enero a mayo (comprobado contra sus PDF de revisión); la celda «PROMEDIO» de su Excel (promedio simple de las empresas) no se presenta y queda solo como nota. |
 
 **Por decidir:**
 
