@@ -16,7 +16,7 @@ var Permisos = (function () {
     'banco.ver': 'Ver «Desde el banco»',
     'banco.admon': 'Ver la cifra de Administración y las diferencias',
     'banco.depositos': 'Ver los depósitos de una cuenta',
-    'tablero.ver': 'Ver Tablero y Por producto',
+    'tablero.ver': 'Ver Tablero',
     'tablero.detalle': 'Ver los movimientos de una celda (lote, folio, contrato)',
     'cortes.ver': 'Ver los cortes y fotos',
     'cortes.foto': 'Congelar un mes (tomar foto)',
@@ -53,14 +53,14 @@ var Permisos = (function () {
 
   /** El módulo del menú y el permiso que lo abre. */
   var VISTAS = {
-    bancos: 'banco.ver', resumen: 'tablero.ver', producto: 'tablero.ver', cortes: 'cortes.ver', carga: 'carga.ver',
+    bancos: 'banco.ver', resumen: 'tablero.ver', cortes: 'cortes.ver', carga: 'carga.ver',
     cobmes: 'cobranza.analisis', terrenos: 'cobranza.cumplimiento', sinid: 'cobranza.sinid', macro: 'macros.erp', macrocomer: 'macros.comer', usuarios: 'usuarios.admin',
   };
   /** Lo que ve el invitado (ver arriba). */
   var INVITADO = ['banco.ver', 'banco.admon', 'banco.depositos'];
   /** Roles que no viven en ROLES: no se crean ni se asignan desde la pantalla. */
   var FIJOS = { admin: true, invitado: true };
-  var ORDEN_VISTAS = ['bancos', 'resumen', 'producto', 'cortes', 'carga', 'cobmes', 'terrenos', 'sinid', 'macro', 'macrocomer', 'usuarios'];
+  var ORDEN_VISTAS = ['bancos', 'resumen', 'cortes', 'carga', 'cobmes', 'terrenos', 'sinid', 'macro', 'macrocomer', 'usuarios'];
 
   var limpio = function (x) { return String(x == null ? '' : x).trim().toLowerCase(); };
   var si = function (x) { return /^(s[ií]|1|true|verdadero|x)$/i.test(String(x == null ? '' : x).trim()); };

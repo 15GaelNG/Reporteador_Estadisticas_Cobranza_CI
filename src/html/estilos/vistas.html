@@ -1,6 +1,5 @@
 <style>
 @layer vistas {
-  #prod-tabla td:first-child { min-width: 220px; }
   .estado-corte { display: flex; align-items: center; gap: var(--esp-2); font-size: var(--texto-xs); color: var(--color-texto-suave); }
 }
 </style>
@@ -32,10 +31,6 @@
 </style>
 <style>
 @layer vistas {
-  @media (max-width: 640px) {
-    #prod-tabla td:first-child, #prod-tabla th:first-child { position: sticky; left: 0; z-index: 1; background: var(--color-superficie); min-width: 170px; }
-    #prod-tabla .fila-bloque td:first-child { background: var(--color-superficie-2); }
-  }
 }
 </style>
 <style>
@@ -55,10 +50,10 @@
 @layer vistas {
   /* Celular: KPIs de dos en dos (el total ocupa el renglón completo) */
   @media (max-width: 640px) {
-    #res-kpis, #prod-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--esp-2); }
-    #res-kpis > .kpi:first-child, #prod-kpis > .kpi:first-child { grid-column: 1 / -1; }
-    #res-kpis .kpi, #prod-kpis .kpi { padding: var(--esp-3); }
-    #res-kpis .kpi-valor, #prod-kpis .kpi-valor { font-size: var(--texto-xl); }
+    #res-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--esp-2); }
+    #res-kpis > .kpi:first-child { grid-column: 1 / -1; }
+    #res-kpis .kpi { padding: var(--esp-3); }
+    #res-kpis .kpi-valor { font-size: var(--texto-xl); }
     .dif-fila { grid-template-columns: 40px minmax(40px, 1fr) 84px 22px; gap: var(--esp-2); }
     .dif-pct { display: none; }
   }
