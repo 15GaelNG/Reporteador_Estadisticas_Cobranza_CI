@@ -261,8 +261,6 @@ const VistaBancos = (function () {
   const sinLoteCol = (d, c) => (c.clave === 'TRAMITES' ? Object.keys(APARTE).reduce((s, q) => s + sinLoteRs(d, q), 0) : sinLoteRs(d, c.sub || c.clave));
   const nPagos = (n) => Formato.numero(n) + (n === 1 ? ' pago' : ' pagos');
   const nombreMes = (mes) => Formato.mes(mes).split(' ')[0];
-  const MES3 = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
-  const dia = (f) => (f ? Number(f.slice(8, 10)) + '-' + MES3[Number(f.slice(5, 7)) - 1] : '');
 
   /** «Todos»: qué pagaron (pesos por tipo de pago), cuántos clientes pagaron (personas y lotes) y qué quedó sin aplicar (pagos),
    * con las mismas columnas de producto. Los trámites van en su columna para que el total cuadre con las tarjetas de arriba. */
@@ -302,7 +300,7 @@ const VistaBancos = (function () {
     $('b-conceptos-titulo').textContent = 'Pagos de clientes por producto';
     $('b-conceptos-sub').innerHTML = 'Qué pagaron, cuántos clientes pagaron y qué quedó sin aplicar, con las mismas columnas. Clic en un producto para ver solo el suyo.' +
       '<span class="b-ejes">' + ejes.map((x) => '<button type="button" class="b-eje" data-ir-bloque="' + x[0] + '"><span>' + esc(x[1]) + '</span><b class="num">' + x[2] + '</b>' + (x[3] ? '<small>' + esc(x[3]) + '</small>' : '') + '</button>').join('') + '</span>';
-    el.innerHTML = TablaCruce.bloques(bls, columnas) + '<div class="b-notas">' + (C ? notasClientes(d, C, claves) : '') + (tp ? notasPend(d, P, tp, est) : '') + '</div>';
+    el.innerHTML = TablaCruce.bloques(bls, columnas) + (tp ? notasPend(d, P, tp, est) : '');
     el.querySelectorAll('[data-tc-producto]').forEach((b) => { b.onclick = () => Estado.cambiar({ producto: b.dataset.tcProducto }); });
     el.querySelectorAll('[data-tc-abrir]').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); const k = b.dataset.tcAbrir, ya = abiertos.has(k); abiertos.clear(); if (!ya) abiertos.add(k); tabla(d, est); UI.iconos(); }; });
     $('b-conceptos-sub').querySelectorAll('[data-ir-bloque]').forEach((b) => { b.onclick = () => { const k = b.dataset.irBloque, t = k === 'pesos' ? el.querySelector('table') : el.querySelector('tbody[data-bloque="' + k + '"]'); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); }; });
@@ -381,48 +379,21 @@ const VistaBancos = (function () {
     return { clave: 'pendientes', titulo: P.cierre ? '¿Qué quedó sin aplicar?' : '¿Qué sigue sin aplicar?', explica: P.cierre ? A.cierre : A.pendientes, unidad: 'pesos y número de pagos · el % es sobre lo que llegó',
       formato: (v) => m(v), sec: nPagos, pct: 'base', base: 'llegaron', noAplica: (c) => (c.parte && c.base !== 'TRAMITES' ? A.porPendiente : ''), filas };
   }
-  function notasClientes(d, C, claves) {
-    const fac = deRsSuma(d, d.D.factibilidad);
-    const sinNom = claves.filter((k) => k !== 'OOAM' && C[k] && C[k].sinNombre).map((k) => (k === 'TRAMITES' ? 'Trámites' : nombreP(k)) + ' ' + Formato.numero(C[k].sinNombre) + (C[k].sinNombre === 1 ? ' lote' : ' lotes') + (cero(C[k].montoSinNombre || 0) ? '' : ', ' + m(C[k].montoSinNombre)));
-    const g = (C.OOAM && C.OOAM.grupos) || {}, cuenta = (k, t) => (g[k] && g[k].clientes ? Formato.numero(g[k].clientes) + ' ' + t : '');
-    const agua = [cuenta('maderas', 'clientes Maderas'), cuenta('adherentes', 'de desarrollos adherentes (cada toma cuenta como un cliente)'), cuenta('sinNombre', 'sin nombre')].filter(Boolean);
-    const sinL = suma(claves.filter((k) => k !== 'POR CLASIFICAR'), (k) => sinLoteCol(d, { clave: k }));
-    return (sinNom.length ? nota('Clientes sin nombre (cada lote cuenta como un cliente): ' + esc(sinNom.join(' · ')) + '.') : '') +
-      (agua.length ? nota('Agua: ' + esc(agua.join(' · ')) + '.' + (cero(fac) ? '' : ' La factibilidad que pagan las desarrolladoras (' + m(fac) + ') no tiene clientes.')) : '') +
-      (cero(sinL) ? '' : nota('Además, ' + m(sinL) + ' llegaron sin lote: no se sabe de quién son, no se cuentan y no entran en el promedio.'));
-  }
+  /** Pie de la tabla de pendientes: de cuándo son los datos de cada sistema, qué tan segura es la propuesta de producto y si hay reubicaciones. */
   function notasPend(d, P, tp, est) {
-    const p = (v) => m(v / 100), mes = nombreMes(d.D.mes), hoy = (P.cortes || []).join(' · ');
-    const corte = P.cierre ? 'Pendientes: corte de ' + mes + '. Un pago está aplicado solo si el COMER lo trae aplicado a más tardar el último día de ' + mes + ' (Memorial, en su propio sistema; el agua no tiene dato); que esté en el ERP no basta.' + (hoy ? ' «Hoy» es la fecha de corte de cada sistema: ' + hoy + '.' : '')
-      : hoy ? 'Pendientes: estado a la fecha de corte de cada sistema: ' + hoy + '.' : 'Pendientes: ya aplicados según el reporte de depósitos de Neodata del día en que se armaron las propuestas.';
-    const conf = ['alta', 'media', 'baja'].map((q) => q + ' ' + p(tp.conf[q])).join(' · ');
+    const p = (v) => m(v / 100);
+    // «Neodata (23-dic)» es el COMER: de ahí sale si un pago de Lotes o Casas ya está aplicado
+    const sistemas = (P.cortes || []).map((t) => { const x = String(t).match(/^(.*?)\s*\((.*)\)\s*$/) || [null, String(t), '']; return { n: x[1] === 'Neodata' ? 'COMER' : x[1], f: x[2] }; });
+    const chip = (x) => { const sin = /no hay datos/i.test(x.f); return '<span class="b-chip' + (sin ? ' b-chip--sin' : '') + '"><b>' + esc(x.n) + '</b>' + esc(sin ? 'sin datos de aplicación' : x.f) + '</span>'; };
+    const datos = sistemas.length ? sistemas.map(chip).join('') : '<span class="b-chip"><b>Depósitos de Neodata</b>del día de las propuestas</span>';
+    const conf = ['alta', 'media', 'baja'].filter((q) => tp.conf[q] > 0), nom = (q) => q[0].toUpperCase() + q.slice(1);
+    const barra = '<span class="b-conf-barra" aria-hidden="true">' + conf.map((q) => '<span class="b-conf--' + q + '" style="flex-grow:' + Math.max(1, Math.round(tp.conf[q] * 1000 / conf.reduce((s, k) => s + tp.conf[k], 0))) + '"></span>').join('') + '</span>' +
+      '<span class="b-conf-leyenda">' + conf.map((q) => '<span class="b-conf-item"><span class="b-conf-punto b-conf--' + q + '"></span>' + nom(q) + ' <b class="num">' + p(tp.conf[q]) + '</b></span>').join('') + '</span>';
+    const fila = (ico, etq, dato) => '<div class="b-pie-fila"><span class="b-pie-etq"><i data-lucide="' + ico + '" class="ico"></i>' + etq + '</span><span class="b-pie-dato">' + dato + '</span></div>';
     const puedeVer = !est || !est.inicio || !est.inicio.vistas || est.inicio.vistas.includes('sinid');
-    const X = P.extra, grupo = d.rs && d.rs !== 'TODAS' ? ' (en todo el grupo)' : '';
-    const extra = X && X.n ? 'Incluye ' + X.n + ' depósitos (' + m(X.monto) + grupo + ') que la Macro dio por aplicados porque su folio ya estaba en el COMER: al cierre seguían en «por identificar» (cuenta 2150 del ERP) y el COMER los trae aplicados después.' +
-      (X.usd && X.usd[0] ? ' Aparte, ' + X.usd[0] + ' depósitos en cuentas de dólares (' + m(X.usd[1]) + ') también seguían al cierre; no se suman, como en la Macro.' : '') : '';
-    return nota(esc(corte)) + (extra ? nota(esc(extra)) : '') + notaPorIdentificar(d, P) + nota('Qué tan segura es la propuesta de producto: ' + conf + '.') +
-      (tp.reub ? nota('Incluye ' + p(tp.reub) + ' de reubicaciones (dinero que pasa de un lote a otro), por confirmar con Administración.') : '') +
-      (puedeVer ? '<p><button class="boton boton--secundario" data-pend-ver><i data-lucide="search" class="ico"></i>Ver cada pago en «Sin identificar»</button></p>' : '');
-  }
-  /** Lo que Contabilidad registró «por identificar» (pólizas I, 2150): va aparte, no se suma a los pendientes. Solo en «Todos». */
-  function notaPorIdentificar(d, P) {
-    const I = P.porIdentificar;
-    if (!I || d.producto !== 'TODOS') return '';
-    const c = (v) => Math.round((Number(v) || 0) * 100), t = {};
-    Object.entries(I.porRs || {}).forEach(([r, ss]) => {
-      if (d.rs !== 'TODAS' && r !== d.rs) return;
-      Object.entries(ss).forEach(([k, g]) => {
-        const x = (t[k] = t[k] || { sigue: 0, lote: 0, ic: 0, sinDato: 0, noCaso: 0 });
-        x.sigue += c(g.sigue[1]); Object.keys(g.libro || {}).forEach((q) => { x[q] += c(g.libro[q][1]); });
-      });
-    });
-    const p = (v) => m(v / 100), G0 = t['2150-0001'];
-    if (!G0 || !G0.sigue) return '';
-    const mes = nombreMes(d.D.mes), partes = [['ya tienen lote o concepto', G0.lote], ['ya tienen una póliza IC de después del cierre', G0.ic], ['siguen sin dato', G0.sinDato], ['no se encontraron en los libros', G0.noCaso]].filter((x) => x[1]);
-    const otros = [['el agua', '2150-0002'], ['la cobertura de seguros', '2150-0003'], ['casas', '2150-0004']].filter(([, k]) => t[k] && t[k].sigue).map(([n, k]) => n + ' (' + p(t[k].sigue) + ')');
-    return nota(esc('Aparte (no se suma arriba): al cierre de ' + mes + ' quedaban ' + p(G0.sigue) + ' en depósitos que Contabilidad registró «por identificar» (pólizas I, cuenta 2150-0001): entraron al banco y no se sabía de quién eran.' +
-      (I.libros && partes.length ? ' En los libros de Administración (copia del ' + dia(I.libros) + '): ' + partes.map((x) => p(x[1]) + ' ' + x[0]).join(', ') + '.' : '') +
-      (otros.length ? ' También entran así ' + (otros.length > 1 ? otros.slice(0, -1).join(', ') + ' y ' + otros[otros.length - 1] : otros[0]) + ', pero esos ya traen lote o folio: no son dinero sin dueño.' : '')));
+    return '<div class="b-pie">' + fila('calendar-clock', 'Datos al', datos) + (conf.length ? fila('gauge', 'Confianza del producto propuesto', barra) : '') +
+      (tp.reub ? '<div class="b-pie-aviso"><i data-lucide="arrow-left-right" class="ico"></i><span>Incluye <b class="num">' + p(tp.reub) + '</b> de reubicaciones (dinero que pasa de un lote a otro), por confirmar con Administración.</span></div>' : '') +
+      (puedeVer ? '<div class="b-pie-accion"><button class="boton boton--secundario" data-pend-ver><i data-lucide="search" class="ico"></i>Ver cada pago en «Sin identificar»</button></div>' : '') + '</div>';
   }
   const enlazarPend = (el) => el.querySelectorAll('[data-pend-ver]').forEach((b) => { b.onclick = () => Estado.cambiar({ vista: 'sinid' }); });
 
@@ -435,7 +406,7 @@ const VistaBancos = (function () {
     $('b-pendientes-sub').innerHTML = Ayuda.html('Entraron al banco en el mes sin cliente', P.cierre ? A.cierreLlegaron : A.pendientes) + '. Por empresa.';
     if (!t.size) { $('b-pendientes').innerHTML = nota('No hay pagos pendientes de aplicar de ' + esc(nombreP(d.producto)) + '.'); return; }
     const columnas = [...t.keys()].sort().map((rs) => ({ clave: rs, nombre: rs }));
-    $('b-pendientes').innerHTML = TablaCruce.bloques([bloquePendientes(d, P, t)], columnas, { producto: d.producto }) + '<div class="b-notas">' + notasPend(d, P, totalPend(t), est) + '</div>';
+    $('b-pendientes').innerHTML = TablaCruce.bloques([bloquePendientes(d, P, t)], columnas, { producto: d.producto }) + notasPend(d, P, totalPend(t), est);
     enlazarPend($('b-pendientes'));
   }
 
