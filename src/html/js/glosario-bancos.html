@@ -164,7 +164,61 @@ const GlosarioBancos = (function () {
     cierreDespues: 'De lo que quedó al cierre, lo que el COMER (o Memorial) aplicó después del mes, a su fecha de corte.',
     cierreSiguen: 'De lo que quedó al cierre, lo que a la fecha de corte del COMER (o de Memorial) todavía no se aplica.',
   };
+  // Cómo se decide el producto (src/core/Bancos.js: productoDe, partir y casaOLote), en el orden en que el sistema lo revisa.
+  // Sin cifras: las del mes las pone la vista. Cada paso ≤ 170 letras.
+  const PRODUCTO = {
+    cuando: 'Cada depósito se revisa con estas reglas, en orden. Si dos chocan, manda la de más arriba.',
+    nunca: 'El producto no se reparte ni se adivina: si nada lo dice, queda por clasificar.',
+    pasos: {
+      LOTES: [
+        'Se ligó a su pago en Neodata (póliza del libro → póliza del ERP → folio del COMER) y Neodata no dice casa, Memorial, agua ni GPH.',
+        'No se ligó, pero ese lote solo tiene pagos de lote en Neodata este mes, aunque Administración lo anotara como casa.',
+        'Administración lo anotó como ingresos de lotes, excedente, moratorios, pagos de jurídico, Flex o Living (Flex y Living son una forma de pagar el lote).',
+        'La letra del condominio en el lote es H o C.',
+      ],
+      CASAS: [
+        'Se ligó a su pago en Neodata y Neodata dice casa: el contrato, el proyecto, el documento o el plan dicen «casa», o el pago es de MPS.',
+        'No se ligó, pero ese lote solo tiene pagos de casa en Neodata este mes, aunque Administración lo anotara como lote.',
+        'Administración escribió «casa» en el concepto.',
+        'La empresa es MPS, que vende casas, y ni el concepto ni la letra del lote dicen otro producto.',
+      ],
+      MANTENIMIENTO: [
+        'Todo lo que entra a las cuentas de GPH: es la empresa que cobra el mantenimiento. No hace falta el libro.',
+        'En otras empresas, solo si la letra del condominio en el lote es M y el concepto no dice otro producto.',
+        'Neodata no cambia el producto: del COMER de GPH sale solo el tipo de pago.',
+      ],
+      OOAM: [
+        'Administración lo anotó con un concepto de agua: toma, consumo, factibilidad, medidor, reconexión, pipa, contrato, cambio de titular y otros.',
+        'Cesión, gastos administrativos o moratorios anotados en el libro de una cuenta de agua. En otra cuenta serían trámite o lote.',
+        'La letra del condominio en el lote es O.',
+        'No tiene concepto y el libro de la cuenta es de agua.',
+        'Neodata no lo cambia: lo que Administración anotó como agua se queda como agua.',
+      ],
+      MEMORIAL: [
+        'Administración lo anotó como Memorial.',
+        'El lote es de Memorial.',
+        'No tiene concepto y el libro de la cuenta es de Memorial.',
+        'Neodata no lo cambia.',
+      ],
+      SEGUROS: [
+        'Administración lo anotó como Protección Maderas o seguros.',
+        'La letra del condominio en el lote es S.',
+        'No tiene concepto y el libro de la cuenta es de seguros.',
+        'Neodata no lo cambia.',
+      ],
+      'POR CLASIFICAR': [
+        'Ninguna regla aplicó: el concepto está vacío o no está en el catálogo, el lote no dice el producto y la cuenta no es de un solo producto.',
+        'O Administración anotó que no sabe de qué es: no identificado, STP del mes anterior, pago de otra empresa del grupo o depósito por aclarar.',
+        'Y no se ligó a un pago de Neodata: si se liga, Neodata le pone el producto.',
+      ],
+    },
+    // cómo se supo, para el desglose del mes (la «via» de cada parte)
+    via: {
+      comer: 'Su pago en Neodata', 'comer-lote': 'Su lote en Neodata', concepto: 'Concepto de Admon', lote: 'El lote',
+      empresa: 'La empresa', cuenta: 'Libro de la cuenta', banco: 'Devolución', sin: 'Ninguna regla',
+    },
+  };
   const concepto = (c, producto) => { const x = CONCEPTOS[String(c).trim()] || CONCEPTOS[c]; return x ? x[producto] || x['*'] : null; };
-  return { concepto, MOTIVOS, VIA, RESPALDO, PARTES, TIPOS, NOMBRE_TIPO, EJES, TARJETAS, CONCEPTOS, ESQUEMAS, UPGRADE };
+  return { concepto, PRODUCTO, MOTIVOS, VIA, RESPALDO, PARTES, TIPOS, NOMBRE_TIPO, EJES, TARJETAS, CONCEPTOS, ESQUEMAS, UPGRADE };
 })();
 </script>

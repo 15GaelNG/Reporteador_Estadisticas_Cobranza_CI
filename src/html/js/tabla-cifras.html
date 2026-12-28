@@ -3,6 +3,8 @@
  * Ayuda: un nombre con su explicación breve. Se ve igual que el texto, con un subrayado punteado tenue.
  *   Ayuda.html(nombre, texto, origen?) → HTML; sin texto devuelve solo el nombre. origen: nombres originales, para buscarlos en el libro.
  * Abre al pasar el mouse, con un toque o con Enter; cierra al salir, con Esc o con clic afuera.
+ *   Ayuda.tarjeta(html) → { attrs, html }: explicación larga para algo que ya es botón (pestaña, encabezado que filtra). attrs va en el
+ *   botón y html junto a él. Abre con el mouse o con el foco del teclado; el clic sigue siendo del botón.
  */
 const Ayuda = (function () {
   const { esc } = Formato;
@@ -13,6 +15,10 @@ const Ayuda = (function () {
     const p = 'ayuda-' + (++id);
     return '<button type="button" class="t-ayuda" popovertarget="' + p + '" aria-describedby="' + p + '">' + esc(nombre) + '</button>' +
       '<span class="t-pop t-pop-ayuda" id="' + p + '" popover><b>' + esc(nombre) + '</b><span>' + esc(texto) + '</span>' + (origen ? '<small>En el libro: ' + esc(origen) + '</small>' : '') + '</span>';
+  }
+  function tarjeta(contenido) {
+    const p = 'ayuda-' + (++id);
+    return { attrs: ' data-tarjeta="' + p + '" aria-describedby="' + p + '"', html: '<span class="t-pop t-pop-ayuda t-pop-tarjeta" id="' + p + '" popover="manual" role="tooltip">' + contenido + '</span>' };
   }
   const pop = (b) => document.getElementById(b.getAttribute('popovertarget'));
   const abierto = (p) => p && p.matches(':popover-open');
@@ -36,7 +42,22 @@ const Ayuda = (function () {
     clearTimeout(reloj);
     if (porMouse && pop(b) === porMouse && abierto(porMouse)) { e.preventDefault(); porMouse = null; }
   });
-  return { html };
+  // tarjetas: abren tras la misma espera; moverse entre partes del mismo botón no las cierra
+  let tReloj = null, tAbierta = null;
+  const deTarjeta = (e) => (e.target.closest ? e.target.closest('[data-tarjeta]') : null);
+  const tarjetaDe = (b) => document.getElementById(b.dataset.tarjeta);
+  const cerrarTarjeta = () => { clearTimeout(tReloj); if (abierto(tAbierta)) tAbierta.hidePopover(); tAbierta = null; };
+  const abrirTarjeta = (b, espera) => {
+    clearTimeout(tReloj);
+    tReloj = setTimeout(() => { const p = b.isConnected && tarjetaDe(b); if (!p) return; if (tAbierta !== p) cerrarTarjeta(); if (!abierto(p)) p.showPopover(); tAbierta = p; }, espera);
+  };
+  document.addEventListener('pointerover', (e) => { const b = deTarjeta(e); if (b && e.pointerType === 'mouse' && !(e.relatedTarget && b.contains(e.relatedTarget))) abrirTarjeta(b, ESPERA); });
+  document.addEventListener('pointerout', (e) => { const b = deTarjeta(e); if (b && e.pointerType === 'mouse' && !(e.relatedTarget && b.contains(e.relatedTarget))) cerrarTarjeta(); });
+  document.addEventListener('focusin', (e) => { const b = deTarjeta(e); if (b && b.matches(':focus-visible')) abrirTarjeta(b, 0); });
+  document.addEventListener('focusout', (e) => { if (deTarjeta(e)) cerrarTarjeta(); });
+  document.addEventListener('pointerdown', (e) => { if (deTarjeta(e)) cerrarTarjeta(); }, true);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && abierto(tAbierta)) cerrarTarjeta(); });
+  return { html, tarjeta };
 })();
 
 /**
@@ -101,7 +122,7 @@ const TablaCifras = (function () {
   document.addEventListener('toggle', (e) => {
     const p = e.target;
     if (!p.classList || !p.classList.contains('t-pop') || e.newState !== 'open') return;
-    const b = document.querySelector('[popovertarget="' + p.id + '"]');
+    const b = document.querySelector('[popovertarget="' + p.id + '"], [data-tarjeta="' + p.id + '"]');
     if (!b) return;
     const r = b.getBoundingClientRect(), w = p.offsetWidth, h = p.offsetHeight;
     p.style.left = Math.max(8, Math.min(r.left, innerWidth - w - 8)) + 'px';
@@ -118,6 +139,7 @@ const TablaCifras = (function () {
  *     filas: [{ clave, nombre, tono?, explica?, valores: { [columna]: número } }]
  *     columnas: [{ clave, nombre, producto?, attrs?, ayuda?, abrir?, parte?, base? }]
  *       attrs: el encabezado es botón · ayuda: texto al pasar el mouse · explica, origen: ver Ayuda (no junto con attrs)
+ *       tarjeta: HTML de una explicación larga para el encabezado que es botón (ver Ayuda.tarjeta)
  *       abrir: { attrs, abierta, titulo? } → botón (+)/(−) junto al nombre (la vista decide qué columnas agrega al abrir)
  *       parte: columna que DESGLOSA a otra (no cuenta en el total de la fila); base: clave de esa columna (su % es sobre ella)
  *     o: { titulo, explica?, formato: Formato.moneda, total: 'Total', producto? (todas las columnas con el color de ese producto),
@@ -141,8 +163,9 @@ const TablaCruce = (function () {
   const th = (c) => {
     const dentro = (c.producto && !c.parte ? '<span class="punto"></span>' : '') + (c.attrs ? esc(c.nombre) : Ayuda.html(c.nombre, c.explica, c.origen));
     const abrir = c.abrir ? '<button class="tx-abrir" ' + c.abrir.attrs + ' aria-expanded="' + !!c.abrir.abierta + '" title="' + (c.abrir.abierta ? 'Cerrar' : esc(c.abrir.titulo || 'Ver capital, interés y moratorio')) + '">' + (c.abrir.abierta ? '−' : '+') + '</button>' : '';
+    const t = c.tarjeta && c.attrs ? Ayuda.tarjeta(c.tarjeta) : null;
     return '<th class="' + cls(c) + ' tx-col"' + (c.producto ? ' data-producto="' + esc(c.producto) + '"' : '') + (c.ayuda ? ' title="' + esc(c.ayuda) + '"' : '') + '>' + abrir +
-      (c.attrs ? '<button class="tx-col-boton" ' + c.attrs + '>' + dentro + '</button>' : dentro) + '</th>';
+      (c.attrs ? '<button class="tx-col-boton" ' + c.attrs + (t ? t.attrs : '') + '>' + dentro + '</button>' + (t ? t.html : '') : dentro) + '</th>';
   };
   function html(filas, columnas, o) {
     o = Object.assign({ titulo: '', formato: Formato.moneda, total: 'Total' }, o || {});
