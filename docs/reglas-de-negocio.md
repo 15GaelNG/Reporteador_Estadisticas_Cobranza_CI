@@ -41,8 +41,14 @@ que aplica:
 6. El libro de la cuenta es de agua, seguros, Memorial o predial → ese producto.
 7. Si nada aplica → **Por clasificar**, con su motivo.
 
-Después, si el pago está en el COMER, el COMER corrige si es casa o lote. Predial, gastos admon y deslinde no son de ningún producto:
-van aparte como trámites.
+Después, el COMER corrige si es casa o lote (solo cuando Administración dijo lote, casa o nada; no cambia agua, seguros ni Memorial):
+
+- Si el renglón se liga a su pago del COMER (póliza IC del libro → póliza del ERP → folios), manda el COMER: es casa si el contrato,
+  el proyecto, el documento o el plan dicen «casa», o si es de MPS; si no, lote. Si el COMER pone producto a algo sin producto, también vale.
+- Si no se liga, pero ese lote solo tiene pagos de casa (o solo de lote) en el COMER de esa empresa en el mes, eso manda.
+
+Predial, gastos admon y deslinde no son de ningún producto: van aparte como trámites. Flex y Living son una forma de pagar el lote, no un
+producto. En la pantalla, al pasar el mouse por un producto se ven estas reglas y qué parte del dinero del mes salió de cada una.
 
 **Lo que llegó sin aplicar (pendientes):** como no hay COMER, el producto es una **propuesta**. Se cruzan el libro de Administración,
 los depósitos de Neodata, la póliza del ERP, la referencia bancaria y el CRM Casas. Memorial se busca por folio en su sistema y el agua
