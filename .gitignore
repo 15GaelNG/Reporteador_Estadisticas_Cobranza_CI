@@ -43,3 +43,4 @@ src/servidor/Entorno.js
 .clasp.prod.json
 # Lógica del reporte de cobranza de CI: lleva cifras reales de cartera
 docs/logica-reporte-cobranza.md
+docs/metodologia-ingresos-parte-2.md
