@@ -15,6 +15,26 @@ Detalle de cada pieza: `motor-bancos.md` (monto y producto), `reglas-producto-er
 5. **Las fórmulas de Control Interno se copian tal cual**, aunque se vea una mejora; la mejora va como nota.
 6. **Los libros de Administración son de solo lectura.**
 
+## 0.1 Fuentes: qué guarda cada una
+
+«Neodata» a secas no dice nada: el ERP y el COMER salen los dos de Neodata y guardan cosas distintas. Cada texto del reporte nombra
+el reporte exacto.
+
+| Fuente | Qué guarda | Qué NO guarda | Para qué se usa |
+|---|---|---|---|
+| **Estado de cuenta del banco** | Cada movimiento de la cuenta: fecha, monto, descripción y referencia del banco. | Producto, cliente ni tipo de pago. | Cuánto entró (§1). |
+| **Libro de bancos de Administración** (Drive, una hoja por cuenta y una pestaña por mes) | Cada depósito con FECHA, DESCRIPCION, INGRESOS, el LOTE y el CONCEPTO que le pone Administración, y la POLIZA IC con que Contabilidad lo registró. Los libros de agua traen además RECIBO OOAM, POLIZA DC y DESCRIPCION POLIZA (CONTA). | El tipo de pago (salvo «TOMA - ENGANCHE»). | Producto (§2) y el puente al ERP. |
+| **ERP** (Neodata, contabilidad) | Las pólizas: cuenta contable, TipoPoliza (I, IC, DC, D, IA…), NumPoliza, Fecha, DescripcionPoliza, Cargo y Abono. La hoja «Resultado» de la macro de CI agrega el Folio de cada renglón. | El contrato como dato aparte (solo en el texto), el documento pagado, el tipo de pago y el periodo. | Llegar del libro al COMER (póliza IC → folios) y saber qué está registrado sin aplicar (§6). |
+| **COMER** (Neodata, comercial; un archivo por empresa) | Los pagos aplicados a cada contrato: Folio, Contrato, Proyecto, Vivienda, el documento pagado (DescripcionDocumento, FechaDocumento = vencimiento), DescripcionPlanPago, capital, interés, moratorio e IVA, FechaDeposito y FechaAplicacion. La hoja «Resultado» agrega Obs CI 1 y Obs CI 2, que llena la macro de CI. | Agua, Memorial y seguros: de septiembre a noviembre de 2026 solo trajo pagos de lote y de casa. | Tipo de pago (§3), capital e interés, lote o casa (§2), si está aplicado (§4). |
+| **COMER de GPH** | El mismo reporte, de la empresa de mantenimiento. | — | Tipo de pago de Mantenimiento. |
+| **Estados de cuenta de Neodata** (descarga) | Los documentos de cada contrato y sus abonos. | — | Rebobinar la cartera al cierre (§7). |
+| **Depósitos de Neodata** (descarga) | Cada depósito con su folio, empresa y fecha de aplicación. | — | Si un pendiente ya se aplicó, cuando no hay archivo de aplicados (§6). |
+| **Inventario de Neodata** (descarga) | Contratos con su titular. | — | Contar clientes (§5). |
+| **CRM** (Maderas y Casas) | Lotes con su dueño, y los procesos de Upgrade. | Pagos. | Clientes (§5) y esquema Upgrade (§3). |
+| **Sistema de OOAM** | Clientes y tomas de agua; el estado de cuenta de cada toma (cuotas con vencimiento y qué cuota cubrió cada abono). | El consumo (falta el permiso «Cli-historial»). | Clientes del agua (§5). |
+| **Sistema de Memorial** | Ventas, estados de cuenta y aplicación de pagos de Memorial. | — | Clientes y aplicado de Memorial (§4, §5). |
+
+
 ## 1. Cuánto entró (monto)
 
 Por cuenta bancaria, en este orden; la pantalla dice de cuál salió cada cuenta:
