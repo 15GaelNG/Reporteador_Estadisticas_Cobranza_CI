@@ -20,7 +20,7 @@ Una vista nueva, **«Cobranza del mes»**, que contesta «¿los clientes pagaron
 | Resumen | 5, 6, 7, 8, 9 | Lo esperado contra lo cobrado, por empresa; de qué se compone lo cobrado (tipo de pago × capital, interés, moratorio); línea puente con el banco |
 | Cartera vencida | 3, 4 | Empresa × CASA / JURÍDICO / VENTA; «solo pagaron enganche» como tabla |
 | Día de corte | 11 | Día 1..31 × empresa (la única con barras en la celda: la forma es el mensaje) |
-| Jurídico | 1, 2, 12 | Propuestos → enviados → en Jurídico hoy; semanas × plaza; por enviar por proyecto |
+| ~~Jurídico~~ | 1, 2, 12 | Quitada de la pantalla el 28-dic-2026 (pedido del usuario): no hay archivo de entregas a Jurídico. Diseño: propuestos → enviados → en Jurídico hoy; semanas × plaza; por enviar por proyecto |
 | Año | 13 | Mes × indicadores, cada mes marcado Real / Reconstruido por CI / ≈ Estimado / Publicado por CI |
 
 La lámina 10 («Recuperado con gestión») sale hasta que haya un archivo de gestiones confiable. Entonces vuelve como columna del Resumen.

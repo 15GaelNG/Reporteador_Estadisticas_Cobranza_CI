@@ -14,7 +14,6 @@ const VistaCobMes = (function () {
     { clave: 'ideal', nombre: 'Cobranza ideal', icono: 'target' },
     { clave: 'vencida', nombre: 'Cartera vencida', icono: 'alarm-clock' },
     { clave: 'dia', nombre: 'Día de corte', icono: 'calendar-days' },
-    { clave: 'juridico', nombre: 'Jurídico', icono: 'gavel' },
     { clave: 'anio', nombre: 'Año', icono: 'calendar-range' },
   ];
   const TIPOS = [
@@ -44,6 +43,7 @@ const VistaCobMes = (function () {
   };
 
   const v = { datos: null, mes: localStorage.getItem('cm-mes'), empresa: localStorage.getItem('cm-empresa') || '', pestana: localStorage.getItem('cm-pestana') || 'resumen' };
+  if (!PESTANAS.some((p) => p.clave === v.pestana)) v.pestana = 'resumen';   // una pestaña que ya no existe (p. ej. «Jurídico», quitada el 28-dic)
 
   // ---------- piezas ----------
   const panel = (titulo, sub, cuerpo, clase) => '<article class="t-panel' + (clase ? ' ' + clase : '') + '"><header class="t-panel-cabeza"><h2 class="t-panel-titulo">' + titulo + '</h2>' + (sub ? '<p class="t-panel-sub">' + sub + '</p>' : '') + '</header>' + cuerpo + '</article>';
@@ -229,8 +229,6 @@ const VistaCobMes = (function () {
       '<th class="num cm-pct">Diferencia</th><th class="num cm-pct">Error del rebobinado (foto real más cercana)</th></tr></thead><tbody>' + L.map(fila).join('') + '</tbody></table></div>';
   }
 
-  const pendiente = (titulo, texto) => panel(titulo, '', '<p class="cm-vacio"><i data-lucide="hourglass" class="ico"></i>' + esc(texto) + '</p>');
-
   // ---------- pintado ----------
   function cabeza() {
     const m = delMes();
@@ -249,10 +247,9 @@ const VistaCobMes = (function () {
       ideal: () => ideal(m),
       vencida: () => vencida(m),
       dia: () => dia(m),
-      juridico: () => pendiente('Jurídico', 'Falta el archivo de entregas a Jurídico (semanal). Con él van: entregas por semana, propuestos contra enviados, por plaza y proyecto, y lotes con 3 o más meses sin enviar.'),
       anio: () => anio(),
     }[v.pestana] || (() => resumen(m));
-    $('cm-panel').innerHTML = (v.pestana === 'anio' || v.pestana === 'juridico' ? '' : aviso(m)) + cuerpo();
+    $('cm-panel').innerHTML = (v.pestana === 'anio' ? '' : aviso(m)) + cuerpo();
     UI.iconos();
   }
   function fuentes() {
