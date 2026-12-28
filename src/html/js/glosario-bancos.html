@@ -165,57 +165,67 @@ const GlosarioBancos = (function () {
     cierreSiguen: 'De lo que quedó al cierre, lo que a la fecha de corte del COMER (o de Memorial) todavía no se aplica.',
   };
   // Cómo se decide el producto (src/core/Bancos.js: productoDe, partir y casaOLote), en el orden en que el sistema lo revisa.
-  // Sin cifras: las del mes las pone la vista. Cada paso ≤ 170 letras.
+  // Para alguien sin contexto: cada término se explica la primera vez; lo que Administración escribe va entre «». Sin cifras.
+  const LIGA_NEODATA = "Neodata es el sistema donde se registran los pagos de los clientes. El depósito se busca así: la póliza que Administración anotó en su libro de bancos (columna «POLIZA IC») → esa misma póliza en el ERP de Contabilidad, por el mismo monto → sus folios → los pagos aplicados en Neodata (el reporte COMER).";
   const PRODUCTO = {
-    cuando: 'Cada depósito se revisa con estas reglas, en orden. Si dos chocan, manda la de más arriba.',
-    nunca: 'El producto no se reparte ni se adivina: si nada lo dice, queda por clasificar.',
+    cuando: 'Cada depósito que llegó al banco se revisa con estas reglas, en este orden. Si dos reglas dan productos distintos, gana la de más arriba.',
+    nunca: 'Si ninguna regla dice el producto, el depósito queda en «Por clasificar»: no se reparte ni se adivina.',
     pasos: {
       LOTES: [
-        'Se ligó a su pago en Neodata (póliza del libro → póliza del ERP → folio del COMER) y Neodata no dice casa, Memorial, agua ni GPH.',
-        'No se ligó, pero ese lote solo tiene pagos de lote en Neodata este mes, aunque Administración lo anotara como casa.',
-        'Administración lo anotó como ingresos de lotes, excedente, moratorios, pagos de jurídico, Flex o Living (Flex y Living son una forma de pagar el lote).',
-        'La letra del condominio en el lote es H o C.',
+        'Se encontró su pago en Neodata y Neodata no dice que sea casa, Memorial, agua ni mantenimiento.',
+        'No se encontró su pago, pero ese lote solo tiene pagos de lote en Neodata en el mes, aunque Administración lo anotara como casa.',
+        'Administración lo anotó en su libro de bancos con un concepto de lote: «Ingresos lotes», «Excedente», «Moratorios», «Pagos jurídico», «Flex» o «Living».',
+        'La clave del lote (desarrollo-condominio-número, p. ej. AAAQRO-BBBH-15) tiene H o C como última letra del condominio.',
       ],
       CASAS: [
-        'Se ligó a su pago en Neodata y Neodata dice casa: el contrato, el proyecto, el documento o el plan dicen «casa», o el pago es de MPS.',
-        'No se ligó, pero ese lote solo tiene pagos de casa en Neodata este mes, aunque Administración lo anotara como lote.',
-        'Administración escribió «casa» en el concepto.',
-        'La empresa es MPS, que vende casas, y ni el concepto ni la letra del lote dicen otro producto.',
+        'Se encontró su pago en Neodata y Neodata dice que es casa: su contrato, proyecto, documento o plan de pagos dice «casa», o es un pago de MPS.',
+        'No se encontró su pago, pero ese lote solo tiene pagos de casa en Neodata en el mes, aunque Administración lo anotara como lote.',
+        'Administración escribió «casa» o «casas» en el concepto de su libro de bancos.',
+        'Entró a una cuenta de MPS, la empresa del grupo que vende casas, y ni el concepto ni la clave del lote dicen otro producto.',
       ],
       MANTENIMIENTO: [
-        'Todo lo que entra a las cuentas de GPH: es la empresa que cobra el mantenimiento. No hace falta el libro.',
-        'En otras empresas, solo si la letra del condominio en el lote es M y el concepto no dice otro producto.',
-        'Neodata no cambia el producto: del COMER de GPH sale solo el tipo de pago.',
+        'Todo lo que entra a las cuentas de banco de GPH, la empresa del grupo que cobra el mantenimiento de los fraccionamientos. Basta con la empresa: no se usa el libro de bancos.',
+        'En cuentas de otras empresas, solo si la clave del lote (desarrollo-condominio-número) tiene M como última letra del condominio y el concepto del libro de bancos no dice otro producto.',
+        'Nada más lo cambia. Del reporte de pagos aplicados de GPH (su COMER) sale solo el tipo de pago, no el producto.',
       ],
       OOAM: [
-        'Administración lo anotó con un concepto de agua: toma, consumo, factibilidad, medidor, reconexión, pipa, contrato, cambio de titular y otros.',
-        'Cesión, gastos administrativos o moratorios anotados en el libro de una cuenta de agua. En otra cuenta serían trámite o lote.',
-        'La letra del condominio en el lote es O.',
-        'No tiene concepto y el libro de la cuenta es de agua.',
+        'Administración lo anotó en su libro de bancos con un concepto de agua: «Toma», «Consumo», «Factibilidad», «Medidor», «Reconexión», «Pipa», «Contrato», «Ingresos OOAM», entre otros.',
+        '«Cesión de derecho», «Gastos administrativos» o «Moratorios» anotados en el libro de una cuenta de agua. En el libro de otra cuenta serían trámite o lote.',
+        'La clave del lote (desarrollo-condominio-número) tiene O como última letra del condominio.',
+        'El concepto está vacío o es uno que el reporte todavía no conoce, y la cuenta de banco es de agua (su libro de bancos es el de OOAM).',
         'Neodata no lo cambia: lo que Administración anotó como agua se queda como agua.',
       ],
       MEMORIAL: [
-        'Administración lo anotó como Memorial.',
-        'El lote es de Memorial.',
-        'No tiene concepto y el libro de la cuenta es de Memorial.',
+        'Administración escribió «Memorial» en el concepto de su libro de bancos.',
+        'La clave del lote trae MMCQRO, la clave del desarrollo de Memorial, o la palabra MEMORIAL.',
+        'El concepto está vacío o es uno que el reporte todavía no conoce, y la cuenta de banco es de Memorial (su libro de bancos es el de Memorial).',
         'Neodata no lo cambia.',
       ],
       SEGUROS: [
-        'Administración lo anotó como Protección Maderas o seguros.',
-        'La letra del condominio en el lote es S.',
-        'No tiene concepto y el libro de la cuenta es de seguros.',
+        'Administración escribió «Protección Maderas» o «Seguros» en el concepto de su libro de bancos.',
+        'La clave del lote (desarrollo-condominio-número) tiene S como última letra del condominio.',
+        'El concepto está vacío o es uno que el reporte todavía no conoce, y la cuenta de banco es de seguros (su libro de bancos es el de seguros).',
         'Neodata no lo cambia.',
       ],
       'POR CLASIFICAR': [
-        'Ninguna regla aplicó: el concepto está vacío o no está en el catálogo, el lote no dice el producto y la cuenta no es de un solo producto.',
-        'O Administración anotó que no sabe de qué es: no identificado, STP del mes anterior, pago de otra empresa del grupo o depósito por aclarar.',
-        'Y no se ligó a un pago de Neodata: si se liga, Neodata le pone el producto.',
+        'Ninguna regla de los otros productos aplicó: el concepto del libro de bancos está vacío o es uno que el reporte todavía no conoce, la clave del lote no dice el producto y la cuenta de banco no es de un producto en particular (como las de agua o seguros).',
+        'O Administración anotó en su libro de bancos que no sabe de quién es: «No identificado», un «STP» (transferencia) que se registró el mes anterior, un pago de otra empresa del grupo o un depósito equivocado por aclarar.',
+        'Y tampoco se encontró su pago en Neodata: si se encuentra, Neodata le pone el producto.',
       ],
     },
-    // cómo se supo, para el desglose del mes (la «via» de cada parte)
+    // lo que va al pie de la tarjeta: qué es cada cosa que nombran las reglas (libro: en todas)
+    libro: 'El libro de bancos es la hoja de Administración donde anota cada depósito de cada cuenta de banco, con su lote y su concepto.',
+    nota: {
+      LOTES: LIGA_NEODATA + ' «Flex» y «Living» son planes de pago del lote, no productos.',
+      CASAS: LIGA_NEODATA,
+      'POR CLASIFICAR': LIGA_NEODATA,
+      OOAM: 'OOAM es quien da el servicio de agua: tomas, consumo y factibilidad. Su sistema no está ligado a Neodata.',
+      MEMORIAL: 'Memorial lleva sus ventas en su propio sistema, no en Neodata.',
+    },
+    // con qué regla se decidió, para el desglose del mes (la «via» de cada parte)
     via: {
-      comer: 'Su pago en Neodata', 'comer-lote': 'Su lote en Neodata', concepto: 'Concepto de Admon', lote: 'El lote',
-      empresa: 'La empresa', cuenta: 'Libro de la cuenta', banco: 'Devolución', sin: 'Ninguna regla',
+      comer: 'Pago encontrado en Neodata', 'comer-lote': 'Lote con pagos en Neodata', concepto: 'Concepto del libro de bancos', lote: 'Clave del lote',
+      empresa: 'Empresa que lo recibió', cuenta: 'Libro de la cuenta de banco', banco: 'Devolución', sin: 'Ninguna regla',
     },
   };
   const concepto = (c, producto) => { const x = CONCEPTOS[String(c).trim()] || CONCEPTOS[c]; return x ? x[producto] || x['*'] : null; };

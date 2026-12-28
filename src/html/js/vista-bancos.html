@@ -98,9 +98,10 @@ const VistaBancos = (function () {
     const clasificar = k === 'POR CLASIFICAR';
     const llave = clasificar ? (p) => (G.MOTIVOS[p.motivo] || [p.motivo || 'Sin motivo'])[0] : (p) => P.via[p.via] || p.via;
     const g = agrupar(d.todas.filter((p) => p.cliente && p.producto === k), llave).filter((x) => x.valor > 0), tot = suma(g, (x) => x.valor);
-    const mes = tot > 0 ? '<span class="t-tarjeta-sub">' + (clasificar ? 'Por qué, en ' : 'Cómo se supo en ') + esc(Formato.mes(d.D.mes)) + (d.rs !== 'TODAS' ? ' · ' + esc(d.rs) : '') + '</span>' +
+    const mes = tot > 0 ? '<span class="t-tarjeta-sub">' + (clasificar ? 'Por qué quedó sin producto el dinero de ' : 'Con qué regla se decidió el dinero de ') + esc(Formato.mes(d.D.mes)) + (d.rs !== 'TODAS' ? ' · ' + esc(d.rs) : '') + '</span>' +
       g.map((x) => '<span class="t-pop-fila"><span>' + esc(x.nombre) + '</span><b class="num">' + (x.valor / tot < 0.0005 ? '&lt;0.1%' : Formato.pct(x.valor / tot)) + '</b></span>').join('') : '';
-    return '<b>' + esc(nombreC(k)) + '</b><span>' + esc(P.cuando) + '</span><ol class="t-tarjeta-pasos">' + pasos.map((t) => '<li>' + esc(t) + '</li>').join('') + '</ol>' + mes +
+    return '<b>' + esc(nombreC(k)) + '</b><span>' + esc(P.cuando) + '</span><ol class="t-tarjeta-pasos">' + pasos.map((t) => '<li>' + esc(t) + '</li>').join('') + '</ol>' +
+      '<span class="t-tarjeta-nota">' + esc(P.libro + (P.nota[k] ? ' ' + P.nota[k] : '')) + '</span>' + mes +
       '<small>' + esc(P.nunca) + (filtra ? ' Clic para ver solo ' + esc(nombreP(k)) + '.' : '') + '</small>';
   }
 
