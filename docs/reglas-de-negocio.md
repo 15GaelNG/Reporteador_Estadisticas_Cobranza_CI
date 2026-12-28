@@ -42,7 +42,7 @@ el reporte exacto.
    su texto el lote y el concepto del libro («F#OAM-… LOTE CONCEPTO»): se sabe el lote, pero no está aplicado a la cuenta del cliente
    ni dice qué cuota pagó. No todo entra así: en noviembre de 2026 las cuentas de depósitos en efectivo de FRO e IPQ no aparecieron en
    el ERP del mes, y en CIB parte entra directo como recibo de OOAM (paso 4).
-4. La caja de OOAM captura el pago en su sistema y lo aplica a las cuotas de la toma. Al capturarlo, el sistema de OOAM manda al ERP
+4. Alguien en OOAM registra el pago en su sistema y lo aplica a las cuotas de la toma (falta confirmar quién: el libro de bancos dice «PENDIENTE CAJAS» en algunos renglones y la captura se hace en horario de oficina). Al capturarlo, el sistema de OOAM manda al ERP
    un recibo (póliza DC «RECIBO MENSUALIDAD DE TOMA / DE ENGANCHE / APARTADO», banco contra la cuenta del cliente 1153, con la «FECHA
    OOAM» de captura) y una póliza D quita el «por identificar». **Para el agua, «aplicado» es este paso.**
 5. El COMER no participa: el agua no está en Neodata comercial.
