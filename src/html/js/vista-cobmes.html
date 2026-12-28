@@ -206,7 +206,28 @@ const VistaCobMes = (function () {
       (v.empresa ? '' : ' Los % son sobre los totales.'),
       '<div class="tabla-envoltura"><table class="tabla-reporte tx cm-tabla"><thead><tr><th>Mes</th><th>Cartera</th>' + col('Cobranza ideal', AYUDA.ideal) + col('Mes corriente', AYUDA.corriente) +
       '<th class="num cm-pct">%</th>' + col('CD + TI', AYUDA.cdti) + col('Mes vencido', AYUDA.vencido) + col('Total cobrado', AYUDA.total) + '<th class="num cm-pct">' + Ayuda.html('%', AYUDA.pt) + '</th>' +
-      col('Vencida sin jur.', AYUDA.sinJur, 'cm-sep') + '<th class="num cm-pct">' + Ayuda.html('%', AYUDA.pv) + '</th></tr></thead><tbody>' + cuerpo + '</tbody></table></div>');
+      col('Vencida sin jur.', AYUDA.sinJur, 'cm-sep') + '<th class="num cm-pct">' + Ayuda.html('%', AYUDA.pv) + '</th></tr></thead><tbody>' + cuerpo + '</tbody></table></div>' + notaCI());
+  }
+
+  // Los meses que reconstruyó CI, contra el rebobinado de los estados de cuenta en los mismos lotes. Sus cifras se quedan (port fiel).
+  function notaCI() {
+    const L = v.empresa ? [] : v.datos.meses.filter((m) => m.comparaNeo);
+    if (!L.length) return '';
+    const pub = Object.keys(v.datos.meta.publicados || {}).sort().map((k) => mesNombre(k).split(' ')[0].toLowerCase());
+    const fila = (m) => {
+      const c = m.comparaNeo, e = c.errorCercano;
+      return '<tr><td>' + esc(mesCorto(m.mes)) + '</td><td class="num">' + cifra(c.sinJur[1]) + '</td><td class="num">' + cifra(c.sinJur[0]) + '</td>' +
+        '<td class="num cm-pct">' + sgn(c.sinJur[0] / c.sinJur[1] - 1) + '</td>' +
+        '<td class="num cm-pct">' + (e ? sgn(e.sinJur) + ' <span class="tx-cero">(' + esc(fechaCorta(e.fecha)) + ')</span>' : '—') + '</td></tr>';
+    };
+    return '<p class="cm-nota"><i data-lucide="info" class="ico"></i><span>La cartera de los meses «Recon. CI» no salió de una foto: CI la reconstruyó. ' +
+      'Abajo, la cartera vencida sin jurídico de su reconstrucción contra la que da rebobinar a ese cierre los estados de cuenta de Neodata (como noviembre), ' +
+      'en los mismos lotes y con el mismo estatus, junto al error que tuvo el rebobinado en la foto real más cercana. Si la diferencia es mucho mayor que ese error, ' +
+      'la reconstrucción de CI se quedó corta y su % de vencido recuperado sale alto. ' +
+      'La tabla de arriba deja las cifras como las publicó CI (sus tablas de esos meses traen además otro estatus que su reconstrucción: más lotes sin jurídico).' +
+      (pub.length ? ' ' + pub.join(' y ').replace(/^./, (x) => x.toUpperCase()) + ' solo tiene los totales que publicó CI y no se puede comparar.' : '') + '</span></p>' +
+      '<div class="tabla-envoltura"><table class="tabla-reporte tx cm-tabla"><thead><tr><th>Mes</th><th class="num">Reconstrucción de CI</th><th class="num">Rebobinando</th>' +
+      '<th class="num cm-pct">Diferencia</th><th class="num cm-pct">Error del rebobinado (foto real más cercana)</th></tr></thead><tbody>' + L.map(fila).join('') + '</tbody></table></div>';
   }
 
   const pendiente = (titulo, texto) => panel(titulo, '', '<p class="cm-vacio"><i data-lucide="hourglass" class="ico"></i>' + esc(texto) + '</p>');

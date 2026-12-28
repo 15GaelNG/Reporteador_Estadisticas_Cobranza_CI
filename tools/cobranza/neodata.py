@@ -20,6 +20,7 @@ cambian los lotes que tienen estado de cuenta (`aplicar`).
   neodata.py <carpeta respuestas> --validar
       además rebobina a cada foto real de la caché (fotos/indice.json) y mide el error contra ella → analisis.cache/neo/validacion.json
       (rango: las fotos de hasta CERCA días antes de la descarga, que es donde cae el mes que se rebobina; rangoTodas: todas)
+      y compara igual las reconstrucciones de CI (libros _PROB) → validacion.json › ci (no cuentan para el rango)
 
 Los archivos de entrada son descargas: se leen como datos, nunca se ejecutan. Lee por grupos de lotes para gastar poca memoria.
 """
@@ -41,6 +42,7 @@ TOL = 1.0                 # un documento con menos de un peso de saldo está pag
 GRUPO = 600               # lotes por grupo al leer
 REALES = ('libro CI', 'descarga de Cobranza', 'API de Cobranza')   # fotos reales para medir el error
 CERCA = 120               # días antes de la descarga: fotos que cuentan para el rango de error
+COMPARAR = ('libro CI _PROB',)   # reconstrucciones de CI: se comparan contra el rebobinado, no miden su error
 VIVOS = ['CASA', 'VENTA', 'JURÍDICO']
 
 
@@ -177,7 +179,9 @@ def medir(c, idx, nombre, neo):
             'sinJur': err(s(cv & (pl.col('meses_n') != 0), 'mt_n'), s(cv & (pl.col('meses') != 0), 'mt')),
             'vencida': err(s(pl.col('est').is_in(VIVOS) & (pl.col('meses_n') != 0), 'mt_n'), s(pl.col('est').is_in(VIVOS) & (pl.col('meses') != 0), 'mt')),
             'ideal': err(s(cv & ok('prox_n'), 'plan_n'), s(cv & ok('prox'), 'plan')),
-            'mesesIguales': cvx.filter(pl.col('meses') == pl.col('meses_n')).height / max(cvx.height, 1)}
+            'mesesIguales': cvx.filter(pl.col('meses') == pl.col('meses_n')).height / max(cvx.height, 1),
+            'montos': {'sinJur': [s(cv & (pl.col('meses_n') != 0), 'mt_n'), s(cv & (pl.col('meses') != 0), 'mt')],
+                       'vencida': [s(pl.col('est').is_in(VIVOS) & (pl.col('meses_n') != 0), 'mt_n'), s(pl.col('est').is_in(VIVOS) & (pl.col('meses') != 0), 'mt')]}}
 
 
 def main():
@@ -195,6 +199,8 @@ def main():
         for n, i in idx.items():
             if i['origen'] in REALES:
                 instantes['real:' + n] = dt.date.fromisoformat(i['fecha'])
+            elif i['origen'] in COMPARAR:
+                instantes['ci:' + n] = dt.date.fromisoformat(i['fecha'])
     res, malos = rebobinar(carpeta, instantes, [dt.date.fromisoformat(f) for f in fechas])
     ind_f = os.path.join(c, 'neo', 'indice.json')
     ind = json.load(open(ind_f, encoding='utf-8')) if os.path.exists(ind_f) else {}
@@ -215,9 +221,11 @@ def main():
         rango_de = lambda L: {k: [min(p[k] for p in L if p[k] is not None), max(p[k] for p in L if p[k] is not None)] for k in ('sinJur', 'vencida', 'ideal')} if L else None
         for p in pruebas:
             p['cerca'] = p in cerca
-        json.dump({'descarga': descarga, 'generado': dt.date.today().isoformat(), 'cerca': CERCA, 'pruebas': pruebas, 'rango': rango_de(cerca), 'pruebasCerca': len(cerca), 'rangoTodas': rango_de(pruebas)},
+        ci = {n[3:]: medir(c, idx, n[3:], res[n]) for n in res if n.startswith('ci:')}
+        json.dump({'descarga': descarga, 'generado': dt.date.today().isoformat(), 'cerca': CERCA, 'pruebas': pruebas, 'rango': rango_de(cerca), 'pruebasCerca': len(cerca), 'rangoTodas': rango_de(pruebas),
+                   'ci': ci},
                   open(os.path.join(c, 'neo', 'validacion.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
-        for p in pruebas:
+        for p in pruebas + sorted(ci.values(), key=lambda p: p['fecha']):
             print(f"  {p['foto']:16s} {p['fecha']} lotes {p['lotes']:6d} cubre {p['cubre']:6.1%} · sin jurídico {p['sinJur']:+7.2%} · vencida {p['vencida']:+7.2%} · "
                   f"ideal {p['ideal']:+7.2%} · meses iguales {p['mesesIguales']:.1%}")
 

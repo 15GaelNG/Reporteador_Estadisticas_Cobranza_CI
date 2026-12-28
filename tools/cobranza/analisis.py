@@ -2,7 +2,8 @@
 
 De dónde sale la cartera (cobranza ideal, cartera vencida, mensualidad por día) de cada mes:
   real        libro mensual de CI armado con las descargas del cierre y del día 1 (lo que dicen sus tablas)
-  ci          libro _PROB de CI: CI reconstruyó la cartera porque no hubo descargas (lo que dicen sus tablas)
+  ci          libro _PROB de CI: CI reconstruyó la cartera porque no hubo descargas (lo que dicen sus tablas); si hay
+              neo/validacion.json › ci, lleva comparaNeo: su vencida contra el rebobinado de Neodata en los mismos lotes
   estimado    no hay libro ni descargas: la cartera se reconstruye aquí hacia atrás (reconstruir.py) desde una foto
               posterior, con el estatus de una foto cercana al corte; lleva el rango de error medido por validar.py
   neodata     como estimado, pero los lotes con estado de cuenta de Neodata salen de rebobinarlo (neodata.py: cada documento
@@ -97,7 +98,23 @@ def de_libro(cache, idx, ruta):
     fotos = {k: idx.get(f'{mes}_{k}', {}).get('fecha') for k in ('cierre', 'dia1')}
     return {'mes': mes, 'empresas': C.EMPRESAS, 'estado': 'ci' if prob else 'real',
             'ideal': r['ideal'], 'vencida': r['vencida'], 'diaCorte': r['diaCorte'] or {}, 'cobrado': cob, 'cdti': cdti,
-            'fotos': fotos, 'notas': notas}
+            'fotos': fotos, 'notas': notas, 'comparaNeo': compara_neo(cache, mes) if prob else None}
+
+
+def compara_neo(cache, mes):
+    """La cartera del cierre que reconstruyó CI contra el rebobinado de los estados de cuenta (neodata.py --validar), en los
+    mismos lotes: [rebobinado, CI] de la vencida sin jurídico y de la total. No cambia las cifras del mes (port fiel): va a una nota."""
+    vf = os.path.join(cache, 'neo', 'validacion.json')
+    val = json.load(open(vf, encoding='utf-8')) if os.path.exists(vf) else {}
+    x = (val.get('ci') or {}).get(f'{mes}_cierre')
+    if not x or 'montos' not in x:
+        return None
+    # el error del rebobinado en la foto real más cercana: si la diferencia con CI es mucho mayor, la reconstrucción se quedó corta
+    f0 = dt.date.fromisoformat(x['fecha'])
+    reales = [p for p in val.get('pruebas') or [] if p.get('sinJur') is not None]
+    cerca = min(reales, key=lambda p: abs((dt.date.fromisoformat(p['fecha']) - f0).days)) if reales else None
+    return {'fecha': x['fecha'], 'lotes': x['lotes'], 'cubre': x['cubre'], 'sinJur': x['montos']['sinJur'], 'vencida': x['montos']['vencida'],
+            'errorCercano': {'fecha': cerca['fecha'], 'sinJur': cerca['sinJur']} if cerca else None}
 
 
 def estimado(cache, idx, pagos, mes, e, rango, n_pruebas):
