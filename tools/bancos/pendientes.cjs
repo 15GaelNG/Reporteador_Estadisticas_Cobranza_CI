@@ -4,6 +4,8 @@
  * (tools/encontrados/unir-propuestas.py), el mismo archivo de «Sin identificar».
  * Si ya se aplicaron, lo dice aplicados-AAAA-MM.csv (estado al día: aplicado, pendiente, cancelado o sin dato, con su fecha de
  * aplicación y de qué fuente y corte sale), cruzado por empresa + póliza + monto. Si no hay ese archivo, se usa la marca `ya_en_neodata`.
+ * Encima va aplicados-traspasos-AAAA-MM.csv (tools/bancos/aplicados-traspasos.cjs): los que Administración traspasó a otra empresa
+ * se buscan en el COMER de la empresa que los recibió, porque en el de la empresa donde entraron nunca se van a aplicar.
  * Corte del mes (lo que quedó al cierre), regla de docs/reglas-de-negocio.md: un pago está aplicado solo cuando el COMER (los pagos
  * de Neodata) lo trae aplicado; que esté en el ERP no basta. Memorial y el agua no pasan por el COMER: Memorial se ve en su sistema y
  * el agua queda sin dato. Con la fecha de aplicación: hasta el último día del mes = aplicado en el mes; después = quedó al cierre y
@@ -53,9 +55,11 @@ const llave = (r) => [String(r.empresa || '').trim(), String(r.poliza || '').tri
 function leer(dir, mes) {
   const f = dir && path.join(dir, 'propuestas-unidas-' + mes + '.csv');
   if (!f || !fs.existsSync(f)) return null;
-  const a = path.join(dir, 'aplicados-' + mes + '.csv'), x = path.join(dir, 'pendientes-erp-' + mes + '.csv'), pi = path.join(dir, 'por-identificar-erp-' + mes + '.csv');
+  const a = path.join(dir, 'aplicados-' + mes + '.csv'), tr = path.join(dir, 'aplicados-traspasos-' + mes + '.csv'), x = path.join(dir, 'pendientes-erp-' + mes + '.csv'), pi = path.join(dir, 'por-identificar-erp-' + mes + '.csv');
   const leerSi = (x) => (fs.existsSync(x) ? csv(fs.readFileSync(x, 'utf8')) : null);
-  return resumir(csv(fs.readFileSync(f, 'utf8')), leerSi(a), leerSi(x), leerSi(pi), mes);
+  const ap = leerSi(a), at = ap && leerSi(tr);
+  // los traspasados van después: en el mapa por llave pisan lo que decía el COMER de la empresa donde entró el dinero
+  return resumir(csv(fs.readFileSync(f, 'utf8')), at ? ap.concat(at) : ap, leerSi(x), leerSi(pi), mes);
 }
 /** mes 'AAAA-MM': sin él (o sin aplicados) no hay corte del mes. */
 function resumir(renglones, aplicados, faltantes, porIdent, mes) {

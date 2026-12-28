@@ -173,6 +173,11 @@ No aplicadas:
   - los pagos de ventas de Memorial que se cancelaron no cuentan como pendientes (ya no hay nada que aplicar); se dice en la ayuda
     de «Llegaron sin aplicar»;
   - aplicado en el mes o sin dato (agua);
+  - si Administración traspasó el pago a otra empresa (el libro lo marca «SALIDAS TI OTRAS EMPRESAS» y dice «lo traspasó a GPH el
+    dd/mm»), se busca en el COMER de la empresa que lo recibió: mismo lote (el que anotó Administración, p. ej. con M de mantenimiento),
+    mismo monto, depósito desde el día que entró al banco y hasta 60 días después. En el COMER de donde entró nunca se aplicaría.
+    El pago cuenta como ingreso en la empresa donde entró; en la que lo recibe, el traspaso no es dinero nuevo
+    (tools/bancos/aplicados-traspasos.cjs);
   - lo demás **quedó al cierre**, que es la cifra principal;
   - de lo que quedó, «aplicado después» o «sigue sin aplicar» a la fecha de corte de cada sistema.
 - **Aparte, sin sumarse:** el dinero que Contabilidad registró «por identificar» con pólizas I en la cuenta 2150. No es la misma
