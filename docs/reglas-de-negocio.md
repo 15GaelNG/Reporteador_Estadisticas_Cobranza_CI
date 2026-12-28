@@ -34,6 +34,22 @@ el reporte exacto.
 | **Sistema de OOAM** | Clientes y tomas de agua; el estado de cuenta de cada toma (cuotas con vencimiento y qué cuota cubrió cada abono). | El consumo (falta el permiso «Cli-historial»). | Clientes del agua (§5). |
 | **Sistema de Memorial** | Ventas, estados de cuenta y aplicación de pagos de Memorial. | — | Clientes y aplicado de Memorial (§4, §5). |
 
+**El agua paso por paso** (revisado con noviembre de 2026):
+
+1. El cliente paga en una cuenta de agua (estado de cuenta del banco).
+2. Administración lo anota en el libro de bancos de esa cuenta con su lote y concepto (TOMA, CONSUMO…).
+3. Contabilidad lo registra en el ERP como «Depósitos por identificar OOAM» (póliza I: banco contra la cuenta 2150). Ahí están todos
+   los depósitos, pero sin cliente.
+4. La caja de OOAM captura el pago en su sistema y lo aplica a las cuotas de la toma. Al capturarlo, el sistema de OOAM manda al ERP
+   un recibo (póliza DC «RECIBO MENSUALIDAD DE TOMA / DE ENGANCHE / APARTADO», banco contra la cuenta del cliente 1153, con la «FECHA
+   OOAM» de captura) y una póliza D quita el «por identificar». **Para el agua, «aplicado» es este paso.**
+5. El COMER no participa: el agua no está en Neodata comercial.
+
+La captura no es inmediata ni pareja: cuando pasa, suele ser de 4 a 15 días después del depósito, y va por tandas. En noviembre de
+2026, CIB y PHC capturaron más recibos de los que entraron en el mes (se pusieron al día) y FRO e IPQ muy pocos. Por eso el estado de
+cuenta de OOAM no sirve para el tipo de pago de un mes hasta que OOAM capture ese mes. La factura del contrato de toma (DC «CFDI …
+RECIBO DE TOMA») y la del consumo de adherentes (IA «CFDI C-OOAM») no mueven el banco.
+
 
 ## 1. Cuánto entró (monto)
 
