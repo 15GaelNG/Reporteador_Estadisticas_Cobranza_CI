@@ -44,6 +44,8 @@ Se renombra: «Lotes en jurídico por año» → «Jurídico por año en que emp
 
 ## Puente con «Desde el banco»
 
+**Pendiente, sin lugar en pantalla** (28-dic-2026: se quitó el mensaje que lo anunciaba). Solo se puede armar para meses con banco en el sistema (hoy, noviembre) y requiere ligar cada pago del COMER con su depósito.
+
 Tabla en cascada por empresa:
 
 1. Cobrado según el COMER

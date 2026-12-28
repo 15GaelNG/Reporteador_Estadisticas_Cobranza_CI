@@ -143,8 +143,7 @@ const VistaCobMes = (function () {
   }
   function resumen(m) {
     const notas = (m.notas || []).map((n) => '<p class="cm-nota" title="' + esc(n) + '"><i data-lucide="info" class="ico"></i>' + esc(n) + '</p>').join('');
-    return nivel(m) + panel('Cobranza ideal contra lo cobrado', 'Lo que se debía cobrar en el mes (cartera del ' + fechaCorta(m.fotos.dia1) + ') contra lo aplicado en el COMER. Igual que la lámina «Cobranza Ideal v.s. Real».', idealVsReal(m) +
-      '<p class="cm-vacio" title="Lo aplicado en el COMER contra lo que llegó al banco, por empresa."><i data-lucide="landmark" class="ico"></i>Puente con «Desde el banco»: falta cruzar lo aplicado en el COMER con lo que llegó al banco; cuando esté, aquí va la diferencia.</p>') + notas;
+    return nivel(m) + panel('Cobranza ideal contra lo cobrado', 'Lo que se debía cobrar en el mes (cartera del ' + fechaCorta(m.fotos.dia1) + ') contra lo aplicado en el COMER. Igual que la lámina «Cobranza Ideal v.s. Real».', idealVsReal(m)) + notas;
   }
   function partes(m) {
     return panel('De qué se compone lo cobrado', 'Capital, interés y moratorio por tipo de pago: las láminas Mes corriente, Mes vencido y Mes adelantado en una sola tabla. El IVA siempre viene en 0.', composicion(m));
