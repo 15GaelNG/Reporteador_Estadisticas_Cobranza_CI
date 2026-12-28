@@ -170,7 +170,9 @@ No aplicadas:
   aplicados porque su folio ya estaba en el COMER (que se baja días después del cierre), si el COMER los aplicó después del mes o
   nunca. Los de cuentas en dólares van aparte y no se suman, como en la Macro.
 - **El corte del mes** sigue el punto 4:
-  - aplicado en el mes, cancelado (ventas de Memorial) o sin dato (agua);
+  - los pagos de ventas de Memorial que se cancelaron no cuentan como pendientes (ya no hay nada que aplicar); se dice en la ayuda
+    de «Llegaron sin aplicar»;
+  - aplicado en el mes o sin dato (agua);
   - lo demás **quedó al cierre**, que es la cifra principal;
   - de lo que quedó, «aplicado después» o «sigue sin aplicar» a la fecha de corte de cada sistema.
 - **Aparte, sin sumarse:** el dinero que Contabilidad registró «por identificar» con pólizas I en la cuenta 2150. No es la misma

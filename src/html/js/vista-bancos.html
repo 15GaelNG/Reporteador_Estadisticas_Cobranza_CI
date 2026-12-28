@@ -357,22 +357,24 @@ const VistaBancos = (function () {
     ['alta', 'media', 'baja'].forEach((q) => { r.conf[q] = L.reduce((s, x) => s + x.conf[q], 0); });
     return r;
   }
-  /** Se lee como una cuenta: llegaron − aplicados en el mes − cancelados − sin dato = quedaron al cierre; y de esos, qué pasó después. */
+  /** Se lee como una cuenta: llegaron − aplicados en el mes − sin dato = quedaron al cierre; y de esos, qué pasó después.
+   *  Los cancelados (ventas de Memorial que se cancelaron) no son pendientes: no entran en «llegaron» y se dice en su ayuda. */
   function bloquePendientes(d, P, t) {
     const A = G.TARJETAS, mes = nombreMes(d.D.mes), cie = (q) => (x) => x.cierre[q];
+    const canc = (x) => (P.cierre ? x.cierre.cancelado : x.cancelado), menos = (x) => [x.llegaron[0] - canc(x)[0], x.llegaron[1] - canc(x)[1]];
+    const C = [...t.values()].reduce((s, x) => [s[0] + canc(x)[0], s[1] + canc(x)[1]], [0, 0]);
+    const sinCanc = C[0] ? ' No cuenta ' + nPagos(C[0]) + ' (' + m(C[1] / 100) + ') de ventas de Memorial que se cancelaron: ya no hay nada que aplicar.' : '';
     const fila = (clave, nombre, explica, de, extra) => Object.assign({ clave, nombre, explica, valores: Object.fromEntries([...t].map(([k, x]) => { const v = de(x); return [k, { v: v[1] / 100, n: v[0] }]; })) }, extra || {});
     const filas = P.cierre ? [
-      fila('llegaron', 'Llegaron sin aplicar', A.cierreLlegaron, (x) => x.llegaron),
+      fila('llegaron', 'Llegaron sin aplicar', A.cierreLlegaron + sinCanc, menos),
       fila('aplicado', 'Aplicados en ' + mes, A.cierreAplicado, cie('aplicado'), { parte: true }),
-      fila('cancelado', 'Cancelados', A.pendCancelado, cie('cancelado'), { parte: true, siHay: true }),
       fila('sinDato', 'Sin dato', A.cierreSinDato, cie('sinDato'), { parte: true, siHay: true }),
       fila('quedaron', 'Quedaron al cierre', A.cierreQuedaron, cie('quedaron'), { destaca: true }),
       fila('despues', 'Aplicados después', A.cierreDespues, cie('despues'), { parte: true, siHay: true }),
       fila('siguen', 'Siguen sin aplicar hoy', A.cierreSiguen, cie('siguen'), { parte: true }),
     ] : [
-      fila('llegaron', 'Llegaron sin aplicar', A.pendLlegaron, (x) => x.llegaron),
+      fila('llegaron', 'Llegaron sin aplicar', A.pendLlegaron + sinCanc, menos),
       fila('ya', 'Ya se aplicaron', A.pendYa, (x) => x.ya, { parte: true }),
-      fila('cancelado', 'Cancelados', A.pendCancelado, (x) => x.cancelado, { parte: true, siHay: true }),
       fila('sinDato', 'Sin dato', A.pendSinDato, (x) => x.sinDato, { parte: true, siHay: true }),
       fila('siguen', 'Siguen pendientes', A.pendSiguen, (x) => x.siguen, { destaca: true }),
     ];
