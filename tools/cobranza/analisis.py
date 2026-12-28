@@ -32,15 +32,10 @@ import neodata as ND  # noqa: E402
 import reconstruir as R  # noqa: E402
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
-GRANDE = 1e6   # una mensualidad de más de esto se avisa en la nota del mes estimado
 
 
 def pesos(x):
     return ('−' if x < 0 else '') + '${:,.2f}'.format(abs(x))
-
-
-def millones(x):
-    return '${:,.1f} M'.format(x / 1e6)
 
 
 def total(t):
@@ -142,14 +137,8 @@ def estimado(cache, idx, pagos, mes, e, rango, n_pruebas):
     cierre = corte - dt.timedelta(days=1)
     fb, fe = dt.date.fromisoformat(idx[base]['fecha']), dt.date.fromisoformat(idx[est]['fecha'])
     notas = []   # la explicación del estimado la arma la pantalla con m.estimado
-    # mensualidades de más de un millón (casas con un solo documento grande): cuentan en la ideal como en el libro, pero se avisa
-    x = R.contribucion(rec).filter(pl.col('emp').is_in(C.EMPRESAS) & (pl.col('ideal') > GRANDE))
-    grandes = x.group_by('emp').agg(pl.len(), pl.col('ideal').sum()).sort('ideal', descending=True)
-    if grandes.height:
-        partes = [f'{emp} {millones(v)} ({n} lote{"s" if n > 1 else ""})' for emp, n, v in grandes.rows()]
-        notas.append('Cobranza ideal: trae próximos documentos de más de ' + millones(GRANDE).replace('.0 M', ' M') + ' (' + ', '.join(partes) +
-                     f'): casas o refinanciamientos con un solo documento. Así los cuenta la regla del libro; sin ellos la ideal sería '
-                     f'{millones(total(ideal) - grandes["ideal"].sum())}.')
+    # un lote cuyo siguiente documento es todo el saldo (casa o refinanciamiento en un solo documento) cuenta completo,
+    # como en los libros de CI; no se avisa (decisión del 28-dic-2026, docs/reglas-de-negocio.md §7)
     return {'mes': mes, 'empresas': C.EMPRESAS, 'estado': 'neodata' if neo else 'estimado', 'neodata': neo,
             'ideal': ideal, 'vencida': venc, 'diaCorte': C.x_dia(rec), 'cobrado': cob, 'cdti': cdti,
             'fotos': {'cierre': cierre.isoformat(), 'dia1': corte.isoformat()},

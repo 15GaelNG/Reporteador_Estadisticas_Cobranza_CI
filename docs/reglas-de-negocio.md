@@ -125,6 +125,8 @@ Esquema de compra (solo Lotes): UPGRADE sale del CRM y FLEX del proyecto del COM
 
 **Si los libros de CI no coinciden entre meses, manda el más reciente.** De enero a mayo CI filtró a mano el próximo concepto de su tabla (quitó los anticipos en unos meses y los dejó en otros, y dejó pasar un plan de enganche); en abril no actualizó su tabla de cartera vencida; en marzo y mayo su CD + TI no sigue ninguna regla. Eso no se copia. Mensualidad por día sale al centavo los nueve meses.
 
+**Lotes con un solo documento por todo el saldo** (casa o refinanciamiento): ese documento cuenta completo en la ideal, aunque venza meses después, igual que en los libros de CI. No se avisa en pantalla.
+
 **De dónde sale la cartera:**
 
 1. **Foto real** del día (cartera de Cobranza bajada ese día), si existe.
@@ -151,6 +153,7 @@ y la pantalla dice el error.
 | 25-dic-2026 | Noviembre se arma rebobinando los estados de cuenta de Neodata, no con un estimado. |
 | 28-dic-2026 | Un pago está aplicado solo cuando el COMER lo trae aplicado. El ERP ya no decide el corte de pendientes: se quitó «quizá aplicados a mano». |
 | 28-dic-2026 | Cobranza: cuando los libros de CI se contradicen entre meses, manda la lógica de los más recientes (junio a septiembre, al centavo). Las variaciones de enero a mayo no se copian. |
+| 28-dic-2026 | Cobranza: los lotes cuyo siguiente documento es todo el saldo cuentan completos en la ideal, como en CI, y ya no llevan aviso en pantalla. |
 | 28-dic-2026 | En «Cobranza del mes», el % de la fila Total divide los totales del grupo, igual que las tarjetas. Es lo que CI presenta en su lámina de enero a mayo (comprobado contra sus PDF de revisión); la celda «PROMEDIO» de su Excel (promedio simple de las empresas) no se presenta y queda solo como nota. |
 
 **Por decidir:**
