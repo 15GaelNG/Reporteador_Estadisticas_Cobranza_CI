@@ -83,17 +83,12 @@ const VistaCobMes = (function () {
       sgn(r.ideal[0]) + ' y ' + sgn(r.ideal[1]) + ' y la cartera vencida sin jurídico entre ' + sgn(r.sinJur[0]) + ' y ' + sgn(r.sinJur[1]) + '.</span></p>';
   }
 
-  /** Mes rebobinado con los estados de cuenta de Neodata: cuánto salió de ahí, de dónde lo demás y el error medido. */
+  /** Mes rebobinado con los estados de cuenta de Neodata: solo cómo se armó la cartera (las cifras del método están en la metodología). */
   function avisoNeo(m) {
-    const n = m.neodata, x = m.estimado, r = n.rango, p0 = (v) => Math.round(v * 100) + ' %';
+    const n = m.neodata, x = m.estimado;
     return '<p class="cm-estado">' + chip('neodata') + '<span>No hubo descarga de la cartera del ' + esc(fechaCorta(m.fotos.cierre)) + ' ni del ' + esc(fechaCorta(m.fotos.dia1)) +
-      '. La armamos con los estados de cuenta de Neodata' + (n.descarga ? ' (bajados el ' + esc(fechaCorta(n.descarga)) + ')' : '') + ': cada documento del plan con lo que se le había abonado antes del corte. ' +
-      'Así salió el ' + p0(n.parteSinJur) + ' de la cartera vencida sin jurídico y el ' + p0(n.parteIdeal) + ' de la cobranza ideal' +
-      (n.sinEdo ? '; ' + Formato.numero(n.sinEdo) + ' lotes con atraso que no tienen estado de cuenta en Neodata salen de la reconstrucción hacia atrás desde la foto del ' + esc(fechaCorta(x.base)) : '') +
-      '. El estatus es el del ' + esc(fechaCorta(x.estatus)) + ' (' + esc(x.estatusOrigen) + '). <b>Lo cobrado es exacto.</b>' +
-      (n.planNuevo ? ' ' + Formato.numero(n.planNuevo) + ' lotes con un plan creado después del corte (reestructuras) también salen hacia atrás.' : '') +
-      (r && n.pruebas ? ' Probado contra las ' + n.pruebas + ' fotos reales más cercanas (hasta ' + n.cerca + ' días antes de bajar los estados de cuenta), la cartera vencida sin jurídico salió entre ' + sgn(r.sinJur[0]) + ' y ' + sgn(r.sinJur[1]) + ' y la cobranza ideal entre ' + sgn(r.ideal[0]) + ' y ' + sgn(r.ideal[1]) + '.' : '') +
-      '</span></p>';
+      '. La armamos lote por lote con los estados de cuenta de Neodata' + (n.descarga ? ' (bajados el ' + esc(fechaCorta(n.descarga)) + ')' : '') + ': cada documento del plan con lo que se le había abonado antes del corte. ' +
+      'Los lotes sin estado de cuenta salen de la cartera del ' + esc(fechaCorta(x.base)) + ' hacia atrás. El estatus es el del ' + esc(fechaCorta(x.estatus)) + ' (' + esc(x.estatusOrigen) + ').</span></p>';
   }
 
   // ---------- Resumen: el nivel de cobranza, la lámina «Cobranza Ideal v.s. Real» y de qué se compone lo cobrado ----------
