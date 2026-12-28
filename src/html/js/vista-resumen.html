@@ -16,8 +16,8 @@ const VistaResumen = (function () {
   function gruposDe(repartidos) {
     const con = repartidos.length > 0;
     return [
-      { clave: 'clientes', nombre: 'Pagos de clientes', nota: con ? 'Aplicados en los sistemas de cobranza y los que entraron al banco sin aplicar, ya identificados por producto y concepto' : 'Lo que los clientes pagaron y Neodata ya aplicó', ns: rango(1, 12).concat(repartidos), signo: 1 },
-      { clave: 'otros', nombre: con ? 'Prediales, gastos admon y deslindes' : 'Otros ingresos', nota: con ? 'Registrados en el ERP; no son de ningún producto' : 'Depositado y registrado en el ERP, todavía sin aplicar en Neodata: no aplicados, prediales, gastos de administración, deslindes, no especificados', ns: con ? [14, 15, 16] : rango(13, 17), signo: 1 },
+      { clave: 'clientes', nombre: 'Pagos de clientes', nota: con ? 'Aplicados en los sistemas de cobranza y los que entraron al banco sin aplicar, ya identificados por producto y concepto' : 'Lo que los clientes pagaron y el COMER ya trae aplicado', ns: rango(1, 12).concat(repartidos), signo: 1 },
+      { clave: 'otros', nombre: con ? 'Prediales, gastos admon y deslindes' : 'Otros ingresos', nota: con ? 'Registrados en el ERP; no son de ningún producto' : 'Depositado y registrado en el ERP, todavía sin aplicar en el COMER: no aplicados, prediales, gastos de administración, deslindes, no especificados', ns: con ? [14, 15, 16] : rango(13, 17), signo: 1 },
       { clave: 'conta', nombre: 'Contabilidad suma', nota: 'Registros de Contabilidad que suman: inversiones, OOAM de Contabilidad, INVEX', ns: rango(18, 20), signo: 1 },
       { clave: 'restas', nombre: 'Se resta', nota: 'No es ingreso nuevo: traspasos entre cuentas propias, ajustes de Contabilidad y pólizas inversas', ns: rango(22, 24), signo: -1 },
     ];

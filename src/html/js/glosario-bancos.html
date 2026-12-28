@@ -71,18 +71,18 @@ const GlosarioBancos = (function () {
   };
   const SIN_TIPO = ['Sin tipo de pago', 'Sabemos que el dinero entró, pero nada confirma si fue enganche, mensualidad u otro pago. No se adivina.'];
   const RESPALDO = {
-    comer: ['Su pago en Neodata', 'Se encontró su pago en Neodata, el sistema donde se registran los pagos de los clientes. De ahí sale el tipo de pago.'],
-    bloque: ['Coincide en grupo', 'El banco junta varios cobros de terminal en un depósito. El total es igual al de los pagos en Neodata de esa cuenta y fechas.'],
-    aprox: ['Coincide casi exacto', 'Se relacionó con pagos de Neodata, pero el total no es idéntico: difiere hasta 5 %. Es la coincidencia menos segura.'],
-    sistema: ['Cuenta del cliente', 'El tipo de pago se vio en la cuenta del cliente, en el sistema de Memorial o en Neodata.'],
+    comer: ['Su pago en el COMER', 'Se encontró su pago en el COMER, el reporte de Neodata con los pagos aplicados a cada cliente. De ahí sale el tipo de pago.'],
+    bloque: ['Coincide en grupo', 'El banco junta varios cobros de terminal en un depósito. El total es igual al de los pagos del COMER de esa cuenta y fechas.'],
+    aprox: ['Coincide casi exacto', 'Se relacionó con pagos del COMER, pero el total no es idéntico: difiere hasta 5 %. Es la coincidencia menos segura.'],
+    sistema: ['Cuenta del cliente', 'El tipo de pago se vio en el estado de cuenta del cliente: el de Neodata o el del sistema de Memorial.'],
     libro: ['Lo anotó Admon', 'El tipo de pago se tomó de lo que Administración escribió en su libro.'],
     '': SIN_TIPO,
   };
   const PARTES = {
-    capital: 'Parte del pago que baja la deuda del cliente, según Neodata.',
-    interes: 'Parte del pago que cubre los intereses del financiamiento, según Neodata.',
-    moratorio: 'Recargo que el cliente pagó por atrasarse, según Neodata.',
-    sin: 'Pagos que no se encontraron en Neodata, así que no se sabe cómo se reparten. También incluye el IVA.',
+    capital: 'Parte del pago que baja la deuda del cliente, según el COMER.',
+    interes: 'Parte del pago que cubre los intereses del financiamiento, según el COMER.',
+    moratorio: 'Recargo que el cliente pagó por atrasarse, según el COMER.',
+    sin: 'Pagos que no se encontraron en el COMER, así que no se sabe cómo se reparten. También incluye el IVA.',
   };
   const TIPOS = {
     ENGANCHE: 'Pago inicial de la compra. Incluye apartados y anticipos.',
@@ -92,7 +92,7 @@ const GlosarioBancos = (function () {
     'MES VENCIDO': 'Mensualidad que vencía en un mes anterior: el cliente pagó con atraso.',
     'PAGO DE CONTADO': 'Pago de una compra de contado, sin mensualidades.',
     'CESIÓN DE DERECHOS': 'Pago por pasar el contrato de un cliente a otra persona.',
-    OOAM: 'Pago de este producto que Neodata tiene marcado como OOAM, la empresa del agua. No dice si fue enganche, mensualidad u otro pago.',
+    OOAM: 'Pago de este producto que el COMER tiene marcado como OOAM, la empresa del agua. No dice si fue enganche, mensualidad u otro pago.',
     'IDENTIFICADO DEL MES': 'Al entrar no se sabía de qué cliente era; después se supo. Falta saber si fue enganche, mensualidad u otro pago.',
     'SIN TIPO': SIN_TIPO[1],
   };
@@ -119,8 +119,8 @@ const GlosarioBancos = (function () {
     respaldo: ['Cómo se clasificó', '¿Cómo sabemos qué tipo de pago fue?'],
   };
   const TARJETAS = {
-    neodata: 'Depósitos de clientes que se encontraron en Neodata, el sistema donde se registran sus pagos. De ahí sale el tipo de pago.',
-    admon: 'Depósitos de clientes que no se encontraron en Neodata. El producto sale del libro de Administración, cuando lo dice.',
+    neodata: 'Depósitos de clientes que se encontraron en el COMER, el reporte de Neodata con los pagos aplicados. De ahí sale el tipo de pago.',
+    admon: 'Depósitos de clientes que no se encontraron en el COMER. El producto sale del libro de bancos de Administración, cuando lo dice.',
     otros: 'Dinero que no pagaron los clientes: crédito bancario, fideicomisos, títulos que pagó el banco y movimientos de Contabilidad.',
     neto: 'Las otras tres tarjetas, con los ajustes ya sumados o restados.',
     producto: 'Depósitos de los que sí se sabe el producto.',
@@ -152,7 +152,7 @@ const GlosarioBancos = (function () {
     pendientes: 'Depósitos que entraron al banco y que el ERP aún trae como «Encontrados» o «No especificado». El producto es el que proponemos.',
     pendPagos: 'Cuántos depósitos.',
     pendLlegaron: 'Todo lo que entró en el mes y al cierre no estaba aplicado a ningún cliente.',
-    pendYa: 'De lo que llegó sin aplicar, lo que ya se aplicó después: en Neodata o, si es de Memorial, en su sistema.',
+    pendYa: 'De lo que llegó sin aplicar, lo que ya se aplicó después: en el COMER o, si es de Memorial, en su sistema.',
     pendSiguen: 'Lo que a la fecha de corte sigue sin aplicarse a ningún cliente.',
     pendCancelado: 'Ventas de Memorial que se cancelaron: ya no se van a aplicar.',
     pendSinDato: 'El sistema del agua (OOAM) no dice cómo se aplicó cada pago: no sabemos si ya se aplicó.',
@@ -166,20 +166,20 @@ const GlosarioBancos = (function () {
   };
   // Cómo se decide el producto (src/core/Bancos.js: productoDe, partir y casaOLote), en el orden en que el sistema lo revisa.
   // Para alguien sin contexto: cada término se explica la primera vez; lo que Administración escribe va entre «». Sin cifras.
-  const LIGA_NEODATA = "Neodata es el sistema donde se registran los pagos de los clientes. El depósito se busca así: la póliza que Administración anotó en su libro de bancos (columna «POLIZA IC») → esa misma póliza en el ERP de Contabilidad, por el mismo monto → sus folios → los pagos aplicados en Neodata (el reporte COMER).";
+  const LIGA_NEODATA = "El ERP y el COMER son dos reportes de Neodata: el ERP trae las pólizas de Contabilidad y el COMER los pagos aplicados a cada cliente. El pago se busca así: la póliza que Administración anotó en su libro de bancos (columna «POLIZA IC») → esa misma póliza en el ERP, por el mismo monto → sus folios → esos folios en el COMER.";
   const PRODUCTO = {
     cuando: 'Cada depósito que llegó al banco se revisa con estas reglas, en este orden. Si dos reglas dan productos distintos, gana la de más arriba.',
     nunca: 'Si ninguna regla dice el producto, el depósito queda en «Por clasificar»: no se reparte ni se adivina.',
     pasos: {
       LOTES: [
-        'Se encontró su pago en Neodata y Neodata no dice que sea casa, Memorial, agua ni mantenimiento.',
-        'No se encontró su pago, pero ese lote solo tiene pagos de lote en Neodata en el mes, aunque Administración lo anotara como casa.',
+        'Se encontró su pago en el COMER y el COMER no dice que sea casa, Memorial, agua ni mantenimiento.',
+        'No se encontró su pago, pero ese lote solo tiene pagos de lote en el COMER del mes, aunque Administración lo anotara como casa.',
         'Administración lo anotó en su libro de bancos con un concepto de lote: «Ingresos lotes», «Excedente», «Moratorios», «Pagos jurídico», «Flex» o «Living».',
         'La clave del lote (desarrollo-condominio-número, p. ej. AAAQRO-BBBH-15) tiene H o C como última letra del condominio.',
       ],
       CASAS: [
-        'Se encontró su pago en Neodata y Neodata dice que es casa: su contrato, proyecto, documento o plan de pagos dice «casa», o es un pago de MPS.',
-        'No se encontró su pago, pero ese lote solo tiene pagos de casa en Neodata en el mes, aunque Administración lo anotara como lote.',
+        'Se encontró su pago en el COMER y el COMER dice que es casa: su contrato, proyecto, documento o plan de pagos dice «casa», o es un pago de MPS.',
+        'No se encontró su pago, pero ese lote solo tiene pagos de casa en el COMER del mes, aunque Administración lo anotara como lote.',
         'Administración escribió «casa» o «casas» en el concepto de su libro de bancos.',
         'Entró a una cuenta de MPS, la empresa del grupo que vende casas, y ni el concepto ni la clave del lote dicen otro producto.',
       ],
@@ -193,24 +193,24 @@ const GlosarioBancos = (function () {
         '«Cesión de derecho», «Gastos administrativos» o «Moratorios» anotados en el libro de una cuenta de agua. En el libro de otra cuenta serían trámite o lote.',
         'La clave del lote (desarrollo-condominio-número) tiene O como última letra del condominio.',
         'El concepto está vacío o es uno que el reporte todavía no conoce, y la cuenta de banco es de agua (su libro de bancos es el de OOAM).',
-        'Neodata no lo cambia: lo que Administración anotó como agua se queda como agua.',
+        'El COMER no lo cambia: lo que Administración anotó como agua se queda como agua.',
       ],
       MEMORIAL: [
         'Administración escribió «Memorial» en el concepto de su libro de bancos.',
         'La clave del lote trae MMCQRO, la clave del desarrollo de Memorial, o la palabra MEMORIAL.',
         'El concepto está vacío o es uno que el reporte todavía no conoce, y la cuenta de banco es de Memorial (su libro de bancos es el de Memorial).',
-        'Neodata no lo cambia.',
+        'El COMER no lo cambia.',
       ],
       SEGUROS: [
         'Administración escribió «Protección Maderas» o «Seguros» en el concepto de su libro de bancos.',
         'La clave del lote (desarrollo-condominio-número) tiene S como última letra del condominio.',
         'El concepto está vacío o es uno que el reporte todavía no conoce, y la cuenta de banco es de seguros (su libro de bancos es el de seguros).',
-        'Neodata no lo cambia.',
+        'El COMER no lo cambia.',
       ],
       'POR CLASIFICAR': [
         'Ninguna regla de los otros productos aplicó: el concepto del libro de bancos está vacío o es uno que el reporte todavía no conoce, la clave del lote no dice el producto y la cuenta de banco no es de un producto en particular (como las de agua o seguros).',
         'O Administración anotó en su libro de bancos que no sabe de quién es: «No identificado», un «STP» (transferencia) que se registró el mes anterior, un pago de otra empresa del grupo o un depósito equivocado por aclarar.',
-        'Y tampoco se encontró su pago en Neodata: si se encuentra, Neodata le pone el producto.',
+        'Y tampoco se encontró su pago en el COMER: si se encuentra, el COMER le pone el producto.',
       ],
     },
     // lo que va al pie de la tarjeta: qué es cada cosa que nombran las reglas (libro: en todas)
@@ -219,12 +219,12 @@ const GlosarioBancos = (function () {
       LOTES: LIGA_NEODATA + ' «Flex» y «Living» son planes de pago del lote, no productos.',
       CASAS: LIGA_NEODATA,
       'POR CLASIFICAR': LIGA_NEODATA,
-      OOAM: 'OOAM es quien da el servicio de agua: tomas, consumo y factibilidad. Su sistema no está ligado a Neodata.',
-      MEMORIAL: 'Memorial lleva sus ventas en su propio sistema, no en Neodata.',
+      OOAM: 'OOAM es quien da el servicio de agua: tomas, consumo y factibilidad. Sus pagos no están en el COMER.',
+      MEMORIAL: 'Memorial lleva sus ventas y sus pagos en su propio sistema.',
     },
     // con qué regla se decidió, para el desglose del mes (la «via» de cada parte)
     via: {
-      comer: 'Pago encontrado en Neodata', 'comer-lote': 'Lote con pagos en Neodata', concepto: 'Concepto del libro de bancos', lote: 'Clave del lote',
+      comer: 'Pago encontrado en el COMER', 'comer-lote': 'Lote con pagos en el COMER', concepto: 'Concepto del libro de bancos', lote: 'Clave del lote',
       empresa: 'Empresa que lo recibió', cuenta: 'Libro de la cuenta de banco', banco: 'Devolución', sin: 'Ninguna regla',
     },
   };

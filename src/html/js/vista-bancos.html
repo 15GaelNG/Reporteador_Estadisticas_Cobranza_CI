@@ -144,8 +144,8 @@ const VistaBancos = (function () {
       .concat(hayDif ? { nombre: 'Diferencia', explica: A.diferencia, valor: suma(difs, (x) => x.valor), sub: reales.length ? porMotivo(reales, cent) : [{ nombre: 'Redondeo', valor: cent }] } : [])
       .concat(despues.length ? { nombre: 'Tras el cierre', explica: A.despues, valor: suma(despues, (x) => x.valor), sub: despues } : []) : null;
     $('b-kpis').innerHTML =
-      tarjeta('clientes', '', 'Ingresos Clientes Neodata', suma(neo, monto), 'Con su pago en Neodata', A.neodata) +
-      tarjeta('otros', '+', 'Ingresos Clientes hojas Admon', suma(admon.concat(aparte), monto), 'No encontrados en Neodata', A.admon, listaAdmon) +
+      tarjeta('clientes', '', 'Ingresos Clientes Neodata', suma(neo, monto), 'Con su pago en el COMER', A.neodata) +
+      tarjeta('otros', '+', 'Ingresos Clientes hojas Admon', suma(admon.concat(aparte), monto), 'No encontrados en el COMER', A.admon, listaAdmon) +
       tarjeta('conta', '+', 'Otros ingresos Contabilidad', suma(otros, monto), '', A.otros, listaOtros) +
       tarjeta('neto', '=', 'Ingreso neto del mes', neto, !todos ? 'De ' + nombreP(d.producto) + ' en el mes' : difs ? 'Igual a Administración' : 'Sin cifra de Administración', A.neto, listaNeto);
   }
@@ -394,11 +394,11 @@ const VistaBancos = (function () {
   function notasPend(d, P, tp, est) {
     const p = (v) => m(v / 100), mes = nombreMes(d.D.mes), hoy = (P.cortes || []).join(' · ');
     const corte = P.cierre ? 'Pendientes: corte de ' + mes + '. Un pago está aplicado solo si el COMER lo trae aplicado a más tardar el último día de ' + mes + ' (Memorial, en su propio sistema; el agua no tiene dato); que esté en el ERP no basta.' + (hoy ? ' «Hoy» es la fecha de corte de cada sistema: ' + hoy + '.' : '')
-      : hoy ? 'Pendientes: estado a la fecha de corte de cada sistema: ' + hoy + '.' : 'Pendientes: ya aplicados según la marca de Neodata de cuando se armaron las propuestas.';
+      : hoy ? 'Pendientes: estado a la fecha de corte de cada sistema: ' + hoy + '.' : 'Pendientes: ya aplicados según el reporte de depósitos de Neodata del día en que se armaron las propuestas.';
     const conf = ['alta', 'media', 'baja'].map((q) => q + ' ' + p(tp.conf[q])).join(' · ');
     const puedeVer = !est || !est.inicio || !est.inicio.vistas || est.inicio.vistas.includes('sinid');
     const X = P.extra, grupo = d.rs && d.rs !== 'TODAS' ? ' (en todo el grupo)' : '';
-    const extra = X && X.n ? 'Incluye ' + X.n + ' depósitos (' + m(X.monto) + grupo + ') que la Macro dio por aplicados porque su folio ya estaba en el COMER: al cierre seguían en «por identificar» (cuenta 2150) y Neodata los aplicó después.' +
+    const extra = X && X.n ? 'Incluye ' + X.n + ' depósitos (' + m(X.monto) + grupo + ') que la Macro dio por aplicados porque su folio ya estaba en el COMER: al cierre seguían en «por identificar» (cuenta 2150 del ERP) y el COMER los trae aplicados después.' +
       (X.usd && X.usd[0] ? ' Aparte, ' + X.usd[0] + ' depósitos en cuentas de dólares (' + m(X.usd[1]) + ') también seguían al cierre; no se suman, como en la Macro.' : '') : '';
     return nota(esc(corte)) + (extra ? nota(esc(extra)) : '') + notaPorIdentificar(d, P) + nota('Qué tan segura es la propuesta de producto: ' + conf + '.') +
       (tp.reub ? nota('Incluye ' + p(tp.reub) + ' de reubicaciones (dinero que pasa de un lote a otro), por confirmar con Administración.') : '') +
