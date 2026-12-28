@@ -379,20 +379,15 @@ const VistaBancos = (function () {
     return { clave: 'pendientes', titulo: P.cierre ? '¿Qué quedó sin aplicar?' : '¿Qué sigue sin aplicar?', explica: P.cierre ? A.cierre : A.pendientes, unidad: 'pesos y número de pagos · el % es sobre lo que llegó',
       formato: (v) => m(v), sec: nPagos, pct: 'base', base: 'llegaron', noAplica: (c) => (c.parte && c.base !== 'TRAMITES' ? A.porPendiente : ''), filas };
   }
-  /** Pie de la tabla de pendientes: de cuándo son los datos de cada sistema, qué tan segura es la propuesta de producto y si hay reubicaciones. */
+  /** Pie de la tabla de pendientes: de cuándo son los datos de cada sistema, y el botón para ver cada pago. */
   function notasPend(d, P, tp, est) {
-    const p = (v) => m(v / 100);
     // «Neodata (23-dic)» es el COMER: de ahí sale si un pago de Lotes o Casas ya está aplicado
     const sistemas = (P.cortes || []).map((t) => { const x = String(t).match(/^(.*?)\s*\((.*)\)\s*$/) || [null, String(t), '']; return { n: x[1] === 'Neodata' ? 'COMER' : x[1], f: x[2] }; });
     const chip = (x) => { const sin = /no hay datos/i.test(x.f); return '<span class="b-chip' + (sin ? ' b-chip--sin' : '') + '"><b>' + esc(x.n) + '</b>' + esc(sin ? 'sin datos de aplicación' : x.f) + '</span>'; };
     const datos = sistemas.length ? sistemas.map(chip).join('') : '<span class="b-chip"><b>Depósitos de Neodata</b>del día de las propuestas</span>';
-    const conf = ['alta', 'media', 'baja'].filter((q) => tp.conf[q] > 0), nom = (q) => q[0].toUpperCase() + q.slice(1);
-    const barra = '<span class="b-conf-barra" aria-hidden="true">' + conf.map((q) => '<span class="b-conf--' + q + '" style="flex-grow:' + Math.max(1, Math.round(tp.conf[q] * 1000 / conf.reduce((s, k) => s + tp.conf[k], 0))) + '"></span>').join('') + '</span>' +
-      '<span class="b-conf-leyenda">' + conf.map((q) => '<span class="b-conf-item"><span class="b-conf-punto b-conf--' + q + '"></span>' + nom(q) + ' <b class="num">' + p(tp.conf[q]) + '</b></span>').join('') + '</span>';
     const fila = (ico, etq, dato) => '<div class="b-pie-fila"><span class="b-pie-etq"><i data-lucide="' + ico + '" class="ico"></i>' + etq + '</span><span class="b-pie-dato">' + dato + '</span></div>';
     const puedeVer = !est || !est.inicio || !est.inicio.vistas || est.inicio.vistas.includes('sinid');
-    return '<div class="b-pie">' + fila('calendar-clock', 'Datos al', datos) + (conf.length ? fila('gauge', 'Confianza del producto propuesto', barra) : '') +
-      (tp.reub ? '<div class="b-pie-aviso"><i data-lucide="arrow-left-right" class="ico"></i><span>Incluye <b class="num">' + p(tp.reub) + '</b> de reubicaciones (dinero que pasa de un lote a otro), por confirmar con Administración.</span></div>' : '') +
+    return '<div class="b-pie">' + fila('calendar-clock', 'Datos al', datos) +
       (puedeVer ? '<div class="b-pie-accion"><button class="boton boton--secundario" data-pend-ver><i data-lucide="search" class="ico"></i>Ver cada pago en «Sin identificar»</button></div>' : '') + '</div>';
   }
   const enlazarPend = (el) => el.querySelectorAll('[data-pend-ver]').forEach((b) => { b.onclick = () => Estado.cambiar({ vista: 'sinid' }); });

@@ -144,7 +144,7 @@
   .tx .tx-dado { font-size: 10px; font-weight: 600; letter-spacing: .02em; color: var(--color-texto-suave); margin-right: 6px; text-transform: uppercase; }
   .tx .tx-na { color: var(--color-texto-suave); }
   .tx .tx-nd abbr { text-decoration: none; color: var(--color-texto-suave); font-size: var(--texto-xs); }
-  /* pie de la tabla de pendientes: de cuándo son los datos, qué tan segura es la propuesta y avisos */
+  /* pie de la tabla de pendientes: de cuándo son los datos, y el botón para ver cada pago */
   .b-pie { display: grid; gap: 10px; margin-top: 14px; padding: 12px 16px; border: 1px solid var(--color-borde); border-radius: var(--radio-m); background: var(--color-fondo); }
   .b-pie-fila { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 12px; align-items: center; }
   .b-pie-etq { display: inline-flex; align-items: center; gap: 7px; font-size: var(--texto-xs); font-weight: 600; color: var(--color-texto-suave); }
@@ -153,17 +153,6 @@
   .b-chip { display: inline-flex; align-items: baseline; gap: 6px; padding: 2px 10px; border: 1px solid var(--color-borde); border-radius: 999px; background: var(--color-superficie); font-size: var(--texto-xs); color: var(--color-texto-suave); white-space: nowrap; }
   .b-chip b { color: var(--color-texto); font-weight: 650; }
   .b-chip--sin { border-style: dashed; background: transparent; }
-  .b-conf-barra { display: flex; gap: 2px; flex: 0 1 220px; min-width: 120px; height: 8px; border-radius: 999px; overflow: hidden; }
-  .b-conf--alta { background: var(--estado-info); }
-  .b-conf--media { background: color-mix(in srgb, var(--estado-info) 55%, var(--color-superficie)); }
-  .b-conf--baja { background: color-mix(in srgb, var(--estado-info) 25%, var(--color-superficie)); }
-  .b-conf-leyenda { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: var(--texto-xs); color: var(--color-texto-suave); }
-  .b-conf-item { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
-  .b-conf-item b { color: var(--color-texto); font-weight: 650; }
-  .b-conf-punto { width: 9px; height: 9px; border-radius: 3px; flex: none; }
-  .b-pie-aviso { display: flex; align-items: flex-start; gap: 8px; padding: 8px 12px; border: 1px solid color-mix(in srgb, var(--estado-aviso) 30%, transparent); border-radius: var(--radio-m); background: var(--estado-aviso-suave); font-size: var(--texto-s); color: var(--color-texto); }
-  .b-pie-aviso .ico { width: 16px; height: 16px; margin-top: 2px; flex: none; color: var(--estado-aviso); }
-  .b-pie-aviso b { font-weight: 650; }
   .b-pie-accion { display: flex; padding-top: 2px; }
   @media (max-width: 640px) { .b-pie-fila { grid-template-columns: minmax(0, 1fr); gap: 4px; } }
   /* las tres cifras de la tabla de «Todos» (cada una lleva a su bloque) */
