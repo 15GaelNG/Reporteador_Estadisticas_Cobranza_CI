@@ -118,7 +118,7 @@ Esquema de compra (solo Lotes): UPGRADE sale del CRM y FLEX del proyecto del COM
 | Vencida sin jurídico | Igual, solo CASA y VENTA |
 | Mes corriente / vencido / adelantado | COMER del mes, hoja Editado: Σ monto aplicado según Obs CI 1 |
 | CD + TI | Σ monto aplicado a documentos de crédito con Obs CI 1 = cesión de derechos o traspaso interno (en IID solo cesiones) |
-| % corriente | Mes corriente ÷ cobranza ideal |
+| % corriente | Mes corriente ÷ cobranza ideal. En el total del grupo, dividiendo los totales (no el promedio de las empresas) |
 | Total cobrado y % total | (Mes corriente + CD + TI + mes vencido) ÷ cobranza ideal |
 | % vencido recuperado | Mes vencido ÷ vencida sin jurídico |
 | Ideal + vencido | Cobranza ideal + lo cobrado de mes vencido (así lo calcula el libro, aunque su título diga «cartera vencida») |
@@ -148,10 +148,9 @@ y la pantalla dice el error.
 | 23-dic-2026 | La cifra principal de pendientes es lo que quedó al cierre del mes, no el estado a hoy. Los trámites van como columna propia. |
 | 25-dic-2026 | Noviembre se arma rebobinando los estados de cuenta de Neodata, no con un estimado. |
 | 28-dic-2026 | Un pago está aplicado solo cuando el COMER lo trae aplicado. El ERP ya no decide el corte de pendientes: se quitó «quizá aplicados a mano». |
+| 28-dic-2026 | En «Cobranza del mes», el % de la fila Total divide los totales del grupo, igual que las tarjetas. El promedio simple del libro de CI queda como nota. |
 
 **Por decidir:**
 
-- **% de la fila Total en «Cobranza del mes».** Hoy es el promedio simple de los % de las empresas, como el libro (IID pesa igual que
-  CIB). Las tarjetas dividen los totales. Hay que escoger uno como oficial.
 - **Estatus de las tablas de CI de julio a septiembre:** no coincide con su propia reconstrucción lote por lote. Preguntar cuál usó.
 - **Agua:** no hay fuente para saber si un pago de agua ya se aplicó.

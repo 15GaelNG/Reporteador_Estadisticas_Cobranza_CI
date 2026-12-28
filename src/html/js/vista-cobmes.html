@@ -29,7 +29,7 @@ const VistaCobMes = (function () {
     vencido: 'Monto total aplicado con Obs CI 1 = MES VENCIDO. En el libro: hoja Mes Vencido.',
     total: 'Mes corriente + CD + TI + mes vencido.',
     idealVenc: 'Así lo rotula el libro («Cobranza ideal corriente + cartera vencida (sin jurídico)»), pero la fórmula suma la cobranza ideal más lo COBRADO de mes vencido, no la cartera vencida.',
-    promedio: 'Como en el libro: promedio simple de los % de cada empresa (todas pesan igual).',
+    promedio: 'Dividiendo los totales del grupo, igual que las tarjetas (decisión del 28-dic). El libro de CI saca el promedio simple de los % de cada empresa, donde todas pesan igual:',
     sinJur: 'Cartera vencida de lotes con casa y sin casa (sin Jurídico), del cierre del mes anterior: lo que Cobranza persigue.',
     pv: 'Mes vencido cobrado ÷ cartera vencida sin jurídico. Así lo calcula el anual de CI («Porcentaje cobranza (vencida)»).',
     pt: 'Mes corriente + CD + TI + mes vencido, ÷ cobranza ideal. Así lo calcula el anual de CI.',
@@ -124,9 +124,9 @@ const VistaCobMes = (function () {
       '<td class="num cm-sep' + a + '">' + cifra(f.iv) + '</td><td class="num cm-pct' + a + '">' + pct(f.piv) + '</td></tr>';
     const varias = filas.length > 1;
     const pie = varias ? '<tfoot><tr class="fila-subtotal"><td>Total</td><td class="num' + a + '">' + moneda(S('ideal')) + '</td><td class="num">' + moneda(S('corr')) + '</td>' +
-      '<td class="num cm-pct' + a + '" title="' + esc(AYUDA.promedio + ' Dividiendo los totales: ' + pct(S('corr') / S('ideal'))) + '">' + pct(promedio(filas.map((f) => f.pc))) + '</td>' +
+      '<td class="num cm-pct' + a + '" title="' + esc(AYUDA.promedio + ' ' + pct(promedio(filas.map((f) => f.pc)))) + '">' + pct(S('corr') / S('ideal')) + '</td>' +
       '<td class="num">' + moneda(S('cdti')) + '</td><td class="num">' + moneda(S('venc')) + '</td><td class="num">' + moneda(S('total')) + '</td>' +
-      '<td class="num cm-pct' + a + '" title="' + esc(AYUDA.promedio + ' Dividiendo los totales: ' + pct(S('total') / S('ideal'))) + '">' + pct(promedio(filas.map((f) => f.pt))) + '</td>' +
+      '<td class="num cm-pct' + a + '" title="' + esc(AYUDA.promedio + ' ' + pct(promedio(filas.map((f) => f.pt)))) + '">' + pct(S('total') / S('ideal')) + '</td>' +
       '<td class="num cm-sep' + a + '">' + moneda(S('iv')) + '</td><td class="num cm-pct' + a + '">' + pct(S('total') / S('iv')) + '</td></tr></tfoot>' : '';
     return '<div class="tabla-envoltura"><table class="tabla-reporte tx cm-tabla"><thead><tr><th>Empresa</th>' + col('Cobranza ideal', AYUDA.ideal) + col('Mes corriente', AYUDA.corriente) +
       '<th class="num cm-pct">%</th>' + col('CD + TI', AYUDA.cdti) + col('Mes vencido', AYUDA.vencido) + col('Total cobrado', AYUDA.total) + '<th class="num cm-pct">%</th>' +
