@@ -78,44 +78,47 @@ Esquema de compra (solo Lotes): UPGRADE sale del CRM y FLEX del proyecto del COM
 
 ## 5. Número de clientes
 
-- **Persona:** gente distinta que depositó en el mes; quien tiene varios lotes cuenta una vez. **Lote o contrato:** cuántos distintos
-  recibieron un depósito.
+- **Persona:** el titular del contrato (persona física o moral); quien tiene varios lotes cuenta una vez. Los copropietarios no se
+  cuentan. **Lote o contrato:** cuántos distintos recibieron un depósito.
 - Se cuenta por empresa × producto. En «Todos», cada persona va una vez aunque haya pagado varios productos.
-- **De qué depósitos:** los renglones del banco con producto de venta y con lote. En Mantenimiento, también los contratos con pago en
-  el COMER de GPH del mes. No tienen clientes: lo que no es venta, lo que no tiene producto y las devoluciones.
-- **Dueño de cada lote**, el primero que lo encuentre:
-  1. Inventario de clientes de Neodata, por contrato (en Neodata un «cliente» es un contrato).
-  2. Para agua, seguros y trámites, el **lote base** (el terreno: el condominio sin su última letra y el número sin ceros), buscado
-     en Neodata, luego en el inventario del CRM (lotes contratados o apartados) y luego en la lista de clientes de OOAM.
-  3. Memorial: la referencia de la venta en su sistema.
-- **De nombre a persona:** nombre normalizado (mayúsculas, sin acentos ni signos) y RFC válido (4 letras + 6 dígitos, no genérico).
-  Se juntan los lotes con el mismo nombre (si un nombre trae dos o más RFC, una persona por RFC) y los que tienen el mismo RFC aunque
-  el nombre esté escrito distinto.
-- **Casos especiales:** cada toma de agua de un desarrollo adherente es un cliente; la factibilidad de agua la pagan las
-  desarrolladoras y no cuenta; los depósitos sin lote no cuentan; un lote sin dueño encontrado cuenta como un cliente, y si son más
-  de 5 % de los lotes del grupo el conteo sale «≈».
-
-### 5.1 Reglas decididas el 28-dic-2026 (auditoría de clientes)
-
-Lo que el código ya hace y el documento no decía:
-- El dueño se busca primero por la **clave exacta** en Neodata, luego en el CRM y luego en la lista de OOAM; si ninguna la trae, por el
-  **lote base** en ese mismo orden. El lote base vale para todos los productos, no solo para agua, seguros y trámites.
-- En Mantenimiento, los pagos con «CUENTA DE ORDEN» en el COMER de GPH no cuentan en GPH (el dinero entró a otra empresa).
-
-Reglas nuevas (por aplicar en el código):
-- **Persona = titular principal:** la persona física o moral a cuyo nombre está el contrato. Los copropietarios no se cuentan.
-- **El nombre se compara en el mismo orden en todas las fuentes** (nombre + apellido paterno + materno). Neodata trae el nombre
-  completo con los apellidos primero; se arma con sus campos separados.
-- **El RFC junta dos nombres solo si los nombres se parecen** (un RFC copiado a otra persona no las vuelve una).
-- **Los nombres de relleno** («DISPONIBLE», «LIBRE», «SIN CLIENTE»…) no son persona en ninguna fuente.
-- **Memorial:** el número final del lote del banco es el **id de la venta**; la referencia solo de respaldo.
-- **El lote de un depósito:** si el depósito está ligado a un pago del COMER, el contrato es el de ese pago; si no, el que escribió
-  Administración (también con espacios en vez de guiones o el número pegado al condominio).
-- **Casa o lote:** manda el COMER, que lo distingue por el documento (los que dicen «CASA»: plan de crédito, enganche, enganche
-  diferido, abono a capital). Si el depósito no tiene pago del COMER, el concepto de Administración.
-- **Agua:** QROJMC y CAVQRO son desarrollos adherentes (no existen en los padrones de Maderas).
-- **Cuenta de orden de mantenimiento:** el contrato cuenta en la empresa a cuya cuenta entró el dinero.
 - **El mes:** un cliente cuenta en el mes en que su dinero llegó al banco, aunque el COMER lo aplique antes o después.
+- **De qué depósitos:** los renglones del banco con producto de venta y con lote. En Mantenimiento, también los contratos con pago en
+  el COMER de GPH del mes (menos los de «CUENTA DE ORDEN»: ese dinero entró a una cuenta que no es de GPH). No tienen clientes: lo
+  que no es venta, lo que no tiene producto y las devoluciones.
+- **El lote de cada depósito:** si el depósito liga con un pago del COMER y el COMER decide su producto, el contrato de ese pago
+  (Administración a veces escribe el lote con el nombre del condominio o sin guiones); si no, el que escribió Administración, con las
+  siglas mal escritas corregidas (lista en la configuración).
+- **Casa o lote:** manda el COMER, que lo distingue por el texto «CASA» de su documento, plan o proyecto. Si el depósito no liga con
+  un pago, manda lo que digan todos los pagos del COMER de ese lote en el mes, si coinciden; si no hay o están mezclados, el concepto de
+  Administración. Esto mueve el dinero entre Lotes y Casas, no el total.
+- **Dueño de cada lote**, el primero que lo encuentre:
+  1. La clave exacta en el inventario de clientes de Neodata (contrato o vivienda; en Neodata un «cliente» es un contrato; el contrato
+     sin sufijo gana sobre -C1, -C2), luego en el inventario del CRM (lotes contratados, apartados o de intercambio) y luego en la
+     lista de clientes de OOAM.
+  2. Si ninguna la trae, el **lote base** (el terreno: el condominio sin su última letra y el número sin ceros), en ese mismo orden.
+     Así encuentra su dueño el agua, los seguros y los trámites, y también un lote con la letra del condominio cambiada.
+  3. Memorial: el número final del lote del banco es el **id de la venta** en su sistema; la referencia, solo de respaldo.
+- **De nombre a persona:** nombre normalizado (mayúsculas, sin acentos ni signos) y en el mismo orden en todas las fuentes: nombre y
+  apellidos (Neodata trae el nombre completo con los apellidos primero; se arma con sus campos). RFC válido: 4 letras + 6 dígitos, no
+  genérico. Se juntan los lotes con el mismo nombre (si un nombre trae dos o más RFC, una persona por RFC) y los que tienen el mismo
+  RFC solo si los nombres se parecen (comparten dos palabras, contando un error de dedo, y algún apellido): un RFC copiado a otra
+  persona no las vuelve una. Los nombres de relleno («DISPONIBLE», «LIBRE», «SIN CLIENTE»…) no son persona en ninguna fuente.
+- **Casos especiales:** cada toma de agua de un desarrollo adherente es un cliente (adherente = no está en ningún padrón de Maderas, o
+  está en la lista de la configuración); la factibilidad de agua la pagan las desarrolladoras y no cuenta (la «constancia de
+  factibilidad» la pide una persona: esa sí es suya); los depósitos sin lote no cuentan; un lote sin dueño encontrado cuenta como un
+  cliente, y si son más de 5 % de los lotes del grupo el conteo sale «≈».
+
+### 5.1 Decisiones del 28-dic-2026 (auditoría de clientes)
+
+Aplicadas en pruebas el mismo día: persona = titular; nombre de Neodata en el orden de las demás fuentes; RFC solo entre nombres
+parecidos; relleno fuera en todas las fuentes; Memorial por id de venta; lote del contrato del COMER; casa o lote por el COMER;
+QROJMC y CAVQRO son adherentes (no existen como desarrollos de Maderas).
+
+No aplicadas:
+- **Lote de Administración más tolerante** (espacios, número pegado): con el contrato del COMER ya no hace falta; casi todo lo que
+  Admon escribe así liga con un pago.
+- **Cuenta de orden en la empresa donde entró el dinero:** todos esos pagos van a una sola cuenta bancaria que no está en el
+  catálogo; falta que Administración diga de qué empresa es.
 
 ## 6. Pagos pendientes de aplicar
 
@@ -175,7 +178,7 @@ y la pantalla dice el error.
 | 25-dic-2026 | Noviembre se arma rebobinando los estados de cuenta de Neodata, no con un estimado. |
 | 28-dic-2026 | Un pago está aplicado solo cuando el COMER lo trae aplicado. El ERP ya no decide el corte de pendientes: se quitó «quizá aplicados a mano». |
 | 28-dic-2026 | Cobranza: cuando los libros de CI se contradicen entre meses, manda la lógica de los más recientes (junio a septiembre, al centavo). Las variaciones de enero a mayo no se copian. |
-| 28-dic-2026 | Clientes: persona = titular principal (sin copropietarios); casa o lote lo decide el COMER por su documento y, sin pago del COMER, Administración; QROJMC y CAVQRO son adherentes; Memorial por id de venta (§5.1). |
+| 28-dic-2026 | Clientes: persona = titular principal (sin copropietarios); casa o lote lo decide el COMER por su documento y, sin pago ligado, los pagos del COMER del lote o Administración; QROJMC y CAVQRO son adherentes; Memorial por id de venta; nombre en el mismo orden; RFC solo entre nombres parecidos (§5, §5.1). |
 | 28-dic-2026 | Cobranza: los lotes cuyo siguiente documento es todo el saldo cuentan completos en la ideal, como en CI, y ya no llevan aviso en pantalla. |
 | 28-dic-2026 | En «Cobranza del mes», el % de la fila Total divide los totales del grupo, igual que las tarjetas. Es lo que CI presenta en su lámina de enero a mayo (comprobado contra sus PDF de revisión); la celda «PROMEDIO» de su Excel (promedio simple de las empresas) no se presenta y queda solo como nota. |
 

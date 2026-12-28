@@ -87,9 +87,13 @@ function calcular(mes, opciones) {
   if (!crm) avisos.push('No encuentro el reporte de reestructura del CRM: Lotes sale sin esquema de compra');
   else if (crm.raros) avisos.push('El reporte de reestructura trae ' + crm.raros + ' renglones con un proceso que no conozco');
   const esquema = crm && E.clasificador({ upgrade: crm.lotes, etapasFlex: (actual || {}).flex, finMes: Date.UTC(Number(mes.slice(0, 4)), Number(mes.slice(5)), 0) / 864e5 + 25569 });
+  // casa o lote de un depósito sin liga: lo que dicen todos los pagos del COMER de su lote en el mes (si coinciden)
+  const casaLote = new Map();
+  for (const L of Object.values((actual || {}).pagos || {})) for (const p of L) if (p.k && (p.producto === 'CASAS' || p.producto === 'LOTES')) { const k = p.rs + '|' + p.k; (casaLote.get(k) || casaLote.set(k, new Set()).get(k)).add(p.producto); }
+  const casaDe = (rs, lote) => { const s = lote && casaLote.get(rs + '|' + lote); return s && s.size === 1 ? [...s][0] : ''; };
   const resolver = (c, ligas, tipos, meta) => {
     const movs = c.estado && est.porCuenta[c.estado.archivo + '|' + (c.estado.cta || c.estado.hoja)];
-    const datos = { grupo, inicioMes, esquema, comer: (r) => ligas.de(r.rsHoy || c.rs)(r), renglones: libros[c.id], reglas: reglas[c.claves], tipos: tipos && tipos.filas[c.id], bloques: tipos && tipos.bloques[c.id] };
+    const datos = { grupo, inicioMes, esquema, casaDe: (r, lote) => casaDe(r.rsHoy || c.rs, lote), comer: (r) => ligas.de(r.rsHoy || c.rs)(r), renglones: libros[c.id], reglas: reglas[c.claves], tipos: tipos && tipos.filas[c.id], bloques: tipos && tipos.bloques[c.id] };
     if (movs) { datos.movs = movs; datos.excepciones = cat.excepciones.filter((e) => e.mes === mes && e.cuenta === c.id); }
     if (c.soloCifra && meta) datos.cifra = meta;
     return B.cuenta({ rs: c.rs, libro: c.libro ? c.libro.nombre : '', regla: c.regla || (movs ? '' : 'general') }, datos);

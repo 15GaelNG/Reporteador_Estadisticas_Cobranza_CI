@@ -17,7 +17,7 @@ test('lote base: el del terreno y el del agua son el mismo (sin la última letra
   assert.strictEqual(C.base('AAAXXX-BBBH-007'), 'AAAXXX-BBB-7');
   assert.strictEqual(C.base('AAAXXX-BBBO-07'), 'AAAXXX-BBB-7');
   assert.strictEqual(C.base('sin forma'), '');
-  assert.deepStrictEqual(C.buscaMemorial('MMMXXX-PAQT-123456'), ['R7:123456', 'R6:123456', 'I:123456']);
+  assert.deepStrictEqual(C.buscaMemorial('MMMXXX-PAQT-123456'), ['I:123456', 'R7:123456', 'R6:123456'], 'primero el id de la venta');
   assert.deepStrictEqual(C.llavesMemorial('45', '10609123456'), ['I:45', 'R6:123456', 'R7:9123456']);
 });
 
@@ -46,14 +46,29 @@ test('clientes: sin dueño cuenta por lote, con «aprox» y cuánto dinero; sin 
   assert.strictEqual(r.sinLote.E1.OOAM, 700);
 });
 
-test('clientes: memorial por la referencia de la venta y mantenimiento por los pagos del COMER de GPH', () => {
-  const F = fuentes({}, {}, { 'R6:123456': dueño('LUZ DOS') });
+test('clientes: memorial por el id de la venta (no por la referencia de otra) y mantenimiento por los pagos del COMER de GPH', () => {
+  const F = fuentes({}, {}, { 'I:123456': dueño('LUZ DOS'), 'R6:123456': dueño('OTRA VENTA') });
   const gph = [{ cliente: 'Luz  Dos', lotes: ['AAAXXX-BBBM-9'] }, { cliente: 'Otro', lotes: ['AAAXXX-BBBM-8'], orden: true }];
   const r = C.contar([fila('E1', 'MEMORIAL', 'MMMXXX-PAQT-123456', 3)], gph, F);
   assert.strictEqual(r.clientes.E1.MEMORIAL.clientes, 1);
   assert.strictEqual(r.clientes.E1.MEMORIAL.aprox, false);
   assert.strictEqual(r.clientes.GPH.MANTENIMIENTO.lotes, 1, 'la cuenta de orden no cuenta');
   assert.strictEqual(r.clientes.TODAS.TODOS.clientes, 1, 'el mismo nombre en memorial y mantenimiento es una persona');
+});
+
+test('clientes: el RFC junta solo nombres parecidos (también con un error de dedo); el relleno no es persona', () => {
+  assert.strictEqual(C.parecidos('ANA PEREZ LOPEZ', 'ANA PERES LOPEZ'), true);
+  assert.strictEqual(C.parecidos('MARIA LUISA PEREZ LOPEZ', 'MARIA LUISA GARCIA RUIZ'), false, 'RFC copiado a otra persona');
+  const F = fuentes({ 'AAAXXX-BBBH-1': dueño('ANA PEREZ LOPEZ', 'PELA800101'), 'AAAXXX-BBBH-2': dueño('ANA PERES LOPEZ', 'PELA800101'), 'AAAXXX-BBBH-3': dueño('JUAN GARCIA RUIZ', 'PELA800101') });
+  const r = C.contar(['1', '2', '3'].map((n) => fila('E1', 'LOTES', 'AAAXXX-BBBH-' + n, 1)), null, F);
+  assert.strictEqual(r.clientes.E1.LOTES.clientes, 2);
+  assert.deepStrictEqual([C.persona('Disponible'), C.persona('Lote libre'), C.persona('Juan Libreros')], ['', '', 'JUAN LIBREROS']);
+});
+
+test('clientes: las siglas mal escritas del libro se corrigen antes de buscar al dueño', () => {
+  const F = Object.assign(fuentes({ 'AAAXXX-BBBO-1': dueño('ANA UNO') }), { alias: new Map([['AAAXYX', 'AAAXXX']]), desarrollos: new Set(['AAAXXX']) });
+  const r = C.contar([fila('E1', 'OOAM', 'AAAXYX-BBBO-1', 5), fila('E1', 'OOAM', '', 2)], null, F);
+  assert.deepStrictEqual([r.clientes.E1.OOAM.sinNombre, r.clientes.E1.OOAM.grupos.maderas.clientes], [0, 1]);
 });
 
 test('clientes: no cuenta lo que no es de clientes', () => {
@@ -64,15 +79,17 @@ test('clientes: no cuenta lo que no es de clientes', () => {
 test('fuentes: lee el inventario de Neodata por contrato y vivienda, el CRM solo con dueño y Memorial por referencia', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'parte2-'));
   const escribir = (rel, filas) => { fs.mkdirSync(path.join(dir, rel), { recursive: true }); fs.writeFileSync(path.join(dir, rel, 'filas.jsonl'), filas.map((x) => JSON.stringify(x)).join('\n') + '\n'); };
-  escribir('neo/2026-01-01_EMPRESA-E1', [{ Contrato: 'AAAXXX-BBBH-001', Vivienda: 'AAAXXX-BBBH-001', NombreCompleto: 'Ána Uno', RFC: 'UNOA800101XX1' }]);
+  escribir('neo/2026-01-01_EMPRESA-E1', [{ Contrato: 'AAAXXX-BBBH-001', Vivienda: 'AAAXXX-BBBH-001', Nombre: 'Ána', ApellidoPaterno: 'Uno', ApellidoMaterno: '', NombreCompleto: 'Uno Ána', RFC: 'UNOA800101XX1' },
+    { Contrato: 'AAAXXX-BBBH-004', NombreCompleto: 'Disponible' }]);
   escribir('crm/2026-01-01', [{ nombreLote: 'AAAXXX-DDDH-002', nombreCliente: 'Beto Dos', idStatusLote: 2 }, { nombreLote: 'AAAXXX-DDDH-003', nombreCliente: 'Alguien', idStatusLote: 1 }]);
   escribir('mem/2026-01-01', [{ idVenta: 7, referencia: '10601123456', nombreCliente: 'Luz Tres' }]);
   const avisos = [], F = C.fuentes({ neo_inventario: path.join(dir, 'neo'), crm_inventario: path.join(dir, 'crm'), memorial_ventas: path.join(dir, 'mem'), ooam_clientes: path.join(dir, 'no-hay'), adherentes: ['lisxxx'] }, avisos);
-  assert.deepStrictEqual(F.exacto.get('AAAXXX-BBBH-001'), { nombre: 'ANA UNO', rfc: 'UNOA800101' });
+  assert.deepStrictEqual(F.exacto.get('AAAXXX-BBBH-001'), { nombre: 'ANA UNO', rfc: 'UNOA800101' }, 'Neodata con el nombre primero, como las demás fuentes');
+  assert.strictEqual(F.exacto.has('AAAXXX-BBBH-004'), false, 'DISPONIBLE no es dueño');
   assert.strictEqual(F.base.get('AAAXXX-BBB-1').nombre, 'ANA UNO');
   assert.strictEqual(F.exacto.get('AAAXXX-DDDH-002').nombre, 'BETO DOS');
   assert.strictEqual(F.exacto.has('AAAXXX-DDDH-003'), false, 'un lote disponible no tiene dueño');
-  assert.strictEqual(F.memorial.get('R6:123456').nombre, 'LUZ TRES');
+  assert.strictEqual(F.memorial.get('I:7').nombre, 'LUZ TRES');
   assert.strictEqual(avisos.length, 1, 'falta OOAM: avisa y sigue');
   assert.deepStrictEqual([...F.desarrollos].sort(), ['AAAXXX'], 'los desarrollos de Maderas salen de Neodata y del CRM');
   assert.deepStrictEqual([...F.adherentes], ['LISXXX']);
