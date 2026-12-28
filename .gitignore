@@ -44,3 +44,6 @@ src/servidor/Entorno.js
 # Lógica del reporte de cobranza de CI: lleva cifras reales de cartera
 docs/logica-reporte-cobranza.md
 docs/metodologia-ingresos-parte-2.md
+
+# Conciliación de ingresos de los contadores (Excel y notas con cifras reales)
+docs/conciliacion-contadores/
