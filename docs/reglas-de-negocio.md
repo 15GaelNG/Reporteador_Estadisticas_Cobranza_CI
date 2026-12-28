@@ -38,8 +38,10 @@ el reporte exacto.
 
 1. El cliente paga en una cuenta de agua (estado de cuenta del banco).
 2. Administración lo anota en el libro de bancos de esa cuenta con su lote y concepto (TOMA, CONSUMO…).
-3. Contabilidad lo registra en el ERP como «Depósitos por identificar OOAM» (póliza I: banco contra la cuenta 2150). Ahí están todos
-   los depósitos, pero sin cliente.
+3. Contabilidad lo registra en el ERP como «Depósitos por identificar OOAM» (póliza I: banco contra la cuenta 2150). Cada renglón copia en
+   su texto el lote y el concepto del libro («F#OAM-… LOTE CONCEPTO»): se sabe el lote, pero no está aplicado a la cuenta del cliente
+   ni dice qué cuota pagó. No todo entra así: en noviembre de 2026 las cuentas de depósitos en efectivo de FRO e IPQ no aparecieron en
+   el ERP del mes, y en CIB parte entra directo como recibo de OOAM (paso 4).
 4. La caja de OOAM captura el pago en su sistema y lo aplica a las cuotas de la toma. Al capturarlo, el sistema de OOAM manda al ERP
    un recibo (póliza DC «RECIBO MENSUALIDAD DE TOMA / DE ENGANCHE / APARTADO», banco contra la cuenta del cliente 1153, con la «FECHA
    OOAM» de captura) y una póliza D quita el «por identificar». **Para el agua, «aplicado» es este paso.**
