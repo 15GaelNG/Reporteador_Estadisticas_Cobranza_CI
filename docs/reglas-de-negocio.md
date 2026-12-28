@@ -95,6 +95,28 @@ Esquema de compra (solo Lotes): UPGRADE sale del CRM y FLEX del proyecto del COM
   desarrolladoras y no cuenta; los depósitos sin lote no cuentan; un lote sin dueño encontrado cuenta como un cliente, y si son más
   de 5 % de los lotes del grupo el conteo sale «≈».
 
+### 5.1 Reglas decididas el 28-dic-2026 (auditoría de clientes)
+
+Lo que el código ya hace y el documento no decía:
+- El dueño se busca primero por la **clave exacta** en Neodata, luego en el CRM y luego en la lista de OOAM; si ninguna la trae, por el
+  **lote base** en ese mismo orden. El lote base vale para todos los productos, no solo para agua, seguros y trámites.
+- En Mantenimiento, los pagos con «CUENTA DE ORDEN» en el COMER de GPH no cuentan en GPH (el dinero entró a otra empresa).
+
+Reglas nuevas (por aplicar en el código):
+- **Persona = titular principal:** la persona física o moral a cuyo nombre está el contrato. Los copropietarios no se cuentan.
+- **El nombre se compara en el mismo orden en todas las fuentes** (nombre + apellido paterno + materno). Neodata trae el nombre
+  completo con los apellidos primero; se arma con sus campos separados.
+- **El RFC junta dos nombres solo si los nombres se parecen** (un RFC copiado a otra persona no las vuelve una).
+- **Los nombres de relleno** («DISPONIBLE», «LIBRE», «SIN CLIENTE»…) no son persona en ninguna fuente.
+- **Memorial:** el número final del lote del banco es el **id de la venta**; la referencia solo de respaldo.
+- **El lote de un depósito:** si el depósito está ligado a un pago del COMER, el contrato es el de ese pago; si no, el que escribió
+  Administración (también con espacios en vez de guiones o el número pegado al condominio).
+- **Casa o lote:** manda el COMER, que lo distingue por el documento (los que dicen «CASA»: plan de crédito, enganche, enganche
+  diferido, abono a capital). Si el depósito no tiene pago del COMER, el concepto de Administración.
+- **Agua:** QROJMC y CAVQRO son desarrollos adherentes (no existen en los padrones de Maderas).
+- **Cuenta de orden de mantenimiento:** el contrato cuenta en la empresa a cuya cuenta entró el dinero.
+- **El mes:** un cliente cuenta en el mes en que su dinero llegó al banco, aunque el COMER lo aplique antes o después.
+
 ## 6. Pagos pendientes de aplicar
 
 - **Qué entra:** los depósitos del mes que el ERP trae como «Encontrados» o «No especificado». Se suman los que la Macro dio por
@@ -153,6 +175,7 @@ y la pantalla dice el error.
 | 25-dic-2026 | Noviembre se arma rebobinando los estados de cuenta de Neodata, no con un estimado. |
 | 28-dic-2026 | Un pago está aplicado solo cuando el COMER lo trae aplicado. El ERP ya no decide el corte de pendientes: se quitó «quizá aplicados a mano». |
 | 28-dic-2026 | Cobranza: cuando los libros de CI se contradicen entre meses, manda la lógica de los más recientes (junio a septiembre, al centavo). Las variaciones de enero a mayo no se copian. |
+| 28-dic-2026 | Clientes: persona = titular principal (sin copropietarios); casa o lote lo decide el COMER por su documento y, sin pago del COMER, Administración; QROJMC y CAVQRO son adherentes; Memorial por id de venta (§5.1). |
 | 28-dic-2026 | Cobranza: los lotes cuyo siguiente documento es todo el saldo cuentan completos en la ideal, como en CI, y ya no llevan aviso en pantalla. |
 | 28-dic-2026 | En «Cobranza del mes», el % de la fila Total divide los totales del grupo, igual que las tarjetas. Es lo que CI presenta en su lámina de enero a mayo (comprobado contra sus PDF de revisión); la celda «PROMEDIO» de su Excel (promedio simple de las empresas) no se presenta y queda solo como nota. |
 
