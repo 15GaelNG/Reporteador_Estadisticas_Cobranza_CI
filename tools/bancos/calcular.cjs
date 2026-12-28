@@ -154,8 +154,8 @@ function calcular(mes, opciones) {
   if (sinNombreAgua.length) avisos.push('Clientes: agua de desarrollos de Maderas sin dueño encontrado: ' + sinNombreAgua.map(([k, n]) => k.slice(5) + ' ' + n).join(', '));
   const pend = Pendientes.leer(CONF.bancos.propuestas, mes);
   if (!pend) avisos.push('No hay propuestas-unidas-' + mes + '.csv: el mes sale sin pagos pendientes de aplicar');
-  if (pend && !pend.cierre) avisos.push('No hay aplicados-erp-' + mes + '.csv (tools/bancos/aplicados-erp.cjs): los pendientes salen sin el corte del mes, solo con el estado de Neodata');
-  if (pend && pend.cierre && pend.cierre.sinErp) avisos.push('Pendientes: ' + pend.cierre.sinErp + ' pagos no están en aplicados-erp-' + mes + '.csv; cuentan como sin dato al cierre');
+  if (pend && !pend.cierre) avisos.push('No hay aplicados-' + mes + '.csv (fechas de aplicación del COMER y de Memorial): los pendientes salen sin el corte del mes');
+  if (pend && pend.cierre && pend.cierre.sinFecha) avisos.push('Pendientes: ' + pend.cierre.sinFecha + ' pagos aplicados sin fecha de aplicación en aplicados-' + mes + '.csv; cuentan como sin dato al cierre');
   if (pend && pend.sinCruce) avisos.push('Pendientes: ' + pend.sinCruce + ' pagos no están en aplicados-' + mes + '.csv; para ellos uso la marca ya_en_neodata');
   const conComas = (c) => (c / 100).toLocaleString('en-US', { minimumFractionDigits: 2 });
   if (pend && pend.extra && pend.extra.n) avisos.push('Pendientes: ' + pend.extra.n + ' depósitos ($' + conComas(pend.extra.monto) + ') que la Macro dio por aplicados (su folio ya estaba en el COMER) seguían en 2150 al cierre y Neodata los aplicó después: se suman a los que quedaron al cierre');
@@ -166,7 +166,7 @@ function calcular(mes, opciones) {
   const piPesos = PI && { libros: PI.libros, corte: PI.corte, usd: [PI.usd[0], pesos(PI.usd[1])], porRs: Object.fromEntries(Object.entries(PI.porRs).map(([rs, ss]) => [rs, Object.fromEntries(Object.entries(ss).map(([k, g]) => [k,
     { n: g.n, monto: pesos(g.monto), sigue: [g.sigue[0], pesos(g.sigue[1])], libro: Object.fromEntries(Object.entries(g.libro).map(([q, x]) => [q, [x[0], pesos(x[1])]])) }]))])) };
   const pendientes = pend && { porRs: Object.fromEntries(Object.entries(pend.porRs).map(([rs, ps]) => [rs, Object.fromEntries(Object.entries(ps).map(([p, g]) => [p, enPesos(g)]))])),
-    estadoDe: pend.estadoDe, cortes: Object.entries(pend.cortes).sort((a, b) => b[1] - a[1]).map(([k]) => k), cierre: pend.cierre ? { corte: pend.cierre.corte } : null,
+    estadoDe: pend.estadoDe, cortes: Object.entries(pend.cortes).sort((a, b) => b[1] - a[1]).map(([k]) => k), cierre: pend.cierre ? { regla: pend.cierre.regla } : null,
     extra: pend.extra ? { n: pend.extra.n, monto: pesos(pend.extra.monto), usd: [pend.extra.usd[0], pesos(pend.extra.usd[1])] } : null, porIdentificar: piPesos || null };
   return {
     artefacto: { esquema: 1, mes, generado: new Date().toISOString(), copiaLibros: copia.dia, estados: Object.keys(est.rutas).sort(), comer: !!actual, comerAnterior: !!previo, reestructura: crm ? crm.dia : null,

@@ -2,11 +2,12 @@
  * Pagos pendientes de aplicar del mes: lo que el ERP trae como «Encontrados» o «No especificado» (el dinero entró al banco y
  * todavía no se le aplicó a un cliente), con la propuesta de a qué producto es. Sale de propuestas-unidas-AAAA-MM.csv
  * (tools/encontrados/unir-propuestas.py), el mismo archivo de «Sin identificar».
- * Si ya se aplicaron después, lo dice aplicados-AAAA-MM.csv (estado al día: aplicado, pendiente, cancelado o sin dato, y de
- * qué fuente y corte sale), cruzado por empresa + póliza + monto. Si no hay ese archivo, se usa la marca `ya_en_neodata`.
- * Corte del mes (lo que quedó al cierre): si existe aplicados-erp-AAAA-MM.csv (tools/bancos/aplicados-erp.cjs, del ERP crudo),
- * cada pago lleva además `cierre`: se aplicó en el mes, posible a mano (póliza D), cancelado, sin dato o quedó sin aplicar al
- * cierre; y de lo que quedó, si a la fecha de corte de Neodata ya se aplicó (después) o sigue.
+ * Si ya se aplicaron, lo dice aplicados-AAAA-MM.csv (estado al día: aplicado, pendiente, cancelado o sin dato, con su fecha de
+ * aplicación y de qué fuente y corte sale), cruzado por empresa + póliza + monto. Si no hay ese archivo, se usa la marca `ya_en_neodata`.
+ * Corte del mes (lo que quedó al cierre), regla de docs/reglas-de-negocio.md: un pago está aplicado solo cuando el COMER (los pagos
+ * de Neodata) lo trae aplicado; que esté en el ERP no basta. Memorial y el agua no pasan por el COMER: Memorial se ve en su sistema y
+ * el agua queda sin dato. Con la fecha de aplicación: hasta el último día del mes = aplicado en el mes; después = quedó al cierre y
+ * se aplicó después; pendiente = quedó al cierre y sigue; cancelado; sin dato (o aplicado sin fecha).
  * Faltantes de la lista (pendientes-erp-AAAA-MM.csv, del mismo aplicados-erp.cjs): depósitos que la Macro dio por aplicados
  * porque su folio ya estaba en el COMER, pero que al cierre seguían en 2150 y Neodata aplicó después del mes (o nunca). Se suman
  * como llegaron sin aplicar y quedaron al cierre. Los de cuentas en dólares no se suman (como en la Macro): van aparte en `extra.usd`.
@@ -40,9 +41,8 @@ const estado = (v) => { const x = String(v || '').trim().toLowerCase(); return /
 /** estado de aplicados-AAAA-MM.csv → el grupo donde cuenta */
 const DE_APLICADOS = { aplicado: 'ya', pendiente: 'siguen', cancelado: 'cancelado', 'sin dato': 'sinDato' };
 const CONFIANZA = ['alta', 'media', 'baja'];
-/** estado de aplicados-erp-AAAA-MM.csv → grupo del corte del mes */
-const DE_ERP = { aplicado: 'aplicado', posible: 'aMano', sigue: 'quedaron', 'sin 2150': 'sinDato', 'no está': 'sinDato' };
-const CIERRE = ['aplicado', 'aMano', 'cancelado', 'sinDato', 'quedaron', 'despues', 'siguen'];
+/** grupos del corte del mes: los cuatro primeros suman lo que llegó; despues + siguen = quedaron */
+const CIERRE = ['aplicado', 'cancelado', 'sinDato', 'quedaron', 'despues', 'siguen'];
 const llave = (r) => [String(r.empresa || '').trim(), String(r.poliza || '').trim(), cent(r.monto)].join('|');
 
 /**
@@ -53,23 +53,24 @@ const llave = (r) => [String(r.empresa || '').trim(), String(r.poliza || '').tri
 function leer(dir, mes) {
   const f = dir && path.join(dir, 'propuestas-unidas-' + mes + '.csv');
   if (!f || !fs.existsSync(f)) return null;
-  const a = path.join(dir, 'aplicados-' + mes + '.csv'), e = path.join(dir, 'aplicados-erp-' + mes + '.csv'), x = path.join(dir, 'pendientes-erp-' + mes + '.csv'), pi = path.join(dir, 'por-identificar-erp-' + mes + '.csv');
+  const a = path.join(dir, 'aplicados-' + mes + '.csv'), x = path.join(dir, 'pendientes-erp-' + mes + '.csv'), pi = path.join(dir, 'por-identificar-erp-' + mes + '.csv');
   const leerSi = (x) => (fs.existsSync(x) ? csv(fs.readFileSync(x, 'utf8')) : null);
-  return resumir(csv(fs.readFileSync(f, 'utf8')), leerSi(a), leerSi(e), leerSi(x), leerSi(pi));
+  return resumir(csv(fs.readFileSync(f, 'utf8')), leerSi(a), leerSi(x), leerSi(pi), mes);
 }
-function resumir(renglones, aplicados, erp, faltantes, porIdent) {
+/** mes 'AAAA-MM': sin él (o sin aplicados) no hay corte del mes. */
+function resumir(renglones, aplicados, faltantes, porIdent, mes) {
   const porRs = {}, par = () => [0, 0], mas = (x, m) => { x[0]++; x[1] += m; };
   const al = aplicados && new Map(aplicados.map((r) => [llave(r), r])), cortes = {};
-  const ae = erp && new Map(erp.map((r) => [llave(r), r])), cortesErp = {};
-  let sinErp = 0;
-  // corte del mes: lo que dice el ERP; si Neodata (o Memorial) lo canceló, cancelado; de lo que quedó, si ya se aplicó después
-  const cierre = (r, g) => {
-    const x = ae.get(llave(r));
-    if (!x) { sinErp++; return null; }
-    if (x.corte) cortesErp[x.corte] = (cortesErp[x.corte] || 0) + 1;
-    if (g === 'cancelado') return ['cancelado'];
-    const k = DE_ERP[String(x.estado || '').trim().toLowerCase()] || 'sinDato';
-    return k === 'quedaron' ? ['quedaron', g === 'ya' ? 'despues' : 'siguen'] : [k];
+  const hayCierre = !!(al && /^\d{4}-\d{2}$/.test(mes || ''));
+  let sinFecha = 0;
+  // corte del mes: aplicado solo si el COMER (o Memorial, en su sistema) lo aplicó a más tardar el último día del mes
+  const cierre = (r) => {
+    const x = al.get(llave(r)), e = x ? String(x.estado || '').trim().toLowerCase() : '', f = x ? String(x.fecha_aplicacion || '').trim().slice(0, 10) : '';
+    if (e === 'cancelado') return ['cancelado'];
+    if (e === 'pendiente') return ['quedaron', 'siguen'];
+    if (e === 'aplicado' && f) return f.slice(0, 7) <= mes ? ['aplicado'] : ['quedaron', 'despues'];
+    if (e === 'aplicado') sinFecha++;
+    return ['sinDato'];
   };
   let sinCruce = 0;
   const grupo = (r) => {
@@ -80,18 +81,18 @@ function resumir(renglones, aplicados, erp, faltantes, porIdent) {
     return estado(r.ya_en_neodata);
   };
   const celda = (rs, p) => ((porRs[rs] = porRs[rs] || {})[p] = porRs[rs][p] || Object.assign({ n: 0, monto: 0, ya: par(), siguen: par(), cancelado: par(), sinDato: par(), confianza: Object.fromEntries(CONFIANZA.map((k) => [k, par()])), reubicacion: par() },
-    ae ? { cierre: Object.fromEntries(CIERRE.map((k) => [k, par()])) } : {}));
+    hayCierre ? { cierre: Object.fromEntries(CIERRE.map((k) => [k, par()])) } : {}));
   for (const r of renglones) {
     const rs = String(r.empresa || '').trim() || '?', p = String(r.producto || '').trim().toUpperCase() || 'POR CLASIFICAR', m = cent(r.monto);
     const g = celda(rs, p);
     g.n++; g.monto += m;
     const neo = grupo(r);
     mas(g[neo], m);
-    if (ae) { const c = cierre(r, neo); (c || ['sinDato']).forEach((k) => mas(g.cierre[k], m)); }
+    if (hayCierre) cierre(r).forEach((k) => mas(g.cierre[k], m));
     const k = String(r.confianza || '').trim().toLowerCase(); if (g.confianza[k]) mas(g.confianza[k], m);
     if (/^reubicaci/i.test(String(r.traspaso || '').trim())) mas(g.reubicacion, m);
   }
-  // faltantes de la lista: al cierre seguían en 2150; Neodata los aplicó después (o nunca). Los de dólares, aparte.
+  // faltantes de la lista: al cierre seguían en 2150 y el COMER los aplicó después del mes (o nunca). Los de dólares, aparte.
   const extra = faltantes ? { n: 0, monto: 0, usd: par() } : null;
   for (const r of faltantes || []) {
     const m = cent(r.monto);
@@ -100,13 +101,12 @@ function resumir(renglones, aplicados, erp, faltantes, porIdent) {
     const ya = String(r.neodata || '').trim().toLowerCase() === 'aplicado';
     g.n++; g.monto += m; extra.n++; extra.monto += m;
     mas(g[ya ? 'ya' : 'siguen'], m);
-    if (ae) { mas(g.cierre.quedaron, m); mas(g.cierre[ya ? 'despues' : 'siguen'], m); }
+    if (hayCierre) { mas(g.cierre.quedaron, m); mas(g.cierre[ya ? 'despues' : 'siguen'], m); }
     mas(g.confianza[ya ? 'alta' : 'media'], m);
     const k = String(r.fuente || '').trim();
     if (k && al) cortes[k] = (cortes[k] || 0) + 1;
   }
-  const corteErp = Object.keys(cortesErp).sort().pop() || null;
-  return { porRs, estadoDe: al ? 'aplicados' : 'ya_en_neodata', cortes, sinCruce, cierre: ae ? { corte: corteErp, sinErp } : null, extra, porIdentificar: porIdentificar(porIdent) };
+  return { porRs, estadoDe: al ? 'aplicados' : 'ya_en_neodata', cortes, sinCruce, cierre: hayCierre ? { regla: 'comer', mes, sinFecha } : null, extra, porIdentificar: porIdentificar(porIdent) };
 }
 /** Dinero «por identificar» de las pólizas I: { porRs: { EMP: { subcuenta: { n, monto, sigue, libro: { lote, ic, sinDato, noCaso } } } }, usd, libros, corte }. */
 const LIBRO = { lote: 'lote', ic: 'ic', 'sin dato': 'sinDato', 'no casó': 'noCaso' };

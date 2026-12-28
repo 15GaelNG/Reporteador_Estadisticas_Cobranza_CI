@@ -122,18 +122,20 @@ test('aplicados-erp: la IC entra a 2150 y la DC con el mismo folio la saca; si e
   assert.deepStrictEqual([r[0].aplica, r[1].aplica, r[2].aplica, r[0].cuenta], ['DC 7', 'DC 8', 'D 4', '2150-0001']);
 });
 
-test('pendientes: corte del mes (aplicados-erp) — aplicados en el mes, a mano, cancelados, sin dato y lo que quedó; de eso, qué pasó después', () => {
-  const prop = P.csv('empresa,poliza,monto,producto,confianza,ya_en_neodata\nE1,1,10,LOTES,alta,no\nE1,2,20,LOTES,alta,no\nE1,3,5,LOTES,alta,no\nE1,4,7,MEMORIAL,alta,no\nE1,5,2,OOAM,baja,no\nE1,6,1,LOTES,baja,no\nE1,7,3,LOTES,baja,no\n');
-  const apl = P.csv('empresa,poliza,monto,estado,fuente\nE1,1,10,aplicado,S\nE1,2,20,aplicado,S\nE1,3,5,pendiente,S\nE1,4,7,cancelado,S\nE1,5,2,sin dato,S\nE1,6,1,pendiente,S\nE1,7,3,pendiente,S\n');
-  const erp = P.csv('empresa,poliza,monto,estado,cuenta,poliza_aplica,fecha_aplica,corte\nE1,1,10,aplicado,2150,DC 1,,2026-02-03\nE1,2,20,sigue,2150,,,2026-02-03\nE1,3,5,sigue,2150,,,2026-02-03\nE1,4,7,posible,2150,D 1,,2026-02-03\nE1,5,2,sin 2150,,,,2026-02-03\nE1,6,1,posible,2150,D 2,,2026-02-03\n');
-  const r = P.resumir(prop, apl, erp), L = r.porRs.E1.LOTES.cierre, M = r.porRs.E1.MEMORIAL.cierre;
-  assert.deepStrictEqual([L.aplicado, L.quedaron, L.despues, L.siguen, L.aMano, L.sinDato], [[1, 1000], [2, 2500], [1, 2000], [1, 500], [1, 100], [1, 300]], 'el 7 no está en el ERP: sin dato');
-  assert.deepStrictEqual(M.cancelado, [1, 700], 'si Neodata lo canceló, cuenta como cancelado aunque el ERP tenga una D');
-  assert.deepStrictEqual(r.porRs.E1.OOAM.cierre.sinDato, [1, 200]);
-  assert.deepStrictEqual(r.cierre, { corte: '2026-02-03', sinErp: 1 });
-  assert.strictEqual(P.resumir(prop, apl).cierre, null, 'sin archivo del ERP no hay corte del mes');
-  const suma = Object.values(L).slice(0, 5).reduce((a, x) => a + x[1], 0);
-  assert.strictEqual(suma, r.porRs.E1.LOTES.monto, 'aplicado + a mano + cancelado + sin dato + quedaron = lo que llegó');
+test('pendientes: corte del mes con el COMER — aplicado solo si su fecha de aplicación cae en el mes; el ERP no cuenta', () => {
+  const prop = P.csv('empresa,poliza,monto,producto,confianza,ya_en_neodata\nE1,1,10,LOTES,alta,no\nE1,2,20,LOTES,alta,no\nE1,3,5,LOTES,alta,no\nE1,4,7,MEMORIAL,alta,no\nE1,5,2,OOAM,baja,no\nE1,6,1,LOTES,baja,no\nE1,7,3,LOTES,baja,no\nE1,8,4,LOTES,baja,no\n');
+  const apl = P.csv('empresa,poliza,monto,estado,fecha_aplicacion,fuente\nE1,1,10,aplicado,2026-01-31,S\nE1,2,20,aplicado,2026-02-03,S\nE1,3,5,pendiente,,S\nE1,4,7,cancelado,2026-01-20,S\nE1,5,2,sin dato,,S\nE1,6,1,pendiente,,S\nE1,8,4,aplicado,,S\n');
+  const r = P.resumir(prop, apl, null, null, '2026-01'), L = r.porRs.E1.LOTES.cierre, M = r.porRs.E1.MEMORIAL.cierre;
+  assert.deepStrictEqual([L.aplicado, L.quedaron, L.despues, L.siguen, L.sinDato], [[1, 1000], [3, 2600], [1, 2000], [2, 600], [2, 700]],
+    'el 2 se aplicó en febrero: quedó al cierre; el 7 no está en aplicados y el 8 no tiene fecha: sin dato');
+  assert.deepStrictEqual(M.cancelado, [1, 700]);
+  assert.deepStrictEqual(r.porRs.E1.OOAM.cierre.sinDato, [1, 200], 'el agua no pasa por el COMER: sin dato');
+  assert.deepStrictEqual(r.cierre, { regla: 'comer', mes: '2026-01', sinFecha: 1 });
+  assert.strictEqual(P.resumir(prop, apl).cierre, null, 'sin mes no hay corte del mes');
+  assert.strictEqual(P.resumir(prop, null, null, null, '2026-01').cierre, null, 'sin fechas de aplicación no hay corte del mes');
+  const suma = ['aplicado', 'cancelado', 'sinDato', 'quedaron'].reduce((a, k) => a + L[k][1], 0);
+  assert.strictEqual(suma, r.porRs.E1.LOTES.monto, 'aplicado + cancelado + sin dato + quedaron = lo que llegó');
+  assert.strictEqual(L.despues[1] + L.siguen[1], L.quedaron[1], 'después + siguen = quedaron');
 });
 
 test('recorte: clientes y pendientes solo de sus empresas; «todas» solo si es una', () => {

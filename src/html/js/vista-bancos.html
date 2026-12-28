@@ -316,7 +316,7 @@ const VistaBancos = (function () {
 
   // pendientes: el producto propuesto, con las mismas columnas que arriba
   const PROD_PEND = (k) => (k === 'LIVING MADERAS' ? 'LOTES' : k === 'SIN PRODUCTO' ? 'POR CLASIFICAR' : APARTE[k] ? 'TRAMITES' : k);
-  const CIERRE = ['aplicado', 'aMano', 'cancelado', 'sinDato', 'quedaron', 'despues', 'siguen'], NEO = ['ya', 'siguen', 'cancelado', 'sinDato'];
+  const CIERRE = ['aplicado', 'cancelado', 'sinDato', 'quedaron', 'despues', 'siguen'], NEO = ['ya', 'siguen', 'cancelado', 'sinDato'];
   /** Pendientes sumados por columna (colDe(rs, producto)); cada estado es [pagos, centavos]. */
   function sumarPend(P, rs, producto, colDe) {
     const t = new Map(), c = (x) => Math.round((Number(x) || 0) * 100), par = () => [0, 0];
@@ -345,14 +345,13 @@ const VistaBancos = (function () {
     ['alta', 'media', 'baja'].forEach((q) => { r.conf[q] = L.reduce((s, x) => s + x.conf[q], 0); });
     return r;
   }
-  /** Se lee como una cuenta: llegaron − aplicados en el mes − a mano − cancelados − sin dato = quedaron al cierre; y de esos, qué pasó después. */
+  /** Se lee como una cuenta: llegaron − aplicados en el mes − cancelados − sin dato = quedaron al cierre; y de esos, qué pasó después. */
   function bloquePendientes(d, P, t) {
     const A = G.TARJETAS, mes = nombreMes(d.D.mes), cie = (q) => (x) => x.cierre[q];
     const fila = (clave, nombre, explica, de, extra) => Object.assign({ clave, nombre, explica, valores: Object.fromEntries([...t].map(([k, x]) => { const v = de(x); return [k, { v: v[1] / 100, n: v[0] }]; })) }, extra || {});
     const filas = P.cierre ? [
       fila('llegaron', 'Llegaron sin aplicar', A.cierreLlegaron, (x) => x.llegaron),
       fila('aplicado', 'Aplicados en ' + mes, A.cierreAplicado, cie('aplicado'), { parte: true }),
-      fila('aMano', 'Quizá aplicados a mano', A.cierreAMano, cie('aMano'), { parte: true, siHay: true }),
       fila('cancelado', 'Cancelados', A.pendCancelado, cie('cancelado'), { parte: true, siHay: true }),
       fila('sinDato', 'Sin dato', A.cierreSinDato, cie('sinDato'), { parte: true, siHay: true }),
       fila('quedaron', 'Quedaron al cierre', A.cierreQuedaron, cie('quedaron'), { destaca: true }),
@@ -380,7 +379,7 @@ const VistaBancos = (function () {
   }
   function notasPend(d, P, tp, est) {
     const p = (v) => m(v / 100), mes = nombreMes(d.D.mes), hoy = (P.cortes || []).join(' · ');
-    const corte = P.cierre ? 'Pendientes: corte de ' + mes + ' con el ERP de Contabilidad (pólizas con fecha de ' + mes + (P.cierre.corte ? ', bajado el ' + dia(P.cierre.corte) : '') + ').' + (hoy ? ' «Hoy» es la fecha de corte de cada sistema: ' + hoy + '.' : '')
+    const corte = P.cierre ? 'Pendientes: corte de ' + mes + '. Un pago está aplicado solo si el COMER lo trae aplicado a más tardar el último día de ' + mes + ' (Memorial, en su propio sistema; el agua no tiene dato); que esté en el ERP no basta.' + (hoy ? ' «Hoy» es la fecha de corte de cada sistema: ' + hoy + '.' : '')
       : hoy ? 'Pendientes: estado a la fecha de corte de cada sistema: ' + hoy + '.' : 'Pendientes: ya aplicados según la marca de Neodata de cuando se armaron las propuestas.';
     const conf = ['alta', 'media', 'baja'].map((q) => q + ' ' + p(tp.conf[q])).join(' · ');
     const puedeVer = !est || !est.inicio || !est.inicio.vistas || est.inicio.vistas.includes('sinid');

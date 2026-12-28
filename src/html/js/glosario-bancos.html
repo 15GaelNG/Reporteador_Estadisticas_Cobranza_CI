@@ -156,14 +156,13 @@ const GlosarioBancos = (function () {
     pendSiguen: 'Lo que a la fecha de corte sigue sin aplicarse a ningún cliente.',
     pendCancelado: 'Ventas de Memorial que se cancelaron: ya no se van a aplicar.',
     pendSinDato: 'El sistema del agua (OOAM) no dice cómo se aplicó cada pago: no sabemos si ya se aplicó.',
-    cierre: 'Corte del mes: lo que el ERP de Contabilidad trae con pólizas de este mes. El dinero sin cliente se queda en las cuentas «Depósitos por identificar» hasta que se aplica.',
+    cierre: 'Corte del mes. Un pago está aplicado solo cuando el COMER lo trae aplicado a un cliente; que esté en el ERP no basta. Memorial se revisa en su propio sistema y el agua no tiene dato de aplicación.',
     cierreLlegaron: 'Depósitos del mes que entraron al banco sin cliente: el ERP los trae como «Encontrados» o «No especificado». El producto es el que proponemos.',
-    cierreAplicado: 'Se aplicaron a un cliente con una póliza del mismo mes: la póliza que saca el depósito de «Depósitos por identificar».',
-    cierreAMano: 'No tienen esa póliza, pero hay una póliza de diario del mismo monto, posterior al depósito, que lo saca de «Depósitos por identificar». Es probable, no seguro.',
-    cierreSinDato: 'Su póliza no pasa por «Depósitos por identificar» (casi todo es agua, que se registra aparte) o no está en el ERP del mes.',
-    cierreQuedaron: 'Al cierre del mes seguían en «Depósitos por identificar». Es la cifra del corte: deja de moverse cuando Contabilidad cierra el mes.',
-    cierreDespues: 'De lo que quedó al cierre, lo que ya se aplicó después, según Neodata (o Memorial) a su fecha de corte.',
-    cierreSiguen: 'De lo que quedó al cierre, lo que a la fecha de corte de Neodata todavía no se aplica.',
+    cierreAplicado: 'El COMER (o Memorial, en su sistema) los trae aplicados a un cliente con fecha de aplicación de este mes.',
+    cierreSinDato: 'No hay de dónde saber si se aplicó: el agua (OOAM) no pasa por el COMER y su sistema no da la fecha de aplicación.',
+    cierreQuedaron: 'Al último día del mes el COMER (o Memorial) todavía no los traía aplicados. Es la cifra del corte.',
+    cierreDespues: 'De lo que quedó al cierre, lo que el COMER (o Memorial) aplicó después del mes, a su fecha de corte.',
+    cierreSiguen: 'De lo que quedó al cierre, lo que a la fecha de corte del COMER (o de Memorial) todavía no se aplica.',
   };
   const concepto = (c, producto) => { const x = CONCEPTOS[String(c).trim()] || CONCEPTOS[c]; return x ? x[producto] || x['*'] : null; };
   return { concepto, MOTIVOS, VIA, RESPALDO, PARTES, TIPOS, NOMBRE_TIPO, EJES, TARJETAS, CONCEPTOS, ESQUEMAS, UPGRADE };
