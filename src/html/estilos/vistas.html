@@ -2,6 +2,18 @@
 @layer vistas {
   .estado-corte { display: flex; align-items: center; gap: var(--esp-2); font-size: var(--texto-xs); color: var(--color-texto-suave); }
 }
+/* Cuadre IC con Contabilidad */
+.ci-cabeza { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--esp-3); }
+.ci-mes select { font: inherit; }
+#app[data-vista="cuadreic"] .filtro:has(#sel-corte) { display: none; }   /* el mes va en la vista */
+.tabla-reporte.tx.ci-tabla th, .tabla-reporte.tx.ci-tabla td { padding-left: 6px; padding-right: 6px; }
+.ci-tabla .ci-causa { text-align: left; }
+.ci-tabla.ci-cuentas .ci-causa { white-space: normal; min-width: 160px; }
+.ci-tabla.ci-cuentas td:first-child { white-space: normal; min-width: 140px; max-width: 220px; }
+.ci-tabla .tx-nombre { flex-wrap: wrap; }
+.ci-tabla .ci-dif { font-weight: 600; }
+.ci-tabla tr.ci-sin-cuenta td { font-style: italic; }
+.ci-pie { margin-top: var(--esp-2); }
 </style>
 <style>
 @layer vistas {

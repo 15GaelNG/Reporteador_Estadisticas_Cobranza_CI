@@ -144,6 +144,33 @@ var Xlsx = (function () {
     return out;
   }
 
+  /**
+   * Las fórmulas de una hoja, con el mismo acomodo que valores() ('' si la celda no trae fórmula). Sin el «=» inicial de Excel
+   * se le agrega uno. Las fórmulas compartidas solo traen el texto en su primera celda: las demás salen ''.
+   */
+  function formulas(xmlHoja, filas, cols) {
+    var out = [], re = /<row\b([^>]*?)(?:\/>|>([\s\S]*?)<\/row>)/g, m, siguiente = 1;
+    while ((m = re.exec(xmlHoja))) {
+      var r = Number(atributo(m[1], 'r')) || siguiente;
+      siguiente = r + 1;
+      if (r > filas) break;
+      var fila = [], rc = /<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g, c, col = 0;
+      while ((c = rc.exec(m[2] || ''))) {
+        var ref = atributo(c[1], 'r');
+        col = ref ? columna(ref) : col;
+        var f = /<f\b[^>]*>([\s\S]*?)<\/f>/.exec(c[2] || '');
+        if (col < cols && f && f[1]) {
+          while (fila.length < col) fila.push('');
+          fila[col] = '=' + xmlTexto(f[1]);
+        }
+        col++;
+      }
+      while (out.length < r - 1) out.push([]);
+      out[r - 1] = fila;
+    }
+    return out;
+  }
+
   /** Índices de textos compartidos que usa una hoja (para no leer los demás). */
   function maxCompartido(xmlHoja) {
     var max = -1, re = /<c\b[^>]*\bt="s"[^>]*>\s*(?:<f\b[\s\S]*?(?:\/>|<\/f>))?\s*<v>(\d+)<\/v>/g, m;
@@ -167,8 +194,11 @@ var Xlsx = (function () {
     var xml = entrada(lector, dir, h.ruta);
     var max = maxCompartido(xml);
     var compartidos = max >= 0 ? textos(entrada(lector, dir, 'xl/sharedStrings.xml') || '', max) : [];
-    return { nombre: h.nombre, valores: valores(xml, compartidos, o.filas || 400, o.cols || 26), hojas: lista.map(function (x) { return x.nombre; }) };
+    var res = { nombre: h.nombre, valores: valores(xml, compartidos, o.filas || 400, o.cols || 26), hojas: lista.map(function (x) { return x.nombre; }) };
+    // opciones.formulas: también las fórmulas, con el mismo acomodo que los valores
+    if (o.formulas) res.formulas = formulas(xml, o.filas || 400, o.cols || 26);
+    return res;
   }
 
-  return { hoja: hoja, directorio: directorio, hojas: hojas, valores: valores, textos: textos, envolverGzip: envolverGzip, columna: columna };
+  return { hoja: hoja, directorio: directorio, hojas: hojas, valores: valores, formulas: formulas, textos: textos, envolverGzip: envolverGzip, columna: columna };
 })();

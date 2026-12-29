@@ -1,0 +1,194 @@
+<script>
+/**
+ * Cuadre IC: la IC de Contabilidad de cada cuenta contra lo que la explica (docs/cuadre-ic.md).
+ * Pestañas: «Todas» (una fila por empresa) y una por empresa (una fila por cuenta o grupo de cuentas de Contabilidad).
+ * Columnas: IC de Contabilidad, cada razón que tenga dinero en esa pestaña, la diferencia y su causa.
+ * Aquí no se calcula nada: solo se suman las filas que ya trae CUADRE_IC_<mes>.json.
+ */
+const VistaCuadreIc = (function () {
+  const $ = (id) => document.getElementById(id);
+  const { esc, moneda } = Formato;
+  const meses = new Map();          // mes ('' = el último) → respuesta de apiCuadreIc
+  let mes = '', pestana = 'TODAS';
+  const CENT = 0.005;
+
+  const EXPLICA = {
+    ic: 'El renglón INGRESOS COMERCIALIZACION de la hoja de la cuenta, en los «Conceptos pólizas» que manda Contabilidad.',
+    aplicado: 'Pagos aplicados en el COMER en las cuentas de banco de esta cuenta. Sin cuentas de orden ni cuentas de EUA.',
+    encontrados: 'IC del ERP sin pago en el COMER que la macro del ERP marca como Encontrados.',
+    ooam: 'IC del ERP sin pago en el COMER, a la subcuenta del agua (2150-0002, OOAM).',
+    seguros: 'IC del ERP sin pago en el COMER, a la subcuenta de seguros (2150-0003).',
+    memorial: 'IC del ERP sin pago en el COMER, a la subcuenta de Memorial (2150-0005).',
+    predial: 'IC del ERP sin pago en el COMER que la macro del ERP marca como predial, por su descripción.',
+    gastos: 'IC del ERP sin pago en el COMER que la macro del ERP marca como gastos de administración, por su descripción.',
+    deslinde: 'IC del ERP sin pago en el COMER que la macro del ERP marca como deslinde, por su descripción.',
+    noesp: 'IC del ERP sin pago en el COMER que no dice qué es (las subcuentas 2150-0004 y 2150-0006, o descripciones como «CTA…»).',
+    excedente: 'Lo que el cliente pagó de más (MontoExcedente del COMER). Entra en la IC, pero no en lo aplicado.',
+    dif: 'IC de Contabilidad menos todas las razones. Tiene que dar 0.',
+  };
+  const COMO = { importe: 'por importe', 'dígitos': 'por número de cuenta', folios: 'por los folios del ERP', manual: 'ligada a mano' };
+
+  const cero = (v) => Math.abs(Number(v) || 0) < CENT;
+  // en la tabla, la cifra completa sin «$» (todo es en pesos; así cabe en una pantalla)
+  const PESOS = new Intl.NumberFormat('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const cifra = (v) => (cero(v) ? '<span class="tx-cero">—</span>' : PESOS.format(v));
+  const tono = (dif, sinDato) => (sinDato ? 'gris' : cero(dif) ? 'verde' : Math.abs(dif) < 10 ? 'amarillo' : 'rojo');
+  const punto = (t) => '<span class="tc-tono tc-tono--' + t + '"></span>';
+
+  /** La causa de una diferencia: { corta, larga } (vacía si cuadra). */
+  function causa(g, conErp) {
+    if (cero(g.dif)) return null;
+    const c = g.causas || {}, partes = [];
+    let corta = '';
+    if (!conErp) {
+      corta = g.dif > 0 ? 'Contabilidad trae más que el COMER' : 'El COMER trae más que Contabilidad';
+      partes.push(g.dif > 0 ? 'Contabilidad trae ' + moneda(g.dif) + ' más de IC que lo aplicado en el COMER. Esta empresa no tiene ERP, así que no se ve qué parte son depósitos que no se aplicaron.'
+        : 'El COMER aplicó ' + moneda(-g.dif) + ' más de lo que Contabilidad registra como IC.');
+      return { corta, larga: partes.join(' ') };
+    }
+    if (!cero(c.faltantes)) {
+      const se = c.sinErp || { aplicado: 0, proyectos: [] };
+      if (!cero(se.aplicado)) {
+        corta = 'Proyectos que no vienen en el ERP';
+        partes.push('Contabilidad trae ' + moneda(c.faltantes) + ' más de lo que explican el ERP y el COMER. En esta cuenta caen ' + moneda(se.aplicado) + ' de pagos de ' +
+          se.proyectos.length + (se.proyectos.length === 1 ? ' proyecto que no viene' : ' proyectos que no vienen') + ' en nuestro ERP: lo más probable es que la diferencia sean sus depósitos sin aplicar, que el ERP no deja ver.');
+      } else {
+        corta = c.faltantes > 0 ? 'Contabilidad trae más IC que el ERP' : 'Contabilidad trae menos IC que el ERP';
+        partes.push(c.faltantes > 0 ? 'Contabilidad registra ' + moneda(c.faltantes) + ' más de IC que el ERP en esta cuenta.'
+          : 'Contabilidad registra ' + moneda(-c.faltantes) + ' menos de IC que el ERP en esta cuenta; el ERP y el COMER sí coinciden entre sí.');
+      }
+    }
+    if (!cero(c.presentes)) {
+      if (!corta) corta = Math.abs(c.presentes) < 10 ? 'Centavos entre depósito y pago' : 'Depósitos distintos de lo aplicado';
+      if (c.distinto && c.distinto.n) partes.push(c.distinto.n + (c.distinto.n === 1 ? ' depósito tiene' : ' depósitos tienen') + ' una IC distinta de lo que el COMER aplicó con su mismo folio (' + moneda(c.distinto.monto) + ' en total), en proyectos que sí vienen en el ERP.');
+      if (c.comerSinIc && c.comerSinIc.n) partes.push(c.comerSinIc.n + ' pagos del COMER (' + moneda(c.comerSinIc.monto) + ') no tienen IC en el ERP.');
+      if (!partes.length) partes.push('La IC del ERP y lo aplicado en el COMER no coinciden por ' + moneda(c.presentes) + '.');
+    }
+    if (!cero(c.otras)) {
+      if (!corta) corta = 'IC del ERP sin razón';
+      partes.push('El ERP trae ' + moneda(c.otras) + ' de IC con etiquetas que no son razón del cuadre: ' + Object.keys(c.otrasEtiquetas || {}).join(', ') + '.');
+    }
+    return { corta: corta || 'Sin explicar', larga: partes.join(' ') || 'Diferencia sin explicar.' };
+  }
+
+  /** Lo que se sabe de cómo se ligó una cuenta, para el «pasar el mouse» de su nombre. */
+  function ligaDe(x, g) {
+    const t = [];
+    if (x.hoja) t.push('Hoja «' + x.hoja + '» de los Conceptos pólizas.');
+    if (g.erp && g.erp.length) t.push('ERP: ' + g.erp.join(', ') + (x.como && x.como.erp ? ' (' + (COMO[x.como.erp] || x.como.erp) + ').' : '.'));
+    if (g.comer && g.comer.length) t.push('COMER: cuenta ' + g.comer.join(', ') + (x.como && x.como.comer ? ' (' + (COMO[x.como.comer] || x.como.comer) + ').' : '.'));
+    if (!(g.erp || []).length && !(g.comer || []).length) t.push('No se encontró su cuenta en el ERP ni en el COMER.');
+    (x.notas || []).forEach((n) => t.push(n.charAt(0).toUpperCase() + n.slice(1) + '.'));
+    return t.join(' ');
+  }
+
+  /** Columnas: la IC, las razones con dinero en las filas, la diferencia. */
+  function columnas(D, filas) {
+    return D.razones.filter((r) => filas.some((f) => !cero(f.razones[r.id])));
+  }
+
+  function tabla(D, filas, o) {
+    const rz = columnas(D, filas);
+    const tot = { ic: 0, dif: 0, razones: {} };
+    filas.forEach((f) => { tot.ic += f.ic; tot.dif += f.dif; rz.forEach((r) => { tot.razones[r.id] = (tot.razones[r.id] || 0) + (f.razones[r.id] || 0); }); });
+    const th = (nombre, explica) => '<th class="num tx-col">' + Ayuda.html(nombre, explica) + '</th>';
+    const fila = (f) => '<tr' + (f.clase ? ' class="' + f.clase + '"' : '') + '><td><span class="tx-nombre">' + punto(tono(f.dif, f.sinDato)) + f.nombre + '</span></td>' +
+      '<td class="num">' + (f.sinDato ? '<span class="tx-cero">·</span>' : cifra(f.ic)) + '</td>' +
+      rz.map((r) => '<td class="num">' + cifra(f.razones[r.id]) + '</td>').join('') +
+      '<td class="num ci-dif">' + (f.sinDato ? '' : cifra(f.dif)) + '</td><td class="ci-causa">' + (f.causa || '') + '</td></tr>';
+    return '<div class="tabla-envoltura"><table class="tabla-reporte tx ci-tabla' + (o.clase ? ' ' + o.clase : '') + '"><thead><tr><th>' + esc(o.titulo) + '</th>' + th('IC de Contabilidad', EXPLICA.ic) +
+      rz.map((r) => th(r.nombre, EXPLICA[r.id])).join('') + th('Diferencia', EXPLICA.dif) + '<th class="ci-causa">' + esc(o.ultima || 'Causa') + '</th></tr></thead><tbody>' +
+      filas.map(fila).join('') + '</tbody><tfoot><tr class="fila-subtotal"><td>Total</td><td class="num">' + cifra(tot.ic) + '</td>' +
+      rz.map((r) => '<td class="num">' + cifra(tot.razones[r.id]) + '</td>').join('') + '<td class="num ci-dif">' + cifra(tot.dif) + '</td><td></td></tr></tfoot></table></div>';
+  }
+
+  function pintarEmpresa(D, e) {
+    $('ci-titulo').textContent = e.rs + ' · IC de Contabilidad contra lo que la explica';
+    if (e.falta) { $('ci-sub').textContent = 'Falta el archivo: ' + e.falta + '.'; $('ci-tabla').innerHTML = ''; $('ci-pie').textContent = ''; return; }
+    if (e.noAplica) {
+      $('ci-sub').textContent = e.noAplica;
+      $('ci-tabla').innerHTML = ''; $('ci-pie').textContent = 'Aplicado en el COMER: ' + moneda(e.comer) + '.';
+      return;
+    }
+    let filas = e.grupos.map((g) => {
+      const k = causa(g, e.conErp);
+      return { ic: g.ic, razones: g.razones, dif: g.dif, causa: k ? Ayuda.html(k.corta, k.larga) : '',
+        nombre: g.cuentas.map((x) => Ayuda.html(x.nombre, ligaDe(x, g))).join(' + '), orden: Math.min.apply(null, g.cuentas.map((x) => x.fila || 0)) };
+    }).sort((a, b) => a.orden - b.orden);
+    const s = e.sinCuenta;
+    if (!cero(s.ic) || !cero(s.dif) || Object.values(s.razones).some((v) => !cero(v))) {
+      const k = causa(s, e.conErp);
+      filas.push({ ic: s.ic, razones: s.razones, dif: s.dif, clase: 'ci-sin-cuenta', causa: k ? Ayuda.html(k.corta, k.larga) : '',
+        nombre: Ayuda.html('Sin cuenta de Contabilidad', 'Lo del ERP (' + (s.erp.join(', ') || 'nada') + ') y del COMER (' + (s.comer.join(', ') || 'nada') + ') que no se pudo ligar con ninguna cuenta de los Conceptos pólizas.') });
+    }
+    const vacias = filas.filter((f) => cero(f.ic) && cero(f.dif) && !Object.values(f.razones).some((v) => !cero(v)));
+    filas = filas.filter((f) => vacias.indexOf(f) < 0);
+    const mal = filas.filter((f) => !cero(f.dif)).length;
+    const f = D.fuentes[e.rs] || {};
+    $('ci-sub').innerHTML = esc(filas.length - mal + ' de ' + filas.length + ' cuentas cuadran') + ' · ' + Ayuda.html('de dónde sale', 'Contabilidad: ' + (f.conceptos || '—') + '. COMER: ' + (f.comer || '—') + '. ' + (e.conErp ? 'ERP: ' + (f.erp || '—') + ' (con la macro del ERP).' : 'Esta empresa no tiene ERP: la IC se compara solo con el COMER.'));
+    $('ci-tabla').innerHTML = tabla(D, filas, { titulo: 'Cuenta de Contabilidad', clase: 'ci-cuentas' });
+    $('ci-sub').innerHTML += ' · cifras en pesos';
+    const pie = [];
+    if (vacias.length) pie.push(vacias.length + (vacias.length === 1 ? ' cuenta no tuvo IC este mes y no se muestra.' : ' cuentas no tuvieron IC este mes y no se muestran.'));
+    if (e.fuera.length) pie.push('Fuera del cuadre (en dólares): ' + e.fuera.map((x) => x.nombre).join(', ') + '.');
+    if (e.avisos.length) pie.push('Avisos: ' + e.avisos.join(' · '));
+    $('ci-pie').textContent = pie.join(' ');
+  }
+
+  function pintarTodas(D) {
+    $('ci-titulo').textContent = 'IC de Contabilidad contra lo que la explica, por empresa';
+    const filas = D.empresas.map((e) => {
+      if (e.falta || e.noAplica) return { ic: 0, razones: {}, dif: 0, sinDato: true, nombre: '<button class="tx-col-boton" data-ir-rs="' + esc(e.rs) + '">' + esc(e.rs) + '</button>', causa: e.falta ? esc('Falta ' + e.falta) : Ayuda.html('No aplica', e.noAplica) };
+      const todos = e.grupos.concat([e.sinCuenta]).filter((g) => !cero(g.ic) || !cero(g.dif) || Object.values(g.razones).some((v) => !cero(v)));
+      const bien = todos.filter((g) => cero(g.dif)).length;
+      return { ic: e.total.ic, razones: e.total.razones, dif: e.total.dif, nombre: '<button class="tx-col-boton" data-ir-rs="' + esc(e.rs) + '">' + esc(e.rs) + '</button>',
+        causa: Ayuda.html(bien + ' de ' + todos.length, bien + ' de sus ' + todos.length + ' cuentas (o grupos de cuentas) cuadran al centavo.') };
+    });
+    const ok = D.empresas.filter((e) => !e.falta && !e.noAplica && cero(e.total.dif)).length, con = D.empresas.filter((e) => !e.falta && !e.noAplica).length;
+    $('ci-sub').textContent = ok + ' de ' + con + ' empresas cuadran al centavo. Clic en una empresa para ver sus cuentas.';
+    $('ci-tabla').innerHTML = tabla(D, filas, { titulo: 'Empresa', ultima: 'Cuadran' });
+    $('ci-tabla').querySelectorAll('[data-ir-rs]').forEach((b) => { b.onclick = () => { pestana = b.dataset.irRs; pintarDatos(); }; });
+    $('ci-pie').textContent = 'Cifras en pesos; solo cuentas en pesos. La IC de cada cuenta = aplicado en el COMER + lo que el ERP deja sin aplicar + excedente + diferencia. GPH y MPS no tienen ERP.';
+  }
+
+  function pintarDatos() {
+    const r = meses.get(mes);
+    if (!r) return;
+    const D = r.datos;
+    const items = [{ clave: 'TODAS', nombre: 'Todas', icono: 'layout-grid' }].concat(D.empresas.map((e) => {
+      const n = e.grupos ? e.grupos.concat([e.sinCuenta]).filter((g) => !cero(g.dif)).length : 0;
+      return { clave: e.rs, nombre: e.rs, nota: e.grupos ? (n ? String(n) : '✓') : '·', ayuda: e.grupos ? (n ? n + (n === 1 ? ' cuenta no cuadra' : ' cuentas no cuadran') : 'Todas sus cuentas cuadran') : (e.noAplica || 'Falta ' + e.falta) };
+    }));
+    if (!items.some((x) => x.clave === pestana)) pestana = 'TODAS';
+    Pestanas.pintar($('ci-pestanas'), items, pestana, (k) => { pestana = k; pintarDatos(); }, { prefijo: 'ci-tab-', panel: $('ci-carpeta') });
+    if (pestana === 'TODAS') pintarTodas(D); else pintarEmpresa(D, D.empresas.find((e) => e.rs === pestana));
+    $('sup-sub').textContent = Formato.mesCorto(D.mes) + ' · calculado ' + Formato.hace(D.generado);
+    $('sup-sub').title = 'Calculado ' + Formato.fechaHora(D.generado);
+    UI.iconos();
+  }
+
+  function aviso(html) { $('ci-cuerpo').hidden = true; $('ci-estado').hidden = false; $('ci-estado').innerHTML = html; }
+
+  async function pintar() {
+    if (!meses.has(mes)) {
+      aviso('Cargando…');
+      CargaGlobal.mostrar('Trayendo el cuadre de la IC');
+      try { meses.set(mes, await Servidor.llamar('apiCuadreIc', mes)); } catch (e) { if (Estado.leer().vista === 'cuadreic') aviso(esc(e.message)); return; } finally { CargaGlobal.ocultar(); }
+      if (Estado.leer().vista !== 'cuadreic') return;
+    }
+    const r = meses.get(mes);
+    if (!r || !r.datos) return aviso('Todavía no hay ningún mes calculado. Se calcula en la PC con tools/cuadre-ic/calcular.cjs.');
+    if (!mes) meses.set(r.datos.mes, r);
+    $('ci-estado').hidden = true; $('ci-cuerpo').hidden = false;
+    const sel = $('ci-mes');
+    $('ci-mes-caja').hidden = r.meses.length < 2;
+    sel.innerHTML = r.meses.slice().reverse().map((m) => '<option value="' + esc(m) + '"' + (m === r.datos.mes ? ' selected' : '') + '>' + esc(Formato.mesCorto(m)) + '</option>').join('');
+    sel.onchange = () => { mes = sel.value; pintar(); };
+    mes = r.datos.mes;
+    pintarDatos();
+  }
+
+  function iniciar() {}
+  return { iniciar, pintar };
+})();
+</script>
