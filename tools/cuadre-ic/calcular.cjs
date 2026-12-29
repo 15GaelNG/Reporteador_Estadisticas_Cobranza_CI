@@ -28,10 +28,16 @@ function manuales() {
   try { return JSON.parse(fs.readFileSync(path.join(DATOS, 'config', 'cuadre-ic.json'), 'utf8')).ligas || {}; } catch (e) { return {}; }
 }
 
-/** Archivos de una carpeta que Extrae reconoce como `tipo` de la empresa `rs`. */
+/**
+ * Archivos de una carpeta que Extrae reconoce como `tipo` de la empresa `rs`. Si no hay, también «CIB_ERP_NOV_ACT.xlsx»:
+ * la empresa al principio y el tipo enseguida.
+ */
 function buscar(N, dir, tipo, rs) {
   if (!dir || !fs.existsSync(dir)) return [];
-  return fs.readdirSync(dir).filter((f) => !f.startsWith('~$') && /\.xlsx$/i.test(f)).filter((f) => { const t = N.Extrae.tipoDeArchivo(f); return t && t.tipo === tipo && t.rs === rs; }).map((f) => path.join(dir, f));
+  const xlsx = fs.readdirSync(dir).filter((f) => !f.startsWith('~$') && /\.xlsx$/i.test(f));
+  const por = xlsx.filter((f) => { const t = N.Extrae.tipoDeArchivo(f); return t && t.tipo === tipo && t.rs === rs; });
+  const otro = new RegExp('^' + rs + '[ _.-]+' + tipo + '(?:[ _.-]|\\.xlsx$)', 'i');
+  return (por.length ? por : xlsx.filter((f) => otro.test(f))).map((f) => path.join(dir, f));
 }
 
 function conceptosDe(N, carpeta, rs) {
