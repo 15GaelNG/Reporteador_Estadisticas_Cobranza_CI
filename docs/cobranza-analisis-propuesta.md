@@ -1,6 +1,6 @@
 # Propuesta: el «Análisis de Cobranza» dentro del Reporteador
 
-Borrador de diseño (dic-2026). Junta tres propuestas de UI/UX (pantallas, indicadores, interacción y permisos) y lo que se comprobó en los libros mensuales de CI. Nada está construido todavía.
+Borrador de diseño (dic-2026). Junta tres propuestas de UI/UX (pantallas, indicadores, interacción y permisos) y lo que se comprobó en los libros mensuales de CI. Ya está en pruebas: Resumen, Capital e interés, Cobranza ideal, Cartera vencida, Día de corte y Año (enero a noviembre de 2026).
 
 ## Regla de oro: es un port
 
@@ -20,8 +20,8 @@ Una vista nueva, **«Cobranza del mes»**, que contesta «¿los clientes pagaron
 | Resumen | 5, 6, 7, 8, 9 | Lo esperado contra lo cobrado, por empresa; de qué se compone lo cobrado (tipo de pago × capital, interés, moratorio); línea puente con el banco |
 | Cartera vencida | 3, 4 | Empresa × CASA / JURÍDICO / VENTA; «solo pagaron enganche» como tabla |
 | Día de corte | 11 | Día 1..31 × empresa (la única con barras en la celda: la forma es el mensaje) |
-| Jurídico | 1, 2, 12 | Propuestos → enviados → en Jurídico hoy; semanas × plaza; por enviar por proyecto |
-| Año | 13 | Mes × indicadores, cada mes marcado Real / Incompleto; total del año ponderado |
+| ~~Jurídico~~ | 1, 2, 12 | Quitada de la pantalla el 28-dic-2026 (pedido del usuario): no hay archivo de entregas a Jurídico. Diseño: propuestos → enviados → en Jurídico hoy; semanas × plaza; por enviar por proyecto |
+| Año | 13 | Mes × indicadores, cada mes marcado Real / Reconstruido por CI / ≈ Estimado / Publicado por CI |
 
 La lámina 10 («Recuperado con gestión») sale hasta que haya un archivo de gestiones confiable. Entonces vuelve como columna del Resumen.
 
@@ -44,6 +44,8 @@ Se renombra: «Lotes en jurídico por año» → «Jurídico por año en que emp
 
 ## Puente con «Desde el banco»
 
+**Pendiente, sin lugar en pantalla** (28-dic-2026: se quitó el mensaje que lo anunciaba). Solo se puede armar para meses con banco en el sistema (hoy, noviembre) y requiere ligar cada pago del COMER con su depósito.
+
 Tabla en cascada por empresa:
 
 1. Cobrado según el COMER
@@ -54,12 +56,30 @@ Tabla en cascada por empresa:
 
 Las cesiones de derechos **sí** llegan al banco (nov-2026: «Desde el banco» encontró depósitos con ese tipo), así que no se restan.
 
+## Cómo se arma (tools/cobranza)
+
+1. `fotos.py` deja la caché del análisis (fotos de cartera y pagos en parquet): libros de CI, API de Cobranza,
+   reporte de TI, hojas Editado del COMER y pagos de NeoData.
+2. `validar.py` reconstruye cada foto real desde la siguiente y guarda el error (validacion.json).
+3. `analisis.py` arma COB_MES.b64 (meses de los libros + meses estimados + totales publicados) y `subir.cjs` lo sube.
+
+Donde un libro de CI no coincide con su propia hoja o con el COMER, el mes lleva una nota con la diferencia
+(se muestra lo del libro: port fiel).
+
 ## Datos y carga
 
 - CI deja cada mes en Drive: foto de cartera de cierre, foto del día 1, COMER, entregas a Jurídico y (más adelante) gestiones. El proceso local los toma, como hoy.
 - Validaciones: la fecha de la foto se lee del contenido; columnas por nombre; número de lotes ±2% contra el mes anterior; Obs CI 1 dentro del catálogo; capital + interés + moratorio = total.
 - **Catálogo de «próximo concepto»**: cada valor nuevo detiene el cálculo de lo esperado hasta que CI lo clasifica (cuenta / no cuenta), con sugerencia del parecido. Sustituye el filtro manual de la tabla dinámica.
-- Mes sin alguna foto = **Incompleto**, visible. Nunca se reconstruye por probabilidad (lo que pasó en jul–sep).
+- Cada mes dice de dónde salió su cartera (lo cobrado siempre es exacto: sale del COMER):
+  - **Real**: libro de CI armado con las dos descargas (cierre y día 1).
+  - **Reconstruido por CI**: libro _PROB de CI (jul–sep 2026); se muestra lo que dicen sus tablas.
+  - **≈ Estimado**: sin descargas ni libro. `tools/cobranza/reconstruir.py` parte de la primera foto posterior y
+    «deshace» lo que pasó en medio con los pagos aplicados, lote por lote; el estatus sale de la foto más cercana
+    después del corte. Se marca con ≈ y en ámbar, con el rango de error que mide `validar.py` contra los meses
+    con descarga real. No usa probabilidades: los montos salen de datos reales.
+  - **Publicado por CI**: solo los totales que CI dio a conocer (falta su libro); solo van al Año.
+- Para que un mes sea exacto basta con `dl run gph/cartera` el último día del mes (por la tarde) y el día 1 (temprano).
 - CI **congela** el mes cuando todo está listo; lo congelado es lo que se presenta.
 - Todas las pestañas leen el mismo cálculo por mes × empresa. Así no se repite la diferencia que traía el PDF entre dos de sus hojas.
 

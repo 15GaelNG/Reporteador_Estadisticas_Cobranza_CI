@@ -1,8 +1,19 @@
 <style>
 @layer vistas {
-  #prod-tabla td:first-child { min-width: 220px; }
   .estado-corte { display: flex; align-items: center; gap: var(--esp-2); font-size: var(--texto-xs); color: var(--color-texto-suave); }
 }
+/* Cuadre IC con Contabilidad */
+.ci-cabeza { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--esp-3); }
+.ci-mes select { font: inherit; }
+#app[data-vista="cuadreic"] .filtro:has(#sel-corte) { display: none; }   /* el mes va en la vista */
+.tabla-reporte.tx.ci-tabla th, .tabla-reporte.tx.ci-tabla td { padding-left: 6px; padding-right: 6px; }
+.ci-tabla .ci-causa { text-align: left; }
+.ci-tabla.ci-cuentas .ci-causa { white-space: normal; min-width: 160px; }
+.ci-tabla.ci-cuentas td:first-child { white-space: normal; min-width: 140px; max-width: 220px; }
+.ci-tabla .tx-nombre { flex-wrap: wrap; }
+.ci-tabla .ci-dif { font-weight: 600; }
+.ci-tabla tr.ci-sin-cuenta td { font-style: italic; }
+.ci-pie { margin-top: var(--esp-2); }
 </style>
 <style>
 @layer vistas {
@@ -32,10 +43,6 @@
 </style>
 <style>
 @layer vistas {
-  @media (max-width: 640px) {
-    #prod-tabla td:first-child, #prod-tabla th:first-child { position: sticky; left: 0; z-index: 1; background: var(--color-superficie); min-width: 170px; }
-    #prod-tabla .fila-bloque td:first-child { background: var(--color-superficie-2); }
-  }
 }
 </style>
 <style>
@@ -55,10 +62,10 @@
 @layer vistas {
   /* Celular: KPIs de dos en dos (el total ocupa el renglón completo) */
   @media (max-width: 640px) {
-    #res-kpis, #prod-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--esp-2); }
-    #res-kpis > .kpi:first-child, #prod-kpis > .kpi:first-child { grid-column: 1 / -1; }
-    #res-kpis .kpi, #prod-kpis .kpi { padding: var(--esp-3); }
-    #res-kpis .kpi-valor, #prod-kpis .kpi-valor { font-size: var(--texto-xl); }
+    #res-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--esp-2); }
+    #res-kpis > .kpi:first-child { grid-column: 1 / -1; }
+    #res-kpis .kpi { padding: var(--esp-3); }
+    #res-kpis .kpi-valor { font-size: var(--texto-xl); }
     .dif-fila { grid-template-columns: 40px minmax(40px, 1fr) 84px 22px; gap: var(--esp-2); }
     .dif-pct { display: none; }
   }

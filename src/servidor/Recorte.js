@@ -83,6 +83,13 @@ var Recorte = (function () {
     o.avisos = [];
     // agregados de todas las empresas: no van
     o.reglas = null; o.liga = null;
+    // clientes y pendientes: solo sus empresas. Las personas «sin repetir» de TODAS no se pueden rehacer con una parte:
+    // con una sola empresa, TODAS es la suya; con varias, no va.
+    var suyas = function (x) { var r = {}; Object.keys(x || {}).forEach(function (k) { if (es(E, k)) r[k] = x[k]; }); return r; };
+    if (d.clientes) { o.clientes = suyas(d.clientes); var ks = Object.keys(o.clientes); if (ks.length === 1) o.clientes.TODAS = o.clientes[ks[0]]; }
+    if (d.sinLote) o.sinLote = suyas(d.sinLote);
+    if (d.factibilidad) o.factibilidad = suyas(d.factibilidad);
+    if (d.pendientes) o.pendientes = { porRs: suyas(d.pendientes.porRs), estadoDe: d.pendientes.estadoDe, cortes: d.pendientes.cortes, cierre: d.pendientes.cierre || null };
     return o;
   }
 

@@ -22,7 +22,8 @@ Decisiones tomadas:
 | `banco.ver` | Ver «Desde el banco» | apiBancos |
 | `banco.admon` | Ver la cifra de Administración y las diferencias | (recorte dentro de apiBancos) |
 | `banco.depositos` | Ver los depósitos de una cuenta | apiBancosDetalle |
-| `tablero.ver` | Ver Tablero y Por producto | apiCorte (completo), apiConceptos |
+| `conta.ic` | Ver el cuadre de la IC con Contabilidad (cuenta por cuenta y razón por razón) | apiCuadreIc |
+| `tablero.ver` | Ver Tablero | apiCorte (completo), apiConceptos |
 | `tablero.detalle` | Ver los movimientos de una celda (lote, folio, contrato) | apiDetalle |
 | `cortes.ver` | Ver la línea de cortes y fotos | (lista de apiInicio) |
 | `cortes.foto` | Congelar un mes | apiTomarFoto |

@@ -32,9 +32,10 @@ test('ningún .html tiene textos con // o /* ni scriptlets sueltos', () => {
 
 test('todos los include() de Index existen y cada vista tiene su sección', () => {
   const pagina = resolver('html/Index');
-  for (const v of ['resumen', 'producto', 'cortes', 'carga', 'terrenos', 'sinid']) {
+  for (const v of ['resumen', 'cortes', 'carga', 'terrenos', 'sinid']) {
     assert.ok(pagina.includes('data-vista="' + v + '"'), 'falta la vista ' + v);
   }
+  assert.ok(!pagina.includes('data-vista="producto"') && !pagina.includes('data-ir-vista="producto"'), '«Por producto» se quitó el 28-dic-2026');
   assert.ok(!/include\(/.test(pagina.replace(/function include_?/g, '')), 'quedó un include sin resolver');
 });
 

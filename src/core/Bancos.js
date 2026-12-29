@@ -326,8 +326,10 @@ var Bancos = (function () {
 
   /**
    * Reparte los renglones en partes { producto, tipo, concepto, via, monto }.
-   * comer(renglon) → null | { exacto, filas: [{ producto, tipo, monto }] }   (lo arma quien llama: póliza IC → folio → COMER)
+   * comer(renglon) → null | { exacto, filas: [{ producto, tipo, monto, k? }] }   (lo arma quien llama: póliza IC → folio → COMER)
    *   exacto: los pagos aplicados suman lo mismo que el renglón, así que se parte peso por peso.
+   *   k: el contrato del pago (sin sufijo). Si el COMER decide el producto, también decide el lote de la parte (`contrato`):
+   *   Administración a veces lo escribe con el nombre del condominio o sin guiones. Sin un solo contrato, queda el del libro.
    */
   function partir(r, ctx, comer) {
     var base = productoDe(r, ctx), k = comer ? comer(r) : null;
@@ -341,11 +343,14 @@ var Bancos = (function () {
     if (k.exacto) return k.filas.map(function (f) {
       var x = p(manda ? f.producto : base.producto, f.tipo, manda ? 'comer' : base.via, f.monto);
       PARTES.forEach(function (q) { x[q] = f[q] || 0; });
+      if (manda && f.k) x.contrato = f.k;
       return x;
     });
-    var prod = k.filas[0].producto, tipo = k.filas[0].tipo;
-    k.filas.forEach(function (f) { if (f.producto !== prod) prod = ''; if (f.tipo !== tipo) tipo = ''; });
-    return [p(manda && prod ? prod : base.producto, tipo, manda && prod ? 'comer' : base.via, r.a)];
+    var prod = k.filas[0].producto, tipo = k.filas[0].tipo, uno = k.filas[0].k || '';
+    k.filas.forEach(function (f) { if (f.producto !== prod) prod = ''; if (f.tipo !== tipo) tipo = ''; if ((f.k || '') !== uno) uno = ''; });
+    var x = p(manda && prod ? prod : base.producto, tipo, manda && prod ? 'comer' : base.via, r.a);
+    if (manda && prod && uno) x.contrato = uno;
+    return [x];
   }
 
   // ── Una cuenta completa ───────────────────────────────────────────────────────────────
@@ -396,7 +401,8 @@ var Bancos = (function () {
           ? [{ producto: NOVENTA, tipo: '', concepto: 'Cancelación de fideicomiso', via: 'concepto', monto: r.a, motivo: '' }]
           : partir(r, ctx, datos.comer);
         ps = conTipo(ps, r, datos.tipos && datos.tipos[r.fila]);
-        ps.forEach(function (p) { p.n = 1; p.esquema = p.producto === 'LOTES' && datos.esquema ? datos.esquema(r) : ''; partes.push(p); filas.push({ respaldo: p.respaldo, esquema: p.esquema, fila: r.fila, fecha: r.fecha, lote: loteLimpio(r.lote), concepto: p.concepto, producto: p.producto, tipo: p.tipo, via: p.via, monto: p.monto }); });
+        if (datos.casaDe) ps.forEach(function (p) { casaOLote(p, r, datos.casaDe); });
+        ps.forEach(function (p) { p.n = 1; p.esquema = p.producto === 'LOTES' && datos.esquema ? datos.esquema(r) : ''; partes.push(p); filas.push({ respaldo: p.respaldo, esquema: p.esquema, fila: r.fila, fecha: r.fecha, lote: p.contrato || loteLimpio(r.lote), concepto: p.concepto, producto: p.producto, tipo: p.tipo, via: p.via, monto: p.monto }); });
       });
     } else if (cta.rs === 'GPH') {
       // sin libro: el COMER de GPH dice el tipo de lo que se pudo ligar; nunca más que lo que entró al banco
@@ -448,10 +454,21 @@ var Bancos = (function () {
     if (ps.length !== 1 || p.tipo || p.producto === SIN || p.producto === NOVENTA) return ps;
     if (t && suma(t.partes, function (x) { return x.monto; }) === p.monto) return t.partes.map(function (x) {
       var casa = x.producto && (p.producto === 'LOTES' || p.producto === 'CASAS') && (x.producto === 'LOTES' || x.producto === 'CASAS');
-      return { producto: casa ? x.producto : p.producto, tipo: x.tipo, concepto: p.concepto, via: casa ? 'comer' : p.via, monto: x.monto, motivo: '', respaldo: t.respaldo, capital: x.capital || 0, interes: x.interes || 0, moratorio: x.moratorio || 0 };
+      return { producto: casa ? x.producto : p.producto, tipo: x.tipo, concepto: p.concepto, via: casa ? 'comer' : p.via, monto: x.monto, motivo: '', respaldo: t.respaldo, capital: x.capital || 0, interes: x.interes || 0, moratorio: x.moratorio || 0, contrato: p.contrato };
     });
     if (p.producto === 'OOAM' && DICE[plano(p.concepto)]) { p.tipo = DICE[plano(p.concepto)]; p.respaldo = 'libro'; }
     return ps;
+  }
+
+  /**
+   * Casa o lote, cuando el depósito no liga con un pago del COMER: si todos los pagos del COMER de ese lote en el mes son de
+   * casa (o todos de lote), manda el COMER; si no hay o están mezclados, queda lo que dijo Administración (decisión del 28-dic-2026).
+   * casaDe(renglon, lote) → 'CASAS' | 'LOTES' | ''
+   */
+  function casaOLote(p, r, casaDe) {
+    if ((p.producto !== 'LOTES' && p.producto !== 'CASAS') || p.via === 'comer') return;
+    var q = casaDe(r, p.contrato || loteLimpio(r.lote));
+    if (q && q !== p.producto) { p.producto = q; p.via = 'comer-lote'; }
   }
 
   var PARTES = ['capital', 'interes', 'moratorio'];

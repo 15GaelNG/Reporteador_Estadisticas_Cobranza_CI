@@ -21,7 +21,7 @@
   .t-eje { display: inline-flex; vertical-align: middle; margin-left: 8px; }
   .t-eje button { min-height: 26px; }
   /* el aire de los renglones lo calcula VistaResumen.aire() con el espacio libre de la pantalla (2–12 px) */
-  :is([data-vista="resumen"], [data-vista="bancos"]) .tabla-reporte.tx td, :is([data-vista="resumen"], [data-vista="bancos"]) .tabla-reporte.tx th { padding-top: var(--tx-aire, 4px); padding-bottom: var(--tx-aire, 4px); }
+  [data-vista="resumen"] .tabla-reporte.tx td, [data-vista="resumen"] .tabla-reporte.tx th { padding-top: var(--tx-aire, 4px); padding-bottom: var(--tx-aire, 4px); }
   .tablero { display: flex; flex-direction: column; gap: var(--esp-5); padding-bottom: var(--esp-8); }
   .tablero b { font-weight: 700; }
 
@@ -71,6 +71,12 @@
   .t-pop-ayuda { min-width: 0; width: max-content; max-width: min(320px, calc(100vw - 16px)); gap: 4px; text-align: left; white-space: normal; text-transform: none; letter-spacing: 0; font-size: var(--texto-s); font-weight: 400; line-height: 1.45; color: var(--color-texto-suave); }
   .t-pop-ayuda b { color: var(--color-texto); font-weight: 700; }
   .t-pop-ayuda small { font-size: var(--texto-xs); opacity: .8; }
+  /* tarjeta de un producto: sus reglas en orden y cómo se supo en el mes */
+  .t-pop-tarjeta { max-width: min(400px, calc(100vw - 16px)); gap: 6px; }
+  .t-pop-tarjeta .t-tarjeta-pasos { margin: 0; padding-left: 1.3em; display: flex; flex-direction: column; gap: 4px; font-size: var(--texto-xs); color: var(--color-texto); }
+  .t-pop-tarjeta .t-tarjeta-sub { margin-top: 4px; padding-top: 6px; border-top: 1px solid var(--color-borde); font-size: var(--texto-xs); font-weight: 650; color: var(--color-texto); }
+  .t-pop-tarjeta .t-pop-fila { font-size: var(--texto-xs); }
+  .t-pop-tarjeta .t-tarjeta-nota { font-size: var(--texto-xs); color: var(--color-texto-suave); }
   .t-pop-n2 { padding-left: 1.2em; font-size: var(--texto-xs); }
   .t-pop-n3 { padding-left: 2.4em; font-size: var(--texto-xs); }
   .t-kpi-etiqueta { font-size: var(--texto-xs); font-weight: 600; color: var(--color-texto-suave); }
@@ -259,6 +265,17 @@
   .cm-nota { margin: 0; font-size: var(--texto-xs); color: var(--estado-aviso); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; gap: 6px; align-items: center; }
   .cm-nota .ico, .cm-vacio .ico { width: 15px; height: 15px; flex-shrink: 0; }
   .cm-vacio { margin: 0; color: var(--color-texto-suave); font-size: var(--texto-s); display: flex; gap: 8px; align-items: center; }
+  /* estado de la cartera del mes: real, reconstruida por CI o estimada aquí (≈, ámbar) */
+  .cm-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .cm .cm-kpis .t-kpi-nota { white-space: normal; overflow: visible; }
+  .cm-kpis .cm-rango { font-weight: 600; }
+  .cm .cm-nota { white-space: normal; align-items: flex-start; }
+  .cm-estado { margin: 0; display: flex; gap: 10px; align-items: baseline; font-size: var(--texto-s); color: var(--color-texto-suave); line-height: 1.45; }
+  .cm-estado .etiqueta { flex-shrink: 0; }
+  .cm-estado--est { padding: 10px 14px; border-radius: var(--radio-l); background: var(--estado-aviso-suave); color: var(--color-texto); }
+  .cm-tabla td.cm-aprox, .cm-aprox .tabla-reporte td.num { color: var(--estado-aviso); }
+  .t-kpi.cm-aprox:not(.t-kpi--neto) .t-kpi-valor { color: var(--estado-aviso); }
+  .cm-tabla tr.cm-actual td { background: var(--color-acento-suave); }
   #sid-cuerpo { display: flex; flex-direction: column; gap: var(--esp-4); }
   .sid .cob-busca input { width: 230px; }
   /* tabla tipo hoja: el renglón del ERP y la propuesta al final */

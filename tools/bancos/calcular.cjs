@@ -7,6 +7,8 @@
  * Lee las plantillas y los libros (solo lectura) y deja BANCOS_<mes>.json y BANCOS_DETALLE_<mes>.json.gz en la copia local
  * de artefactos. Con --subir los publica en «30 Oro/cortes» del ambiente de PRUEBAS; nunca en otro lado.
  * Al artefacto no van nombres de clientes ni descripciones del banco: solo fecha, lote, concepto, producto, tipo y monto.
+ * También lleva cuántos clientes pagaron (conteos; tools/bancos/clientes.cjs) y los pagos pendientes de aplicar (sumas;
+ * tools/bancos/pendientes.cjs). Sus fuentes están en config.json › bancos.clientes y bancos.propuestas; si falta una, avisa.
  */
 const fs = require('fs');
 const path = require('path');
@@ -16,12 +18,18 @@ const { cliente } = require('../job/google.cjs');
 const F = require('./fuentes.cjs');
 const T = require('./tipos.cjs');
 const E = require('./esquemas.cjs');
+const Clientes = require('./clientes.cjs');
+const Pendientes = require('./pendientes.cjs');
 
 const CONF = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'job', 'config.json'), 'utf8'));
 const COLS_PARTE = ['producto', 'tipo', 'concepto', 'via', 'motivo', 'monto', 'n', 'capital', 'interes', 'moratorio', 'respaldo', 'esquema'];
 const DINERO = ['monto', 'capital', 'interes', 'moratorio'];
 const COLS_FILA = ['fila', 'fecha', 'lote', 'concepto', 'producto', 'tipo', 'via', 'monto', 'respaldo', 'esquema'];
 const pesos = (c) => Math.round(c) / 100;
+/** Un resumen de pendientes con sus centavos pasados a pesos ([n, centavos] → [n, pesos]). */
+const enPesos = (g) => ({ n: g.n, monto: pesos(g.monto), ya: [g.ya[0], pesos(g.ya[1])], siguen: [g.siguen[0], pesos(g.siguen[1])], cancelado: [g.cancelado[0], pesos(g.cancelado[1])], sinDato: [g.sinDato[0], pesos(g.sinDato[1])],
+  confianza: Object.fromEntries(Object.entries(g.confianza).map(([k, x]) => [k, [x[0], pesos(x[1])]])), reubicacion: [g.reubicacion[0], pesos(g.reubicacion[1])],
+  cierre: g.cierre ? Object.fromEntries(Object.entries(g.cierre).map(([k, x]) => [k, [x[0], pesos(x[1])]])) : undefined });
 
 function calcular(mes, opciones) {
   const N = nucleo(), B = N.Bancos, o = opciones || {};
@@ -79,9 +87,13 @@ function calcular(mes, opciones) {
   if (!crm) avisos.push('No encuentro el reporte de reestructura del CRM: Lotes sale sin esquema de compra');
   else if (crm.raros) avisos.push('El reporte de reestructura trae ' + crm.raros + ' renglones con un proceso que no conozco');
   const esquema = crm && E.clasificador({ upgrade: crm.lotes, etapasFlex: (actual || {}).flex, finMes: Date.UTC(Number(mes.slice(0, 4)), Number(mes.slice(5)), 0) / 864e5 + 25569 });
+  // casa o lote de un depósito sin liga: lo que dicen todos los pagos del COMER de su lote en el mes (si coinciden)
+  const casaLote = new Map();
+  for (const L of Object.values((actual || {}).pagos || {})) for (const p of L) if (p.k && (p.producto === 'CASAS' || p.producto === 'LOTES')) { const k = p.rs + '|' + p.k; (casaLote.get(k) || casaLote.set(k, new Set()).get(k)).add(p.producto); }
+  const casaDe = (rs, lote) => { const s = lote && casaLote.get(rs + '|' + lote); return s && s.size === 1 ? [...s][0] : ''; };
   const resolver = (c, ligas, tipos, meta) => {
     const movs = c.estado && est.porCuenta[c.estado.archivo + '|' + (c.estado.cta || c.estado.hoja)];
-    const datos = { grupo, inicioMes, esquema, comer: (r) => ligas.de(r.rsHoy || c.rs)(r), renglones: libros[c.id], reglas: reglas[c.claves], tipos: tipos && tipos.filas[c.id], bloques: tipos && tipos.bloques[c.id] };
+    const datos = { grupo, inicioMes, esquema, casaDe: (r, lote) => casaDe(r.rsHoy || c.rs, lote), comer: (r) => ligas.de(r.rsHoy || c.rs)(r), renglones: libros[c.id], reglas: reglas[c.claves], tipos: tipos && tipos.filas[c.id], bloques: tipos && tipos.bloques[c.id] };
     if (movs) { datos.movs = movs; datos.excepciones = cat.excepciones.filter((e) => e.mes === mes && e.cuenta === c.id); }
     if (c.soloCifra && meta) datos.cifra = meta;
     return B.cuenta({ rs: c.rs, libro: c.libro ? c.libro.nombre : '', regla: c.regla || (movs ? '' : 'general') }, datos);
@@ -89,7 +101,7 @@ function calcular(mes, opciones) {
   // Primera vuelta: lo que liga la póliza. Con lo que queda sin tipo se buscan más ligas, y la segunda vuelta ya las usa.
   const tipos = buscarTipos();
 
-  const cuentas = [], detalle = {};
+  const cuentas = [], detalle = {}, filasCli = [];
   for (const c of cat.cuentas) {
     const meta = metas ? B.cent(metas[c.id]) : null;
     const r = resolver(c, liga, tipos, meta);
@@ -98,6 +110,7 @@ function calcular(mes, opciones) {
       meta: meta === null ? null : pesos(meta), quitado: Object.fromEntries(Object.entries(r.quitado).map(([k, v]) => [k, pesos(v)])),
       partes: r.partes.map((p) => COLS_PARTE.map((k) => (DINERO.includes(k) ? pesos(p[k]) : p[k]))), avisos: r.avisos });
     detalle[c.id] = r.filas.sort((a, b) => b.monto - a.monto).map((f) => COLS_FILA.map((k) => (k === 'monto' ? pesos(f[k]) : f[k])));
+    r.filas.forEach((f) => filasCli.push({ rs: c.rs, producto: f.producto, lote: f.lote, concepto: f.concepto, monto: f.monto }));
   }
   // Lo que CI decidió contar aunque el motor lo quite como traspaso propio (catálogo): va a «NO ES VENTA» de su cuenta
   // y también a la cifra de Administración, así que no abre diferencia. Su renglón del libro tiene que seguir ahí.
@@ -134,9 +147,35 @@ function calcular(mes, opciones) {
   // Cifra total que dio Administración (catálogo): lo que no se reparte en sus cuentas queda «sin cuenta», a la vista
   const metaCtas = metas ? t((c) => c.meta || 0) : null, metaTotal = (cat.metaTotal || {})[mes];
   const metaSinCuenta = metaTotal !== undefined && metaCtas !== null ? pesos(B.cent(metaTotal) - Math.round(metaCtas * 100)) : 0;
+  // cuántos clientes pagaron (personas y lotes por empresa × producto) y los pagos pendientes de aplicar del ERP
+  const cl = Clientes.contar(filasCli, tipos.gph, Clientes.fuentes(CONF.bancos.clientes, avisos));
+  const sinLote = Object.fromEntries(Object.entries(cl.sinLote).map(([rs, ps]) => [rs, Object.fromEntries(Object.entries(ps).map(([p, v]) => [p, pesos(v)]))]));
+  const factibilidad = Object.fromEntries(Object.entries(cl.factibilidad).map(([rs, v]) => [rs, pesos(v)]));
+  const sinNombre = Object.entries(cl.diag).sort((a, b) => b[1] - a[1]);
+  const sinNombreAgua = sinNombre.filter(([k]) => k.startsWith('OOAM ')), sinNombreOtros = sinNombre.filter(([k]) => !/^(OOAM|ADH) /.test(k)), fueraLista = sinNombre.filter(([k]) => k.startsWith('ADH '));
+  if (sinNombreOtros.length) avisos.push('Clientes: lotes sin dueño encontrado (cuentan por lote): ' + sinNombreOtros.slice(0, 12).map(([k, n]) => k + ' ' + n).join(', ') + (sinNombreOtros.length > 12 ? '…' : ''));
+  if (fueraLista.length) avisos.push('Clientes: agua de desarrollos que no están en ningún padrón ni en la lista de adherentes (cuentan como adherentes): ' + fueraLista.map(([k, n]) => k.slice(4) + ' ' + n).join(', '));
+  if (sinNombreAgua.length) avisos.push('Clientes: agua de desarrollos de Maderas sin dueño encontrado: ' + sinNombreAgua.map(([k, n]) => k.slice(5) + ' ' + n).join(', '));
+  const pend = Pendientes.leer(CONF.bancos.propuestas, mes);
+  if (!pend) avisos.push('No hay propuestas-unidas-' + mes + '.csv: el mes sale sin pagos pendientes de aplicar');
+  if (pend && !pend.cierre) avisos.push('No hay aplicados-' + mes + '.csv (fechas de aplicación del COMER y de Memorial): los pendientes salen sin el corte del mes');
+  if (pend && pend.cierre && pend.cierre.sinFecha) avisos.push('Pendientes: ' + pend.cierre.sinFecha + ' pagos aplicados sin fecha de aplicación en aplicados-' + mes + '.csv; cuentan como sin dato al cierre');
+  if (pend && pend.sinCruce) avisos.push('Pendientes: ' + pend.sinCruce + ' pagos no están en aplicados-' + mes + '.csv; para ellos uso la marca ya_en_neodata');
+  const conComas = (c) => (c / 100).toLocaleString('en-US', { minimumFractionDigits: 2 });
+  if (pend && pend.extra && pend.extra.n) avisos.push('Pendientes: ' + pend.extra.n + ' depósitos ($' + conComas(pend.extra.monto) + ') que la Macro dio por aplicados (su folio ya estaba en el COMER) seguían en 2150 al cierre y Neodata los aplicó después: se suman a los que quedaron al cierre');
+  if (pend && pend.extra && pend.extra.usd[0]) avisos.push('Pendientes: ' + pend.extra.usd[0] + ' depósitos en cuentas de dólares ($' + conComas(pend.extra.usd[1]) + ') seguían en 2150 al cierre; no se suman, como en la Macro');
+  const PI = pend && pend.porIdentificar;
+  if (pend && !PI) avisos.push('No hay por-identificar-erp-' + mes + '.csv (tools/bancos/aplicados-erp.cjs): los pendientes salen sin el dinero que Contabilidad registró por identificar');
+  if (PI && !PI.libros) avisos.push('Por identificar: sin los libros de Administración, no se sabe qué pasó después con ese dinero');
+  const piPesos = PI && { libros: PI.libros, corte: PI.corte, usd: [PI.usd[0], pesos(PI.usd[1])], porRs: Object.fromEntries(Object.entries(PI.porRs).map(([rs, ss]) => [rs, Object.fromEntries(Object.entries(ss).map(([k, g]) => [k,
+    { n: g.n, monto: pesos(g.monto), sigue: [g.sigue[0], pesos(g.sigue[1])], libro: Object.fromEntries(Object.entries(g.libro).map(([q, x]) => [q, [x[0], pesos(x[1])]])) }]))])) };
+  const pendientes = pend && { porRs: Object.fromEntries(Object.entries(pend.porRs).map(([rs, ps]) => [rs, Object.fromEntries(Object.entries(ps).map(([p, g]) => [p, enPesos(g)]))])),
+    estadoDe: pend.estadoDe, cortes: Object.entries(pend.cortes).sort((a, b) => b[1] - a[1]).map(([k]) => k), cierre: pend.cierre ? { regla: pend.cierre.regla } : null,
+    extra: pend.extra ? { n: pend.extra.n, monto: pesos(pend.extra.monto), usd: [pend.extra.usd[0], pesos(pend.extra.usd[1])] } : null, porIdentificar: piPesos || null };
   return {
     artefacto: { esquema: 1, mes, generado: new Date().toISOString(), copiaLibros: copia.dia, estados: Object.keys(est.rutas).sort(), comer: !!actual, comerAnterior: !!previo, reestructura: crm ? crm.dia : null,
-      total: t((c) => c.ingreso), meta: metaTotal !== undefined && metaCtas !== null ? pesos(B.cent(metaTotal)) : metaCtas, metaSinCuenta, liga: liga.cuenta, reglas: tipos.resumen, colsParte: COLS_PARTE, cuentas, despues, explicadas, corregidas, agregadas, avisos },
+      total: t((c) => c.ingreso), meta: metaTotal !== undefined && metaCtas !== null ? pesos(B.cent(metaTotal)) : metaCtas, metaSinCuenta, liga: liga.cuenta, reglas: tipos.resumen, colsParte: COLS_PARTE, cuentas, despues, explicadas, corregidas, agregadas, avisos,
+      clientes: cl.clientes, sinLote, factibilidad, pendientes },
     detalle: { esquema: 1, mes, cols: COLS_FILA, grupos: detalle },
   };
 
@@ -172,6 +211,7 @@ function calcular(mes, opciones) {
       Object.entries(T.lotes(faltan, libres, polizas)).forEach(([id, t]) => poner(id, t));
       const g = F.comerGph(N, F.dirErpComer(CONF.bancos.erp_comer, mes), mes, cat.cuentasComerGph || {});
       if (g) {
+        out.gph = g.folios;
         const r = T.gph(pagosGph, g.folios, mant), porCta = {};
         for (const [m, v] of Object.entries(g.sinCuenta)) if (v > 100000) avisos.push('COMER de GPH: una cuenta bancaria (termina en ' + m.slice(-4) + ') no está en el catálogo');
         const enLibro = new Set(mant.map((x) => x.id)), deId = new Map(pagosGph.map((x) => [x.id, x.cuenta]));
@@ -228,6 +268,10 @@ if (require.main === module) {
   const es = {}; A.cuentas.forEach((c) => c.partes.forEach((p) => { const o = Object.fromEntries(COLS_PARTE.map((k, i) => [k, p[i]])); if (o.producto === 'LOTES') es[o.esquema || 'normal'] = (es[o.esquema || 'normal'] || 0) + Math.round(o.monto * 100); }));
   console.log('  esquema de compra en Lotes · reporte del CRM', A.reestructura); Object.entries(es).sort((a, b) => b[1] - a[1]).forEach(([k, v]) => console.log('   ', k.padEnd(16), m(pesos(v)).padStart(16)));
   for (const [k, x] of Object.entries(A.reglas).sort()) console.log('  regla', k.padEnd(52), x.respaldo.padEnd(8), String(x.n).padStart(6), m(x.monto).padStart(16));
+  for (const [p, x] of Object.entries((A.clientes || {}).TODAS || {})) console.log('  clientes', p.padEnd(14), String(x.clientes).padStart(7), 'personas', String(x.lotes).padStart(7), 'lotes', x.aprox ? '(aprox)' : '', x.sinNombre ? '· sin nombre ' + x.sinNombre + ' lotes ' + m(x.montoSinNombre) : '', x.grupos ? JSON.stringify(x.grupos) : '');
+  if (Object.keys(A.factibilidad || {}).length) console.log('  factibilidad de adherentes', JSON.stringify(A.factibilidad));
+  if (A.pendientes) { const t = {}; Object.values(A.pendientes.porRs).forEach((ps) => Object.entries(ps).forEach(([p, g]) => { const x = (t[p] = t[p] || [0, 0, 0]); x[0] += g.n; x[1] += g.monto; x[2] += g.ya[1]; x[3] = (x[3] || 0) + (g.cierre ? g.cierre.quedaron[1] : 0); }));
+    for (const [p, x] of Object.entries(t)) console.log('  pendiente', p.padEnd(14), String(x[0]).padStart(6), 'pagos', m(x[1]).padStart(16), '· ya aplicados', m(x[2]).padStart(16), '· quedaron al cierre', m(x[3]).padStart(16)); }
   if (a.includes('--subir')) subir(mes, [f1, f2]).catch((e) => { console.error('FALLÓ la subida:', e.message || e); process.exit(1); });
 }
 module.exports = { calcular, empresaDe };

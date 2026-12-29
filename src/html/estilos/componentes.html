@@ -121,6 +121,48 @@
   .tabla-reporte.tx th.tx-parte { white-space: nowrap; }
   .tx .tx-parte { color: var(--color-texto-suave); font-size: 11px; background: color-mix(in srgb, var(--producto-color, var(--color-borde)) 6%, transparent); }
   .tx th.tx-parte { border-bottom-width: 1px; font-weight: 600; min-width: 64px; }
+  /* TablaCruce.bloques: varias medidas (pesos, personas, pagos) sobre las mismas columnas */
+  .tx thead th.tx-esquina { vertical-align: bottom; }
+  .tabla-reporte.tx.tx-bloques { font-size: 12px; }
+  .tabla-reporte.tx.tx-bloques th, .tabla-reporte.tx.tx-bloques td { padding-left: 5px; padding-right: 5px; }
+  .tabla-reporte.tx.tx-bloques th.tx-col { min-width: 64px; white-space: nowrap; }
+  /* título del bloque: su propio renglón a todo lo ancho; el texto se queda a la vista al desplazar la tabla a los lados */
+  .tx tr.tx-bloque-tit > th, .tx tr.tx-bloque-tit > td, .tx tbody tr.tx-bloque-tit:hover > td { position: static; text-align: left; white-space: normal; background: var(--color-superficie-2);
+    padding-top: 12px; padding-bottom: 2px; border-bottom: 0; font-weight: 400; }
+  .tx .tx-bloque-titulo { position: sticky; left: 8px; display: inline-flex; flex-wrap: wrap; align-items: baseline; column-gap: 12px; row-gap: 2px; line-height: 1.35; }
+  .tx .tx-bloque-titulo b { font-size: 14px; color: var(--color-texto); font-weight: 700; }
+  .tx .tx-bloque-unidad { font-size: var(--texto-2xs); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--color-texto-suave); }
+  .tx tbody tr.tx-bloque-cab > td, .tx tbody tr.tx-bloque-cab:hover > td { background: var(--color-superficie-2); padding-top: 4px; padding-bottom: 6px; vertical-align: bottom; }
+  .tx tbody.tx-bloque + tbody.tx-bloque tr.tx-bloque-tit > td { border-top: 2px solid var(--color-borde-fuerte); padding-top: 24px; padding-bottom: 4px; }
+  .tx .tx-bloque-col { font-size: 10.5px; font-weight: 600; color: var(--color-texto-suave); }
+  .tx .tx-bloque-col .punto { width: 7px; height: 7px; border-radius: 50%; margin-right: 5px; vertical-align: 1px; }
+  .tx tr.tx-fila-parte td:first-child { padding-left: 26px; font-weight: 500; color: var(--color-texto-suave); }
+  .tx tr.tx-fila-parte td:not(:first-child):not(.tx-total):not(.tx-pct) { color: var(--color-texto-suave); }
+  .tx tr.tx-destaca td { font-weight: 700; color: var(--color-texto); }
+  .tx tr.tx-destaca td:first-child { box-shadow: inset 3px 0 0 var(--estado-aviso); }
+  .tx .tx-sec { display: block; font-size: 10.5px; line-height: 1.15; font-weight: 500; color: var(--color-texto-suave); }
+  .tx .tx-dado { font-size: 10px; font-weight: 600; letter-spacing: .02em; color: var(--color-texto-suave); margin-right: 6px; text-transform: uppercase; }
+  .tx .tx-na { color: var(--color-texto-suave); }
+  .tx .tx-nd abbr { text-decoration: none; color: var(--color-texto-suave); font-size: var(--texto-xs); }
+  /* pie de la tabla de pendientes: de cuándo son los datos, y el botón para ver cada pago */
+  .b-pie { display: grid; gap: 10px; margin-top: 14px; padding: 12px 16px; border: 1px solid var(--color-borde); border-radius: var(--radio-m); background: var(--color-fondo); }
+  .b-pie-fila { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 12px; align-items: center; }
+  .b-pie-etq { display: inline-flex; align-items: center; gap: 7px; font-size: var(--texto-xs); font-weight: 600; color: var(--color-texto-suave); }
+  .b-pie-etq .ico { width: 15px; height: 15px; flex: none; }
+  .b-pie-dato { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; min-width: 0; }
+  .b-chip { display: inline-flex; align-items: baseline; gap: 6px; padding: 2px 10px; border: 1px solid var(--color-borde); border-radius: 999px; background: var(--color-superficie); font-size: var(--texto-xs); color: var(--color-texto-suave); white-space: nowrap; }
+  .b-chip b { color: var(--color-texto); font-weight: 650; }
+  .b-chip--sin { border-style: dashed; background: transparent; }
+  .b-pie-accion { display: flex; padding-top: 2px; }
+  @media (max-width: 640px) { .b-pie-fila { grid-template-columns: minmax(0, 1fr); gap: 4px; } }
+  /* las tres cifras de la tabla de «Todos» (cada una lleva a su bloque) */
+  .b-ejes { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+  .b-eje { display: inline-flex; align-items: baseline; gap: 8px; border: 1px solid var(--color-borde); background: var(--color-superficie); color: var(--color-texto);
+    border-radius: var(--radio-m, 8px); padding: 6px 12px; font: inherit; cursor: pointer; }
+  .b-eje:hover { border-color: var(--color-acento-hover); }
+  .b-eje span { font-size: var(--texto-xs); color: var(--color-texto-suave); font-weight: 600; }
+  .b-eje b { font-size: 15px; }
+  .b-eje small { font-size: var(--texto-2xs); color: var(--color-texto-suave); font-weight: 600; }
 
   /* ---------- Pestañas tipo carpeta pegadas a su contenido (componente Pestanas; como Inventario de lotes) ----------
      <div class="pestanas-grupo"><div class="pestanas-carpeta" role="tablist"></div><div class="carpeta">…</div></div>

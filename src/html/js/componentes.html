@@ -76,12 +76,15 @@ const Pestanas = (function () {
   function pintar(cont, items, activa, alCambiar, o) {
     o = o || {};
     const id = (k) => (o.prefijo ? ' id="' + esc(o.prefijo + k) + '"' : '');
+    // tarjeta: HTML de una explicación larga al pasar el mouse (Ayuda.tarjeta); va después de las pestañas, fuera de los botones
+    const tarjetas = [];
     cont.innerHTML = items.map((p) => {
-      const sel = p.clave === activa;
+      const sel = p.clave === activa, t = p.tarjeta ? Ayuda.tarjeta(p.tarjeta) : null;
+      if (t) tarjetas.push(t.html);
       return '<button class="pestana" role="tab"' + id(p.clave) + ' data-pestana="' + esc(p.clave) + '"' + (p.producto ? ' data-producto="' + esc(p.producto) + '"' : '') +
-        ' aria-selected="' + sel + '" tabindex="' + (sel ? 0 : -1) + '"' + (p.ayuda ? ' title="' + esc(p.ayuda) + '"' : '') + '>' +
+        ' aria-selected="' + sel + '" tabindex="' + (sel ? 0 : -1) + '"' + (p.ayuda && !t ? ' title="' + esc(p.ayuda) + '"' : '') + (t ? t.attrs : '') + '>' +
         (p.icono ? '<i data-lucide="' + esc(p.icono) + '" class="ico"></i>' : p.producto ? '<span class="punto"></span>' : '') + esc(p.nombre) + (p.nota ? ' <span class="num">' + esc(p.nota) + '</span>' : '') + '</button>';
-    }).join('');
+    }).join('') + tarjetas.join('');
     if (o.panel && o.prefijo) o.panel.setAttribute('aria-labelledby', o.prefijo + activa);
     const ir = (clave) => {
       alCambiar(clave);

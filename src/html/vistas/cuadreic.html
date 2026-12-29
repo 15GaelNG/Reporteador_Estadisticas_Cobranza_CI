@@ -1,0 +1,23 @@
+<!--
+  Ingresos · Cuadre IC: la póliza IC de Contabilidad contra lo que la explica (COMER aplicado, no aplicados del ERP, excedente),
+  cuenta por cuenta y razón por razón. Los datos los deja tools/cuadre-ic/calcular.cjs (docs/cuadre-ic.md).
+-->
+<section class="vista tablero" data-vista="cuadreic" hidden>
+  <p class="cob-cargando" id="ci-estado">Cargando…</p>
+  <div class="pestanas-grupo" id="ci-cuerpo" hidden>
+    <div class="pestanas-carpeta" id="ci-pestanas" role="tablist" aria-label="Empresa"></div>
+    <div class="carpeta" id="ci-carpeta" role="tabpanel">
+      <article class="t-panel t-panel--plano">
+        <header class="t-panel-cabeza ci-cabeza">
+          <div>
+            <h2 class="t-panel-titulo" id="ci-titulo"></h2>
+            <p class="t-panel-sub" id="ci-sub"></p>
+          </div>
+          <label class="ci-mes" id="ci-mes-caja" hidden><span class="chico suave">Mes</span> <select id="ci-mes"></select></label>
+        </header>
+        <div id="ci-tabla"></div>
+        <p class="chico suave ci-pie" id="ci-pie"></p>
+      </article>
+    </div>
+  </div>
+</section>

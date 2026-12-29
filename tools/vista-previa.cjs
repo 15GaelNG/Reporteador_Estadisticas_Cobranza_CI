@@ -78,13 +78,21 @@ function deBancos() {
   return { bancos: { meses: [datos.mes], datos }, bancosDetalle: Object.fromEntries(Object.entries(d.grupos).map(([k, f]) => [k, { cols: d.cols, filas: f.slice(0, 60), total: f.length }])) };
 }
 
+/** Cuadre de la IC con Contabilidad: todos los CUADRE_IC_* locales (tools/cuadre-ic/calcular.cjs). */
+function deCuadreIc() {
+  const dir = JSON.parse(fs.readFileSync(path.join(__dirname, 'job', 'config.json'), 'utf8')).artefactos_local;
+  const ns = dir && fs.existsSync(dir) ? fs.readdirSync(dir).filter((n) => /^CUADRE_IC_\d{4}-\d{2}\.json$/.test(n)).sort() : [];
+  const porMes = Object.fromEntries(ns.map((n) => [n.slice(10, 17), JSON.parse(fs.readFileSync(path.join(dir, n), 'utf8'))]));
+  return { cuadreIc: porMes };
+}
+
 /** El mismo contrato que src/servidor/Api.js, respondido desde memoria. */
 function servidorFalso(modelo) {
   // la vista previa entra como admin: todos los permisos del catálogo (src/servidor/Permisos.js), como los manda apiInicio
   const catalogo = require('vm').runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'src', 'servidor', 'Permisos.js'), 'utf8') + ';Permisos.CATALOGO');
   const admin = { usuario: { correo: 'vista.previa@local', rol: 'admin' }, permisos: Object.keys(catalogo), vistas: null, empresas: '*', admin: true };
   const datos = { inicio: Object.assign({}, modelo.inicio, admin), porCorte: modelo.porCorte, detalle: modelo.detalle };
-  Object.assign(datos, deBancos());
+  Object.assign(datos, deBancos(), deCuadreIc());
   return '<script>\n' +
     'window.__DATOS_VISTA_PREVIA__ = ' + JSON.stringify(datos).replace(/</g, '\\u003c') + ';\n' +
     'window.VistaPrevia = (function () {\n' +
@@ -111,6 +119,7 @@ function servidorFalso(modelo) {
     '    apiConceptos: () => cob("COB_CONCEPTOS").catch(() => ""),\n' +
     '    apiBancos: () => { const b = D.bancos; return b ? copia(b) : null; },\n' +
     '    apiBancosDetalle: (mes, cuenta) => copia((D.bancosDetalle || {})[cuenta] || { cols: [], filas: [], total: 0 }),\n' +
+    '    apiCuadreIc: (mes) => { const m = Object.keys(D.cuadreIc || {}).sort(); if (!m.length) return null; const k = m.includes(mes) ? mes : m[m.length - 1]; return copia({ meses: m, datos: D.cuadreIc[k] }); },\n' +
     '  };\n' +
     '})();\n</script>\n';
 }

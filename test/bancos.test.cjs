@@ -91,6 +91,25 @@ test('COMER: corrige casa/lote y parte peso por peso; no toca agua ni seguros', 
   igual(mixto.map((p) => [p.producto, p.tipo, p.monto]), [['LOTES', '', 900]]);
 });
 
+test('COMER: si decide el producto, también el lote (Administración lo escribió en otro formato); si no, queda el del libro', () => {
+  const k = { exacto: true, filas: [{ producto: 'LOTES', tipo: 'MES CORRIENTE', monto: 1000, k: 'AAAAAA-BBBH-001' }] };
+  const datos = (lote, concepto, comer) => ({ renglones: [ren(5, 10, concepto || 'INGRESOS LOTES', lote)], comer: () => comer || k });
+  const lote = (d) => B.cuenta({ rs: 'AAA', libro: 'X', regla: 'general' }, d).filas.map((f) => f.lote);
+  igual(lote(datos('BBB CONDOMINIO 1')), ['AAAAAA-BBBH-001']);
+  igual(lote(datos('AAAAAA-BBBO-001', 'CONSUMO')), ['AAAAAA-BBBO-001'], 'el agua no toma el lote del COMER');
+  const dos = { exacto: false, filas: [{ producto: 'LOTES', tipo: '', monto: 300, k: 'AAAAAA-BBBH-001' }, { producto: 'LOTES', tipo: '', monto: 300, k: 'AAAAAA-BBBH-002' }] };
+  igual(lote(datos('', '', dos)), [''], 'sin un solo contrato no se adivina');
+});
+
+test('casa o lote sin liga: manda el COMER si todos los pagos del lote en el mes dicen lo mismo; si no, Administración', () => {
+  const casaDe = (r, lote) => ({ 'AAAAAA-BBBH-001': 'LOTES', 'AAAAAA-BBBH-002': 'CASAS' })[lote] || '';
+  const prod = (concepto, lote) => B.cuenta({ rs: 'AAA', libro: 'X', regla: 'general' }, { renglones: [ren(5, 10, concepto, lote)], casaDe }).filas[0].producto;
+  assert.strictEqual(prod('INGRESOS CASAS', 'AAAAAA-BBBH-001'), 'LOTES');
+  assert.strictEqual(prod('INGRESOS LOTES', 'AAAAAA-BBBH-002'), 'CASAS');
+  assert.strictEqual(prod('INGRESOS CASAS', 'AAAAAA-BBBH-003'), 'CASAS', 'sin pagos o mezclados: lo de Administración');
+  assert.strictEqual(prod('PROTECCION MADERAS', 'AAAAAA-BBBH-001'), 'SEGUROS', 'solo entre casa y lote');
+});
+
 test('liga con el COMER: solo pólizas con el mismo monto, y STP se busca en el mes anterior', () => {
   const M = (monto, producto) => ({ polizas: { 'AAA|12': { monto, folios: ['5'] } }, pagos: { 'AAA|5': [{ producto, tipo: 'ENGANCHE', monto: 1000, contrato: 'AAAAAA-BBBH-001' }] } });
   const filas = [ren(1, 10, 'INGRESOS LOTES', '', '', { ic: '12' }), ren(2, 10, 'STP MES ANTERIOR', '', '', { ic: '0012' })];

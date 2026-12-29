@@ -148,6 +148,8 @@ function apiCobranzaMes() {
       });
       m.notas = [];
     });
+    // los totales que CI publicó sin libro son de todas las empresas: con recorte no van
+    if (x.meta) x.meta.publicados = {};
     return x;
   });
   if (!t) throw new Error('Todavía no hay datos de Cobranza del mes: falta armar COB_MES y subirlo.');

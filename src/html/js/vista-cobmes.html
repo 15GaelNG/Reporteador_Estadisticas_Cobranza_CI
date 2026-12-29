@@ -2,9 +2,11 @@
 // Cobranza · Cobranza del mes: el «Análisis de Cobranza» de CI (port fiel del libro mensual; docs/cobranza-analisis-propuesta.md).
 // Las sumas por empresa las arma el proceso local (cartera de Cobranza + COMER) y llegan como COB_MES; aquí solo se muestran.
 // Donde el libro tiene una falla conocida se replica igual y se explica en la ayuda (no se corrige por cuenta propia).
+// Cada mes dice de dónde salió su cartera (m.estado): real, reconstruida por CI, estimada aquí (≈, con su rango de error) o
+// rebobinada con los estados de cuenta de Neodata (con el error medido contra las fotos reales).
 const VistaCobMes = (function () {
   const $ = (id) => document.getElementById(id);
-  const { esc, moneda, pct } = Formato;
+  const { esc, moneda, pct, m: mill } = Formato;
 
   const PESTANAS = [
     { clave: 'resumen', nombre: 'Resumen', icono: 'scale' },
@@ -12,7 +14,6 @@ const VistaCobMes = (function () {
     { clave: 'ideal', nombre: 'Cobranza ideal', icono: 'target' },
     { clave: 'vencida', nombre: 'Cartera vencida', icono: 'alarm-clock' },
     { clave: 'dia', nombre: 'Día de corte', icono: 'calendar-days' },
-    { clave: 'juridico', nombre: 'Jurídico', icono: 'gavel' },
     { clave: 'anio', nombre: 'Año', icono: 'calendar-range' },
   ];
   const TIPOS = [
@@ -27,22 +28,83 @@ const VistaCobMes = (function () {
     vencido: 'Monto total aplicado con Obs CI 1 = MES VENCIDO. En el libro: hoja Mes Vencido.',
     total: 'Mes corriente + CD + TI + mes vencido.',
     idealVenc: 'Así lo rotula el libro («Cobranza ideal corriente + cartera vencida (sin jurídico)»), pero la fórmula suma la cobranza ideal más lo COBRADO de mes vencido, no la cartera vencida.',
-    promedio: 'Como en el libro: promedio simple de los % de cada empresa (todas pesan igual).',
+    promedio: 'Total del grupo ÷ ideal del grupo, como lo presenta CI en su lámina «Cobranza ideal vs cobranza real». Su Excel también trae una celda «PROMEDIO» (promedio simple de las 7 empresas, todas pesan igual) que no se presenta:',
+    sinJur: 'Cartera vencida de lotes con casa y sin casa (sin Jurídico), del cierre del mes anterior: lo que Cobranza persigue.',
+    pv: 'Mes vencido cobrado ÷ cartera vencida sin jurídico. Así lo calcula el anual de CI («Porcentaje cobranza (vencida)»).',
+    pt: 'Mes corriente + CD + TI + mes vencido, ÷ cobranza ideal. Así lo calcula el anual de CI.',
+  };
+  // De dónde salió la cartera de cada mes; lo cobrado siempre es exacto (pagos del COMER)
+  const ESTADOS = {
+    real: { nombre: 'Real', corto: 'Real', tono: 'bien', explica: 'Cartera de las descargas del cierre y del día 1 (libro de CI).' },
+    ci: { nombre: 'Reconstruido por CI', corto: 'Recon. CI', tono: 'info', explica: 'No hubo descargas del cierre ni del día 1: CI reconstruyó la cartera (libro _PROB). Lo cobrado es exacto.' },
+    estimado: { nombre: '≈ Estimado', corto: '≈ Estimado', tono: 'aviso', explica: 'No hubo descargas del cierre ni del día 1 ni libro de CI: la cartera se reconstruyó aquí. Lo cobrado es exacto.' },
+    neodata: { nombre: 'Estados de cuenta', corto: 'Edo. cuenta', tono: 'info', explica: 'No hubo descargas del cierre ni del día 1: la cartera se rebobinó con los estados de cuenta de Neodata (cada documento con lo abonado antes del corte). Lo cobrado es exacto.' },
+    publicado: { nombre: 'Publicado por CI', corto: 'Publicado CI', tono: 'info', explica: 'Solo los totales que publicó CI (redondeados); falta su libro para el detalle por empresa.' },
   };
 
   const v = { datos: null, mes: localStorage.getItem('cm-mes'), empresa: localStorage.getItem('cm-empresa') || '', pestana: localStorage.getItem('cm-pestana') || 'resumen' };
+  if (!PESTANAS.some((p) => p.clave === v.pestana)) v.pestana = 'resumen';   // una pestaña que ya no existe (p. ej. «Jurídico», quitada el 28-dic)
 
   // ---------- piezas ----------
   const panel = (titulo, sub, cuerpo, clase) => '<article class="t-panel' + (clase ? ' ' + clase : '') + '"><header class="t-panel-cabeza"><h2 class="t-panel-titulo">' + titulo + '</h2>' + (sub ? '<p class="t-panel-sub">' + sub + '</p>' : '') + '</header>' + cuerpo + '</article>';
   const mesNombre = (m) => { const t = new Date(m + '-15T12:00:00').toLocaleDateString('es-MX', { month: 'long', year: 'numeric' }); return t.charAt(0).toUpperCase() + t.slice(1); };
+  const mesCorto = (m) => { const t = new Date(m + '-15T12:00:00').toLocaleDateString('es-MX', { month: 'short' }).replace('.', ''); return t.charAt(0).toUpperCase() + t.slice(1) + ' ' + m.slice(2, 4); };
   const fechaCorta = (iso) => new Date(iso + 'T12:00:00').toLocaleDateString('es-MX', { day: 'numeric', month: 'short' });
   const delMes = () => v.datos.meses.find((m) => m.mes === v.mes);
   const empresas = (m) => m.empresas.filter((e) => !v.empresa || e === v.empresa);
   const sumaObj = (o) => Object.values(o || {}).reduce((s, x) => s + (Number(x) || 0), 0);
   const cifra = (x) => (Math.abs(x) < 0.005 ? '<span class="tx-cero">—</span>' : moneda(x));
   const promedio = (L) => (L.length ? L.reduce((s, x) => s + x, 0) / L.length : NaN);
+  const esEst = (m) => m.estado === 'estimado';
+  const chip = (estado, corto) => { const e = ESTADOS[estado] || ESTADOS.real; return '<span class="etiqueta etiqueta--' + e.tono + '" title="' + esc(e.nombre + ': ' + e.explica) + '">' + esc(corto ? e.corto : e.nombre) + '</span>'; };
+  const sgn = (x) => (x > 0 ? '+' : x < 0 ? '−' : '') + Math.abs(x * 100).toLocaleString('es-MX', { maximumFractionDigits: 1 }) + ' %';
+  // Lo real a partir del error medido en las pruebas (error = (estimado − real) ÷ real): real = estimado ÷ (1 + error)
+  const entre = (x, r) => [x / (1 + r[1]), x / (1 + r[0])];
+  /** Totales del mes con las empresas elegidas: lo que tocaba cobrar, lo cobrado y los %. */
+  function totales(m) {
+    const es = empresas(m), S = (f) => es.reduce((s, e) => s + (f(e) || 0), 0);
+    const t = {
+      ideal: S((e) => sumaObj(m.ideal[e])), corr: S((e) => m.cobrado[e].corriente.total), cdti: S((e) => m.cdti[e]), venc: S((e) => m.cobrado[e].vencido.total),
+      adel: S((e) => m.cobrado[e].adelantado.total), sinJur: S((e) => m.vencida[e].CASA + m.vencida[e].VENTA), vencida: S((e) => sumaObj(m.vencida[e])),
+    };
+    t.total = t.corr + t.cdti + t.venc; t.pc = t.corr / t.ideal; t.pt = t.total / t.ideal; t.pv = t.venc / t.sinJur;
+    return t;
+  }
 
-  // ---------- Resumen: lámina «Cobranza Ideal v.s. Real» y de qué se compone lo cobrado ----------
+  // ---------- De dónde salió la cartera del mes ----------
+  function aviso(m) {
+    if (m.estado === 'real') return '';
+    if (m.estado === 'ci') return '<p class="cm-estado">' + chip('ci') + '<span>' + esc(ESTADOS.ci.explica) + '</span></p>';
+    if (m.estado === 'neodata') return avisoNeo(m);
+    const x = m.estimado, r = x.rango;
+    return '<p class="cm-estado cm-estado--est">' + chip('estimado') + '<span>No hubo descarga de la cartera del ' + esc(fechaCorta(m.fotos.cierre)) + ' ni del ' + esc(fechaCorta(m.fotos.dia1)) +
+      '. La reconstruimos hacia atrás desde la del ' + esc(fechaCorta(x.base)) + ' (' + esc(x.baseOrigen) + '), quitando lo que pasó en medio con los pagos aplicados; el estatus es el del ' +
+      esc(fechaCorta(x.estatus)) + ' (' + esc(x.estatusOrigen) + '). <b>Lo cobrado es exacto.</b> Probado contra ' + x.pruebas + ' meses con descarga real, la cobranza ideal salió entre ' +
+      sgn(r.ideal[0]) + ' y ' + sgn(r.ideal[1]) + ' y la cartera vencida sin jurídico entre ' + sgn(r.sinJur[0]) + ' y ' + sgn(r.sinJur[1]) + '.</span></p>';
+  }
+
+  /** Mes rebobinado con los estados de cuenta de Neodata: solo cómo se armó la cartera (las cifras del método están en la metodología). */
+  function avisoNeo(m) {
+    const n = m.neodata, x = m.estimado;
+    return '<p class="cm-estado">' + chip('neodata') + '<span>No hubo descarga de la cartera del ' + esc(fechaCorta(m.fotos.cierre)) + ' ni del ' + esc(fechaCorta(m.fotos.dia1)) +
+      '. La armamos lote por lote con los estados de cuenta de Neodata' + (n.descarga ? ' (bajados el ' + esc(fechaCorta(n.descarga)) + ')' : '') + ': cada documento del plan con lo que se le había abonado antes del corte. ' +
+      'Los lotes sin estado de cuenta salen de la cartera del ' + esc(fechaCorta(x.base)) + ' hacia atrás. El estatus es el del ' + esc(fechaCorta(x.estatus)) + ' (' + esc(x.estatusOrigen) + ').</span></p>';
+  }
+
+  // ---------- Resumen: el nivel de cobranza, la lámina «Cobranza Ideal v.s. Real» y de qué se compone lo cobrado ----------
+  function nivel(m) {
+    const t = totales(m), est = esEst(m), r = est && m.estimado.rango, ap = est ? '≈ ' : '';
+    // con todas las empresas, el rango del % según el error medido; por empresa el error es mayor y no se mide
+    const rango = (num, den, k) => { if (!est) return ''; if (v.empresa) return 'por empresa el error es mayor'; const [lo, hi] = entre(den, r[k]); return 'entre ' + pct(num / hi) + ' y ' + pct(num / lo); };
+    const tarjeta = (clase, etiqueta, ayuda, valor, nota, extra) => '<div class="t-kpi t-kpi--' + clase + (est && extra != null ? ' cm-aprox' : '') + '"><span class="t-kpi-etiqueta">' + Ayuda.html(etiqueta, ayuda) + '</span>' +
+      '<span class="t-kpi-valor num">' + valor + '</span><span class="t-kpi-nota">' + esc(nota) + '</span>' + (extra ? '<span class="t-kpi-nota cm-rango">' + esc(extra) + '</span>' : '') + '</div>';
+    return '<div class="t-kpis cm-kpis">' +
+      tarjeta('neto', 'Mes corriente', 'Mes corriente cobrado ÷ cobranza ideal: qué parte de lo que tocaba cobrar en el mes se cobró.', ap + pct(t.pc),
+        mill(t.corr) + ' de ' + ap + mill(t.ideal) + ' que tocaba', rango(t.corr, t.ideal, 'ideal')) +
+      tarjeta('clientes', 'Vencido recuperado', AYUDA.pv, ap + pct(t.pv), mill(t.venc) + ' de ' + ap + mill(t.sinJur) + ' atrasado sin jurídico', rango(t.venc, t.sinJur, 'sinJur')) +
+      tarjeta('acento', 'Total cobrado', AYUDA.pt, ap + pct(t.pt), mill(t.total) + ' con CD + TI y vencido', rango(t.total, t.ideal, 'ideal')) +
+      tarjeta('otros', 'Mes adelantado', 'Pagos de mensualidades que todavía no vencían (Obs CI 1 = MES ADELANTADO). No entra en los %.', mill(t.adel), 'no entra en los %') + '</div>';
+  }
   function idealVsReal(m) {
     const filas = empresas(m).map((e) => {
       const ideal = sumaObj(m.ideal[e]), corr = m.cobrado[e].corriente.total, cdti = m.cdti[e] || 0, venc = m.cobrado[e].vencido.total;
@@ -51,15 +113,16 @@ const VistaCobMes = (function () {
     });
     const S = (k) => filas.reduce((s, f) => s + f[k], 0);
     const col = (n, ayuda) => '<th class="num">' + Ayuda.html(n, ayuda) + '</th>';
-    const fila = (f) => '<tr><td>' + esc(f.e) + '</td><td class="num">' + cifra(f.ideal) + '</td><td class="num">' + cifra(f.corr) + '</td><td class="num cm-pct">' + pct(f.pc) + '</td>' +
-      '<td class="num">' + cifra(f.cdti) + '</td><td class="num">' + cifra(f.venc) + '</td><td class="num">' + cifra(f.total) + '</td><td class="num cm-pct">' + pct(f.pt) + '</td>' +
-      '<td class="num cm-sep">' + cifra(f.iv) + '</td><td class="num cm-pct">' + pct(f.piv) + '</td></tr>';
+    const a = esEst(m) ? ' cm-aprox' : '';
+    const fila = (f) => '<tr><td>' + esc(f.e) + '</td><td class="num' + a + '">' + cifra(f.ideal) + '</td><td class="num">' + cifra(f.corr) + '</td><td class="num cm-pct' + a + '">' + pct(f.pc) + '</td>' +
+      '<td class="num">' + cifra(f.cdti) + '</td><td class="num">' + cifra(f.venc) + '</td><td class="num">' + cifra(f.total) + '</td><td class="num cm-pct' + a + '">' + pct(f.pt) + '</td>' +
+      '<td class="num cm-sep' + a + '">' + cifra(f.iv) + '</td><td class="num cm-pct' + a + '">' + pct(f.piv) + '</td></tr>';
     const varias = filas.length > 1;
-    const pie = varias ? '<tfoot><tr class="fila-subtotal"><td>Total</td><td class="num">' + moneda(S('ideal')) + '</td><td class="num">' + moneda(S('corr')) + '</td>' +
-      '<td class="num cm-pct" title="' + esc(AYUDA.promedio + ' Dividiendo los totales: ' + pct(S('corr') / S('ideal'))) + '">' + pct(promedio(filas.map((f) => f.pc))) + '</td>' +
+    const pie = varias ? '<tfoot><tr class="fila-subtotal"><td>Total</td><td class="num' + a + '">' + moneda(S('ideal')) + '</td><td class="num">' + moneda(S('corr')) + '</td>' +
+      '<td class="num cm-pct' + a + '" title="' + esc(AYUDA.promedio + ' ' + pct(promedio(filas.map((f) => f.pc)))) + '">' + pct(S('corr') / S('ideal')) + '</td>' +
       '<td class="num">' + moneda(S('cdti')) + '</td><td class="num">' + moneda(S('venc')) + '</td><td class="num">' + moneda(S('total')) + '</td>' +
-      '<td class="num cm-pct" title="' + esc(AYUDA.promedio + ' Dividiendo los totales: ' + pct(S('total') / S('ideal'))) + '">' + pct(promedio(filas.map((f) => f.pt))) + '</td>' +
-      '<td class="num cm-sep">' + moneda(S('iv')) + '</td><td class="num cm-pct">' + pct(S('total') / S('iv')) + '</td></tr></tfoot>' : '';
+      '<td class="num cm-pct' + a + '" title="' + esc(AYUDA.promedio + ' ' + pct(promedio(filas.map((f) => f.pt)))) + '">' + pct(S('total') / S('ideal')) + '</td>' +
+      '<td class="num cm-sep' + a + '">' + moneda(S('iv')) + '</td><td class="num cm-pct' + a + '">' + pct(S('total') / S('iv')) + '</td></tr></tfoot>' : '';
     return '<div class="tabla-envoltura"><table class="tabla-reporte tx cm-tabla"><thead><tr><th>Empresa</th>' + col('Cobranza ideal', AYUDA.ideal) + col('Mes corriente', AYUDA.corriente) +
       '<th class="num cm-pct">%</th>' + col('CD + TI', AYUDA.cdti) + col('Mes vencido', AYUDA.vencido) + col('Total cobrado', AYUDA.total) + '<th class="num cm-pct">%</th>' +
       '<th class="num cm-sep">' + Ayuda.html('Ideal + vencido', AYUDA.idealVenc) + '</th><th class="num cm-pct">%</th></tr></thead><tbody>' + filas.map(fila).join('') + '</tbody>' + pie + '</table></div>';
@@ -75,8 +138,7 @@ const VistaCobMes = (function () {
   }
   function resumen(m) {
     const notas = (m.notas || []).map((n) => '<p class="cm-nota" title="' + esc(n) + '"><i data-lucide="info" class="ico"></i>' + esc(n) + '</p>').join('');
-    return panel('Cobranza ideal contra lo cobrado', 'Lo que se debía cobrar en el mes (cartera del ' + fechaCorta(m.fotos.dia1) + ') contra lo aplicado en el COMER. Igual que la lámina «Cobranza Ideal v.s. Real».', idealVsReal(m) +
-      '<p class="cm-vacio" title="Lo aplicado en el COMER contra lo que llegó al banco, por empresa."><i data-lucide="landmark" class="ico"></i>Puente con «Desde el banco»: ' + esc(mesNombre(m.mes)) + ' todavía no está ahí; cuando estén los dos, aquí va la diferencia.</p>') + notas;
+    return nivel(m) + panel('Cobranza ideal contra lo cobrado', 'Lo que se debía cobrar en el mes (cartera del ' + fechaCorta(m.fotos.dia1) + ') contra lo aplicado en el COMER. Igual que la lámina «Cobranza Ideal v.s. Real».', idealVsReal(m)) + notas;
   }
   function partes(m) {
     return panel('De qué se compone lo cobrado', 'Capital, interés y moratorio por tipo de pago: las láminas Mes corriente, Mes vencido y Mes adelantado en una sola tabla. El IVA siempre viene en 0.', composicion(m));
@@ -84,9 +146,9 @@ const VistaCobMes = (function () {
 
   // ---------- Cartera: láminas «Cartera Vencida» y «Cobranza Ideal» ----------
   /** Tabla simple: columnas [{ k, n, ayuda?, fuerte?, sep? }] sobre filas por empresa; renglón Total si hay varias. */
-  function tablaEmpresas(filas, cols) {
+  function tablaEmpresas(filas, cols, aprox) {
     const S = (k) => filas.reduce((s, f) => s + f[k], 0);
-    const cls = (c) => 'num' + (c.sep ? ' cm-sep' : '') + (c.fuerte ? ' cm-fuerte' : '');
+    const cls = (c) => 'num' + (c.sep ? ' cm-sep' : '') + (c.fuerte ? ' cm-fuerte' : '') + (aprox ? ' cm-aprox' : '');
     return '<div class="tabla-envoltura"><table class="tabla-reporte tx cm-tabla"><thead><tr><th>Empresa</th>' + cols.map((c) => '<th class="' + cls(c) + '">' + Ayuda.html(c.n, c.ayuda) + '</th>').join('') + '</tr></thead><tbody>' +
       filas.map((f) => '<tr><td>' + esc(f.e) + '</td>' + cols.map((c) => '<td class="' + cls(c) + '">' + cifra(f[c.k]) + '</td>').join('') + '</tr>').join('') + '</tbody>' +
       (filas.length > 1 ? '<tfoot><tr class="fila-subtotal"><td>Total</td>' + cols.map((c) => '<td class="' + cls(c) + '">' + cifra(S(c.k)) + '</td>').join('') + '</tr></tfoot>' : '') + '</table></div>';
@@ -98,7 +160,7 @@ const VistaCobMes = (function () {
         { k: 'casa', n: 'Lotes con casa', ayuda: 'Estatus CASA en la cartera.' },
         { k: 'venta', n: 'Lotes sin casa', ayuda: 'Estatus VENTA en la cartera (solo terreno).' },
         { k: 'total', n: 'Total a cobrar', fuerte: true, ayuda: AYUDA.ideal },
-      ]));
+      ], esEst(m)));
   }
   function vencida(m) {
     const filas = empresas(m).map((e) => { const b = m.vencida[e]; return { e, casa: b.CASA, venta: b.VENTA, sin: b.CASA + b.VENTA, jur: b['JURÍDICO'], total: b.CASA + b.VENTA + b['JURÍDICO'] }; });
@@ -109,7 +171,7 @@ const VistaCobMes = (function () {
         { k: 'sin', n: 'Atraso que persigue Cobranza', fuerte: true, ayuda: 'Con casa + sin casa: lo que no está en Jurídico. Es el segundo cuadro de la lámina y la base del % de recuperación de vencido del anual.' },
         { k: 'jur', n: 'Lotes en Jurídico', sep: true, ayuda: 'Estatus JURÍDICO con meses de adeudo (incluye jurídicos históricos).' },
         { k: 'total', n: 'Total atrasado', fuerte: true, ayuda: 'Se suman todos los estatus (casa, jurídico y venta), como en la lámina.' },
-      ]));
+      ], esEst(m)));
   }
 
   // ---------- Día de corte: lámina «Mensualidad x Día» ----------
@@ -119,15 +181,55 @@ const VistaCobMes = (function () {
     const max = Math.max.apply(null, dias.map(tot));
     const filas = dias.map((d) => ({ clave: d, nombre: 'Día ' + d, tono: tot(d) === max ? 'amarillo' : '', valores: m.diaCorte[d] }));
     return panel('Mensualidad por día de corte', 'Suma de PLAN DE CRÉDITO por día de corte. El punto marca el día del mes en que se cobra más dinero de mensualidades.',
-      '<div class="cm-scroll">' + TablaCruce.html(filas, es.map((e) => ({ clave: e, nombre: e })), { titulo: 'Día de corte' }) + '</div>');
+      '<div class="cm-scroll' + (esEst(m) ? ' cm-aprox' : '') + '">' + TablaCruce.html(filas, es.map((e) => ({ clave: e, nombre: e })), { titulo: 'Día de corte' }) + '</div>');
   }
 
-  const pendiente = (titulo, texto) => panel(titulo, '', '<p class="cm-vacio"><i data-lucide="hourglass" class="ico"></i>' + esc(texto) + '</p>');
+  // ---------- Año: lámina «Cobranza Ideal v.s. Real» del anual, un renglón por mes ----------
+  function anio() {
+    const pub = v.empresa ? {} : (v.datos.meta.publicados || {});
+    const filas = v.datos.meses.map((m) => Object.assign({ mes: m.mes, estado: m.estado, aprox: esEst(m) }, totales(m)))
+      .concat(Object.keys(pub).map((k) => { const p = pub[k]; return { mes: k, estado: 'publicado', ideal: p.ideal, corr: p.corriente, cdti: p.cdti, pc: p.pctCorriente, pt: p.pctTotal, nota: p.nota }; }))
+      .sort((a, b) => (a.mes < b.mes ? -1 : 1));
+    const c = (x, ap) => '<td class="num' + (ap ? ' cm-aprox' : '') + '">' + (x == null ? '<span class="tx-cero">—</span>' : cifra(x)) + '</td>';
+    const p = (x, ap) => '<td class="num cm-pct' + (ap ? ' cm-aprox' : '') + '">' + (x == null ? '—' : pct(x)) + '</td>';
+    const col = (n, ayuda, cls) => '<th class="num' + (cls ? ' ' + cls : '') + '">' + (ayuda ? Ayuda.html(n, ayuda) : n) + '</th>';
+    const cuerpo = filas.map((f) => '<tr' + (f.mes === v.mes ? ' class="cm-actual"' : '') + ' title="' + esc(f.nota || '') + '"><td>' + esc(mesCorto(f.mes)) + '</td><td>' + chip(f.estado, true) + '</td>' +
+      c(f.ideal, f.aprox) + c(f.corr) + p(f.pc, f.aprox) + c(f.cdti) + c(f.venc) + c(f.estado === 'publicado' ? null : f.total) + p(f.pt, f.aprox) +
+      '<td class="num cm-sep' + (f.aprox ? ' cm-aprox' : '') + '">' + (f.sinJur == null ? '<span class="tx-cero">—</span>' : cifra(f.sinJur)) + '</td>' + p(f.pv, f.aprox) + '</tr>').join('');
+    return panel('Año', 'Un renglón por mes, como el anual de CI. La columna Cartera dice de dónde salió la cartera de ese mes; lo cobrado siempre es exacto.' +
+      (v.empresa ? '' : ' Los % son sobre los totales.'),
+      '<div class="tabla-envoltura"><table class="tabla-reporte tx cm-tabla"><thead><tr><th>Mes</th><th>Cartera</th>' + col('Cobranza ideal', AYUDA.ideal) + col('Mes corriente', AYUDA.corriente) +
+      '<th class="num cm-pct">%</th>' + col('CD + TI', AYUDA.cdti) + col('Mes vencido', AYUDA.vencido) + col('Total cobrado', AYUDA.total) + '<th class="num cm-pct">' + Ayuda.html('%', AYUDA.pt) + '</th>' +
+      col('Vencida sin jur.', AYUDA.sinJur, 'cm-sep') + '<th class="num cm-pct">' + Ayuda.html('%', AYUDA.pv) + '</th></tr></thead><tbody>' + cuerpo + '</tbody></table></div>' + notaCI());
+  }
+
+  // Los meses que reconstruyó CI, contra el rebobinado de los estados de cuenta en los mismos lotes. Sus cifras se quedan (port fiel).
+  function notaCI() {
+    const L = v.empresa ? [] : v.datos.meses.filter((m) => m.comparaNeo);
+    if (!L.length) return '';
+    const pub = Object.keys(v.datos.meta.publicados || {}).sort().map((k) => mesNombre(k).split(' ')[0].toLowerCase());
+    const fila = (m) => {
+      const c = m.comparaNeo, e = c.errorCercano;
+      return '<tr><td>' + esc(mesCorto(m.mes)) + '</td><td class="num">' + cifra(c.sinJur[1]) + '</td><td class="num">' + cifra(c.sinJur[0]) + '</td>' +
+        '<td class="num cm-pct">' + sgn(c.sinJur[0] / c.sinJur[1] - 1) + '</td>' +
+        '<td class="num cm-pct">' + (e ? sgn(e.sinJur) + ' <span class="tx-cero">(' + esc(fechaCorta(e.fecha)) + ')</span>' : '—') + '</td></tr>';
+    };
+    return '<p class="cm-nota"><i data-lucide="info" class="ico"></i><span>La cartera de los meses «Recon. CI» no salió de una foto: CI la reconstruyó. ' +
+      'Abajo, la cartera vencida sin jurídico de su reconstrucción contra la que da rebobinar a ese cierre los estados de cuenta de Neodata (como noviembre), ' +
+      'en los mismos lotes y con el mismo estatus, junto al error que tuvo el rebobinado en la foto real más cercana. Si la diferencia es mucho mayor que ese error, ' +
+      'la reconstrucción de CI se quedó corta y su % de vencido recuperado sale alto. ' +
+      'La tabla de arriba deja las cifras como las publicó CI (sus tablas de esos meses traen además otro estatus que su reconstrucción: más lotes sin jurídico).' +
+      (pub.length ? ' ' + pub.join(' y ').replace(/^./, (x) => x.toUpperCase()) + ' solo tiene los totales que publicó CI y no se puede comparar.' : '') + '</span></p>' +
+      '<div class="tabla-envoltura"><table class="tabla-reporte tx cm-tabla"><thead><tr><th>Mes</th><th class="num">Reconstrucción de CI</th><th class="num">Rebobinando</th>' +
+      '<th class="num cm-pct">Diferencia</th><th class="num cm-pct">Error del rebobinado (foto real más cercana)</th></tr></thead><tbody>' + L.map(fila).join('') + '</tbody></table></div>';
+  }
 
   // ---------- pintado ----------
   function cabeza() {
     const m = delMes();
-    $('cm-mes').innerHTML = v.datos.meta.meses.map((x) => '<button role="radio" data-mes="' + x + '" aria-checked="' + (x === v.mes) + '">' + esc(mesNombre(x)) + '</button>').join('');
+    const estado = (x) => (v.datos.meses.find((y) => y.mes === x) || {}).estado;
+    $('cm-mes').innerHTML = v.datos.meta.meses.map((x) => '<button role="radio" data-mes="' + x + '" aria-checked="' + (x === v.mes) + '" title="' + esc((ESTADOS[estado(x)] || ESTADOS.real).nombre) + '">' +
+      (estado(x) === 'estimado' ? '≈ ' : '') + esc(mesCorto(x)) + '</button>').join('');
     $('cm-empresa').innerHTML = [''].concat(m.empresas).map((e) => '<button role="radio" data-empresa="' + e + '" aria-checked="' + (e === v.empresa) + '">' + esc(e || 'Todas') + '</button>').join('');
   }
   function pintarTodo() {
@@ -140,13 +242,16 @@ const VistaCobMes = (function () {
       ideal: () => ideal(m),
       vencida: () => vencida(m),
       dia: () => dia(m),
-      juridico: () => pendiente('Jurídico', 'Falta el archivo de entregas a Jurídico (semanal). Con él van: entregas por semana, propuestos contra enviados, por plaza y proyecto, y lotes con 3 o más meses sin enviar.'),
-      anio: () => pendiente('Año', 'Falta cargar los demás meses. Aquí va un renglón por mes (ideal, corriente, CD + TI, vencido y %), con los meses sin cartera marcados.'),
+      anio: () => anio(),
     }[v.pestana] || (() => resumen(m));
-    $('cm-panel').innerHTML = cuerpo();
+    $('cm-panel').innerHTML = (v.pestana === 'anio' ? '' : aviso(m)) + cuerpo();
     UI.iconos();
   }
-  function fuentes() { $('sup-sub').textContent = 'Cartera al ' + fechaCorta(delMes().fotos.cierre) + ' y al ' + fechaCorta(delMes().fotos.dia1); $('sup-sub').title = 'Fuentes: ' + v.datos.meta.fuentes; }
+  function fuentes() {
+    const m = delMes();
+    $('sup-sub').textContent = (esEst(m) ? 'Cartera estimada al ' : 'Cartera al ') + fechaCorta(m.fotos.cierre) + ' y al ' + fechaCorta(m.fotos.dia1);
+    $('sup-sub').title = 'Fuentes: ' + v.datos.meta.fuentes;
+  }
   async function pintar() {
     $('sup-sub').textContent = ''; $('sup-sub').title = '';
     if (v.datos) { fuentes(); return; }
