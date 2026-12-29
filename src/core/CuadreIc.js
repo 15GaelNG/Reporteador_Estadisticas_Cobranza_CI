@@ -73,7 +73,8 @@ var CuadreIc = (function () {
       var m = /'?([^'!=+]+)'?!\$?D\$?(\d+)/.exec(f);
       if (m) {
         x.hoja = texto(m[1]);
-        var H = hoja(x.hoja), tope = Number(m[2]) - 1;
+        // hoja(nombre) da los valores, o { valores, formulas } para ver también si la IC se ajustó a mano
+        var Hx = hoja(x.hoja), H = Hx && Hx.valores ? Hx.valores : Hx, FH = (Hx && Hx.formulas) || [], tope = Number(m[2]) - 1;
         var etiqueta = H ? mayus(celda(H, tope, 2)) : '';
         if (!H) x.notas.push('el RESUMEN apunta a la hoja «' + x.hoja + '», que no existe');
         // una hoja es una cuenta: su IC cuenta una vez, en el renglón del RESUMEN que apunta a su COMPROBACION
@@ -83,7 +84,11 @@ var CuadreIc = (function () {
           tomada[x.hoja] = x.nombre;
           var hallada = false;
           for (var i = 0; i < Math.min(tope, H.length); i++) {
-            if (mayus(celda(H, i, 2)) === 'INGRESOS COMERCIALIZACION') { x.ic += numero(celda(H, i, 3)); hallada = true; }
+            if (mayus(celda(H, i, 2)) === 'INGRESOS COMERCIALIZACION') {
+              x.ic += numero(celda(H, i, 3)); hallada = true;
+              var aj = ajusteManual(texto(celda(FH, i, 3)), numero(celda(H, i, 3)), H);
+              if (aj) x.ajuste = aj;
+            }
           }
           if (!hallada) x.notas.push('su hoja no trae el renglón INGRESOS COMERCIALIZACION');
         }
@@ -91,6 +96,24 @@ var CuadreIc = (function () {
       out.push(x);
     }
     return out;
+  }
+
+  /**
+   * ¿La IC de la hoja es una cifra escrita a mano más o menos celdas? (p. ej. «=365704.25-N51»)
+   * → { base, monto: IC − base, formula, noConciliadas: { n, monto } | null }. noConciliadas: las pólizas IC del detalle
+   * (columna H = IC, cargo en N) que la hoja marca «No conciliadas», que es lo que Contabilidad suele quitar.
+   */
+  function ajusteManual(f, valor, H) {
+    var m = /^=\s*\+?\s*(-?\d[\d,]*(?:\.\d+)?)\s*([-+]\s*\$?[A-Z]+\$?\d+(?:\s*[-+]\s*\$?[A-Z]+\$?\d+)*)\s*$/i.exec(f || '');
+    if (!m) return null;
+    var base = numero(m[1]), monto = valor - base;
+    if (Math.abs(monto) < CENTAVO) return null;
+    var nc = { n: 0, monto: 0 };
+    (H || []).forEach(function (r) {
+      if (!r || texto(r[7]).toUpperCase() !== 'IC' || typeof r[13] !== 'number') return;
+      for (var j = 0; j < r.length; j++) if (/no\s+concilia/i.test(texto(r[j]))) { nc.n++; nc.monto += r[13]; return; }
+    });
+    return { base: base, monto: monto, formula: f, noConciliadas: nc.n ? nc : null };
   }
 
   // ---------------------------------------------------------------- ERP y COMER
@@ -306,7 +329,14 @@ var CuadreIc = (function () {
       var ctas = porRaiz[r], es = {}, ks = {};
       ctas.forEach(function (x) { x.erp.forEach(function (c) { es[c] = 1; }); x.comer.forEach(function (k) { ks[k] = 1; }); });
       var g = calcular(ctas, Object.keys(es), Object.keys(ks));
-      g.cuentas = ctas.map(function (x) { return { nombre: x.nombre, hoja: x.hoja, fila: x.fila, bancos: x.bancos, ic: x.ic, notas: x.notas, como: x.como }; });
+      g.cuentas = ctas.map(function (x) { return { nombre: x.nombre, hoja: x.hoja, fila: x.fila, bancos: x.bancos, ic: x.ic, notas: x.notas, como: x.como, ajuste: x.ajuste || null }; });
+      // lo que Contabilidad le sumó o quitó a mano a la IC de sus hojas
+      var aj = ctas.filter(function (x) { return x.ajuste; });
+      g.ajuste = aj.length ? { monto: 0, noConciliadas: null } : null;
+      aj.forEach(function (x) {
+        g.ajuste.monto += x.ajuste.monto;
+        if (x.ajuste.noConciliadas) { var n = g.ajuste.noConciliadas || (g.ajuste.noConciliadas = { n: 0, monto: 0 }); n.n += x.ajuste.noConciliadas.n; n.monto += x.ajuste.noConciliadas.monto; }
+      });
       g.erp = Object.keys(es).sort(); g.comer = Object.keys(ks).sort().map(mascara);
       return g;
     });

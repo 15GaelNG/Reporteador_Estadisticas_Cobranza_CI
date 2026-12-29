@@ -53,7 +53,7 @@ function conceptosDe(N, carpeta, rs) {
     const nombres = new Set(R.hojas), cache = {};
     const hoja = (n) => {
       if (!nombres.has(n)) return null;
-      if (!(n in cache)) cache[n] = N.Xlsx.hoja(L, exacto(n), { filas: 120, cols: 8 }).valores;
+      if (!(n in cache)) { const h = N.Xlsx.hoja(L, exacto(n), { filas: 1500, cols: 20, formulas: true }); cache[n] = { valores: h.valores, formulas: h.formulas }; }
       return cache[n];
     };
     return { archivo: f[0], cuentas: N.CuadreIc.conceptos(R, hoja, rs) };

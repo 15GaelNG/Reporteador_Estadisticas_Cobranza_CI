@@ -127,3 +127,19 @@ test('redondear y máscara', () => {
   assert.deepEqual(C.redondear({ a: 1.005000001, b: [2.3333], c: 'x' }), { a: 1.01, b: [2.33], c: 'x' });
   assert.equal(C.mascara('0123456789012'), '…789012');
 });
+
+test('ajuste a mano: «=cifra-N20» y las pólizas IC que la hoja marca «No conciliadas»', () => {
+  const H = hojaCuenta(1205), F = H.map(() => []);
+  F[3] = ['', '', '', '=1300-N20'];
+  H[19] = Array(19).fill('');
+  H[19][7] = 'IC'; H[19][13] = 95; H[19][18] = 'No conciliadas';
+  H[20] = Array(19).fill('');
+  H[20][7] = 'I'; H[20][13] = 5000; H[20][18] = 'No conciliadas';   // no es IC: no cuenta
+  const [x] = C.conceptos(resumen([['CUENTA C 4444', 0, "='4444'!D10"]]), (n) => (n === '4444' ? { valores: H, formulas: F } : null), 'CIB');
+  cerca(x.ic, 1205);
+  cerca(x.ajuste.base, 1300); cerca(x.ajuste.monto, -95);
+  assert.deepEqual(x.ajuste.noConciliadas, { n: 1, monto: 95 });
+  // una referencia simple no es ajuste
+  F[3] = ['', '', '', '=+AK8'];
+  assert.equal(C.conceptos(resumen([['CUENTA C 4444', 0, "='4444'!D10"]]), (n) => ({ valores: H, formulas: F }), 'CIB')[0].ajuste, undefined);
+});

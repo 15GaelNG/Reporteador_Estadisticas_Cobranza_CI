@@ -39,6 +39,7 @@ Las cuentas que comparten cuenta del ERP o del COMER van juntas en un grupo, par
 
 | Causa | Cuándo |
 |---|---|
+| Contabilidad la ajustó a mano | La IC de su hoja es una cifra escrita a mano más o menos celdas (p. ej. «=365704.25-N51»). Si lo que quitó es igual a las pólizas IC que su hoja marca «No conciliadas», se dice; el ERP y el COMER sí las traen. |
 | Proyectos que no vienen en el ERP | Contabilidad trae más IC que el ERP, y en esa cuenta hay pagos del COMER de proyectos que nuestro ERP no trae. Lo más probable es que sean sus depósitos sin aplicar (el ERP no deja verlos). |
 | Contabilidad trae más (o menos) IC que el ERP | Igual que la anterior, pero sin proyectos faltantes: la diferencia es entre Contabilidad y el ERP. |
 | Depósitos distintos de lo aplicado | En proyectos que sí vienen en el ERP: la IC de un depósito no es igual a lo que el COMER aplicó con su folio. Al pasar el mouse se ve cuántos depósitos y por cuánto. |

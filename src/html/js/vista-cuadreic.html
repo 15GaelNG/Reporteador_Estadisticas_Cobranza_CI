@@ -40,6 +40,16 @@ const VistaCuadreIc = (function () {
     if (cero(g.dif)) return null;
     const c = g.causas || {}, partes = [];
     let corta = '';
+    // Contabilidad le quitó o sumó algo a mano a la IC de su hoja
+    const aj = g.ajuste;
+    if (aj && !cero(aj.monto)) {
+      const f = (g.cuentas || []).filter((x) => x.ajuste).map((x) => '«' + x.ajuste.formula + '» en la hoja «' + x.hoja + '»').join(' y ');
+      const nc = aj.noConciliadas && cero(Math.abs(aj.monto) - aj.noConciliadas.monto) ? ' Son ' + aj.noConciliadas.n + (aj.noConciliadas.n === 1 ? ' póliza IC que su hoja marca' : ' pólizas IC que su hoja marca') + ' «No conciliadas» (' + moneda(aj.noConciliadas.monto) + '); el ERP y el COMER sí las traen.' : '';
+      corta = aj.monto < 0 ? 'Contabilidad la ajustó a mano' : 'Contabilidad le sumó a mano';
+      partes.push('Contabilidad escribió la IC como una cifra ' + (aj.monto < 0 ? 'menos ' : 'más ') + moneda(Math.abs(aj.monto)) + ': ' + f + '.' + nc);
+      if (cero(g.dif - aj.monto)) return { corta, larga: partes.join(' ') };
+      partes.push('Sin ese ajuste quedan ' + moneda(g.dif - aj.monto) + ':');
+    }
     if (!conErp) {
       corta = g.dif > 0 ? 'Contabilidad trae más que el COMER' : 'El COMER trae más que Contabilidad';
       partes.push(g.dif > 0 ? 'Contabilidad trae ' + moneda(g.dif) + ' más de IC que lo aplicado en el COMER. Esta empresa no tiene ERP, así que no se ve qué parte son depósitos que no se aplicaron.'
